@@ -21,10 +21,10 @@ export class LevelUpWindow extends Window {
 
 		this.options = options;
 
-		this.x = (canvasWidth - 300) / 2;
-		this.y = (canvasHeight - 250) / 2;
-		this.width = 300;
-		this.height = 250;
+		this.x = (canvasWidth - 360) / 2;
+		this.y = (canvasHeight - 300) / 2;
+		this.width = 360;
+		this.height = 300;
 		this.title = 'Повышение уровня!';
 		this.causesPause = true;
 
@@ -43,11 +43,11 @@ export class LevelUpWindow extends Window {
 		layout.spacing = 10;
 		layout.padding = { top: 40, right: 20, bottom: 20, left: 20 };
 
-		const instructionLabel = new Label('Выберите улучшение:');
+		const instructionLabel = new Label('Выберите одну программу или мутацию:');
 		layout.addChild(instructionLabel);
 
 		for (const option of this.options) {
-			const button = new Button(option, 200, 30);
+			const button = new Button(option, 320, 30);
 
 			const currentOption = option;
 			button.setOnClick(() => {

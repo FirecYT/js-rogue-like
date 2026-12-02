@@ -13,36 +13,102 @@ export interface UpgradeOption {
 	apply(entity: Entity): void;
 }
 
+/** Изменяет множитель урона оружия, если оружие есть. */
+function scaleDamage(entity: Entity, factor: number): void {
+	const weapon = entity.inventory.weapon;
+	if (weapon) weapon.damageMultiplier *= factor;
+}
+
+/** Изменяет темп стрельбы (меньше кадров — быстрее), не ниже 3. */
+function scaleFireRate(entity: Entity, factor: number): void {
+	const weapon = entity.inventory.weapon;
+	if (!weapon) return;
+	weapon.fireRate = Math.max(3, Math.round(weapon.fireRate * factor));
+	weapon.cooldown.setDuration(weapon.fireRate);
+}
+
 /**
- * Пул улучшений уровня.
+ * Пул улучшений уровня: программы сознания и мутации тела с ценой.
+ * Каждый уровень предлагает 4 случайных варианта из пула.
  */
 export const LEVEL_UP_UPGRADES: readonly UpgradeOption[] = [
 	{
 		id: 'weapon_damage',
-		label: 'Урон оружия +15%',
-		apply: (entity) => {
-			const weapon = entity.inventory.weapon;
-			if (weapon) {
-				weapon.damageMultiplier *= 1.15;
-			}
-		},
+		label: 'Калибровка: урон +20%',
+		apply: (entity) => scaleDamage(entity, 1.2),
 	},
 	{
 		id: 'weapon_speed',
-		label: 'Перезарядка оружия −10%',
-		apply: (entity) => {
-			const weapon = entity.inventory.weapon;
-			if (!weapon) return;
-			weapon.fireRate = Math.max(3, Math.round(weapon.fireRate * 0.9));
-			weapon.cooldown.setDuration(weapon.fireRate);
-		},
+		label: 'Смазка: перезарядка −12%',
+		apply: (entity) => scaleFireRate(entity, 0.88),
 	},
 	{
 		id: 'max_health',
-		label: 'Здоровье +50',
+		label: 'Запас прочности: HP +60',
 		apply: (entity) => {
-			entity.maxHP += 50;
-			entity.heal(50);
+			entity.maxHP += 60;
+			entity.heal(60);
+		},
+	},
+	{
+		id: 'move_speed',
+		label: 'Лёгкие ноги: скорость +15%',
+		apply: (entity) => {
+			entity.speedMultiplier *= 1.15;
+		},
+	},
+	{
+		id: 'glass_cannon',
+		label: 'Стеклянная пушка: урон +35%, HP −60',
+		apply: (entity) => {
+			scaleDamage(entity, 1.35);
+			entity.maxHP = Math.max(30, entity.maxHP - 60);
+			entity.heal(0);
+		},
+	},
+	{
+		id: 'berserk',
+		label: 'Ярость: урон +20%, HP −30',
+		apply: (entity) => {
+			scaleDamage(entity, 1.2);
+			entity.maxHP = Math.max(30, entity.maxHP - 30);
+			entity.heal(0);
+		},
+	},
+	{
+		id: 'plating',
+		label: 'Пластины: HP +30, скорость −8%',
+		apply: (entity) => {
+			entity.maxHP += 30;
+			entity.heal(30);
+			entity.speedMultiplier *= 0.92;
+		},
+	},
+	{
+		id: 'overclock',
+		label: 'Разгон: перезарядка −20%, урон −10%',
+		apply: (entity) => {
+			scaleFireRate(entity, 0.8);
+			scaleDamage(entity, 0.9);
 		},
 	},
 ];
+
+/**
+ * Выбирает до `count` уникальных улучшений из пула.
+ * @param count - Сколько вариантов предложить
+ * @param rng - Источник случайности (для тестов)
+ */
+export function pickLevelUpOptions(
+	count = 4,
+	rng: () => number = Math.random
+): UpgradeOption[] {
+	const pool = [...LEVEL_UP_UPGRADES];
+	const picked: UpgradeOption[] = [];
+	while (picked.length < Math.min(count, pool.length)) {
+		const index = Math.floor(rng() * pool.length);
+		const [option] = pool.splice(index, 1);
+		picked.push(option);
+	}
+	return picked;
+}
