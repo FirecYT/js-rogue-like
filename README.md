@@ -42,7 +42,8 @@ services/     WorldService (фасад map-module), Pathfinder (A*), SystemManag
 systems/      Movement, Collision, Effect, Pickup, EnemySpawner, Cleanup,
               Progression, UI, Cutscene, FloatingText, ControlSwitch, Rebirth
 entities/     Entity → Player, Enemy, TrainingDummy, PickupItem → {Weapon,Chip,Modifier}Pickup
-controllers/  IController → PlayerController, AiController
+controllers/  IController → PlayerController, WormPlayerController, EnemyFsmController,
+              WormController, TurretController, SettlerController, FollowerController
 items/        Item → Weapon | Chip | Modifier + конкретные предметы
 effects/      Effect → Bullet, Laser, FireZone, Explosion
 events/       EventBus (типизированная шина)

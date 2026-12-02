@@ -764,7 +764,7 @@ worm_altar, iced_fields, glass_plain, ash_wastes, ruins]` (конкретные
 | Генератор | Регион | Описание |
 |---|---|---|
 | `VoidGenerator` | void_core | Ровный тёмный пол безопасной пустоты |
-| `RuinsGenerator` | ruins | Процедурные руины (плотность `ruinsDensity`); PNG-тайлы из `images/` (floor_0..6, walls, trash_0..2); штамповка домов |
+| `RuinsGenerator` | ruins | Процедурные руины (плотность `ruinsDensity`); PNG-тайлы из `images/` (floor_0..6, walls); штамповка домов |
 | `CityGenerator` | city | Сетка ячеек `CELL_TILES = 64` (4×4 чанка): здания с дверями (`DOOR_WIDTH = 4`), дороги |
 | `BunkerGenerator` | bunker | Сетка комнат `ROOM_TILES = 32`, коридоры, двери 4, внешние ворота (`GATE_HALF = 4`); прямоугольник берётся из региона тайла — базовый класс для «комнатных» регионов |
 | `CrystalHallsGenerator` | crystal_halls | Наследник бункера: та же сетка комнат + открытая арена с кольцом-подиумом в центре (алтарь Кристального змея) |

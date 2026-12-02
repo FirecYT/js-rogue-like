@@ -61,37 +61,6 @@ export class PlayerController implements IController {
 	}
 
 	/**
-	 * Рывок (Dash): использование чипа 'dash' по Shift.
-	 */
-	private handleDash(entity: Entity): void {
-		if (!this.input.isDown(InputAction.Dash)) return;
-		const dashIdx = entity.inventory.chips.findIndex(
-			(c) => c?.id === 'dash'
-		);
-		if (dashIdx !== -1 && entity.inventory.isChipReady(dashIdx)) {
-			entity.inventory.useChip(dashIdx);
-		}
-	}
-
-	/**
-	 * Использование чипов по клавишам 1-5/Q.
-	 */
-	private handleChips(entity: Entity): void {
-		const chipActions = [
-			InputAction.Chip1,
-			InputAction.Chip2,
-			InputAction.Chip3,
-			InputAction.Chip4,
-			InputAction.Chip5,
-		];
-		for (let i = 0; i < chipActions.length; i++) {
-			if (this.input.isPressed(chipActions[i]) && entity.inventory.chips[i]) {
-				entity.inventory.useChip(i);
-			}
-		}
-	}
-
-	/**
 	 * Стрельба по ЛКМ: вычисляет угол к мировой точке под курсором
 	 * (через камеру — с учётом зума и «догоняния» камеры) и вызывает fire.
 	 * Оружие само эмитит событие weaponFired через EventBus.

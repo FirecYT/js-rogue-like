@@ -1,7 +1,5 @@
 import Entity from '../entities/Entity';
 
-/** Минимальный масштаб мира на экране. */
-let MIN_ZOOM = 0.2;
 /** Максимальный масштаб мира на экране. */
 const MAX_ZOOM = 4;
 
@@ -18,6 +16,8 @@ export class Camera {
 	private targetY = 0;
 	private followSpeed = 0.05;
 	private zoomLevel = 1;
+	/** Минимальный масштаб мира на экране (настройка конкретной камеры). */
+	private minZoom = 0.2;
 
 	/**
 	 * @param canvas - Канвас (размеры нужны для преобразований координат)
@@ -38,7 +38,7 @@ export class Camera {
 	zoomBySteps(steps: number): void {
 		this.zoomLevel = Math.min(
 			MAX_ZOOM,
-			Math.max(MIN_ZOOM, this.zoomLevel * 2 ** -steps)
+			Math.max(this.minZoom, this.zoomLevel * 2 ** -steps)
 		);
 	}
 
@@ -57,8 +57,8 @@ export class Camera {
 	 * @param zoom - Минимальное значение зума (0.05..1)
 	 */
 	setMinZoom(zoom: number): void {
-		MIN_ZOOM = Math.min(Math.max(zoom, 0.05), 1);
-		this.zoomLevel = Math.max(this.zoomLevel, MIN_ZOOM);
+		this.minZoom = Math.min(Math.max(zoom, 0.05), 1);
+		this.zoomLevel = Math.max(this.zoomLevel, this.minZoom);
 	}
 
 	/**
