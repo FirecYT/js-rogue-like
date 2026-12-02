@@ -1,6 +1,7 @@
 import { Effect } from './Effect';
 import Entity from '../entities/Entity';
 import type { WorldService } from '../services/WorldService';
+import type { SpatialHash } from '../world/SpatialHash';
 
 /**
  * Луч: неподвижный отрезок на duration кадров, наносит урон сущностям в полосе.
@@ -24,9 +25,21 @@ export class LaserBeam extends Effect {
 	 * @param entities - Список сущностей
 	 * @param _world - Сервис мира (не используется, но требуется интерфейсом)
 	 */
-	update(entities: Entity[], _world?: WorldService): void {
+	update(
+		entities: Entity[],
+		_world?: WorldService,
+		spatial?: SpatialHash
+	): void {
 		this.duration--;
-		for (const entity of entities) {
+		// Луч длинный: берём круг вокруг середины отрезка, а не весь мир.
+		const targets = spatial
+			? spatial.queryCircle(
+					this.x + Math.cos(this.angle) * (this.length / 2),
+					this.y + Math.sin(this.angle) * (this.length / 2),
+					this.length / 2 + 10
+				)
+			: entities;
+		for (const entity of targets) {
 			if (!this.canHit(entity)) continue;
 			const dx = entity.x - this.x;
 			const dy = entity.y - this.y;

@@ -1,0 +1,78 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { loadSave, saveSave, type SaveData } from '../src/services/SaveService';
+import { emptyWorldState } from '../src/services/WorldStateService';
+
+/** Снимок забега версии 2 для проверки сериализации. */
+function sampleSave(): SaveData {
+	return {
+		version: 2,
+		seed: 12345,
+		date: '2026-01-01T00:00:00.000Z',
+		controlled: {
+			definitionId: 'mutant',
+			x: 120,
+			y: 240,
+			hp: 55,
+			maxHp: 80,
+			team: 'player',
+			inventory: {
+				weapon: 'shotgun',
+				modifiers: ['damage_plus', null],
+				chips: ['dash', null],
+			},
+		},
+		level: 4,
+		experience: 90,
+		world: {
+			altars: ['ruins'],
+			looted: ['1:2:loot'],
+			traders: { 'trader:10:20': ['pistol', null, 'dash'] },
+		},
+		stats: { ticks: 10 } as SaveData['stats'],
+	};
+}
+
+/**
+ * Сохранения: текущий формат (тело + дельты мира) переживает запись/чтение,
+ * старые сейвы версии 1 мигрируют в него.
+ */
+describe('SaveService', () => {
+	beforeEach(() => localStorage.clear());
+
+	it('читает записанный снимок версии 2 без потерь', () => {
+		const save = sampleSave();
+		saveSave(1, save);
+		expect(loadSave(1)).toEqual(save);
+	});
+
+	it('мигрирует сейв версии 1 в формат с телом и миром', () => {
+		localStorage.setItem(
+			'jsrl.save.2',
+			JSON.stringify({
+				version: 1,
+				seed: 7,
+				date: '2025-01-01T00:00:00.000Z',
+				player: { x: 5, y: 6, hp: 900, level: 2, experience: 12 },
+				inventory: {
+					weapon: 'pistol',
+					modifiers: [null, null],
+					chips: [null, null, null, null, null],
+				},
+				stats: { ticks: 3 },
+			})
+		);
+
+		const save = loadSave(2);
+		expect(save?.version).toBe(2);
+		expect(save?.controlled.definitionId).toBeNull();
+		expect(save?.controlled.x).toBe(5);
+		expect(save?.controlled.hp).toBe(900);
+		expect(save?.level).toBe(2);
+		expect(save?.world).toEqual(emptyWorldState());
+	});
+
+	it('отбрасывает повреждённый сейв вместо падения', () => {
+		localStorage.setItem('jsrl.save.3', '{not json');
+		expect(loadSave(3)).toBeNull();
+	});
+});

@@ -133,8 +133,11 @@ export class Game {
 			}
 		}
 
-		// Смерть управляемой сущности без перерождения — итоги забега
-		if (flow.state === 'playing' && controlled.isDead()) {
+		// Смерть управляемой сущности без перерождения — итоги забега.
+		// Ссылку берём ПОСЛЕ систем: перерождение могло уже передать управление
+		// новому живому телу, и старая ссылка на труп не должна завершать забег.
+		const currentControlled = controlSwitch.getCurrentControlled();
+		if (flow.state === 'playing' && currentControlled.isDead()) {
 			flow.state = 'ended';
 			this.ctx.stats.endRun(true);
 			screenManager.openWindow(this.ctx.createResultsWindow());

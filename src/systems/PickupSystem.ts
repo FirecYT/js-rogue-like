@@ -107,6 +107,9 @@ export class PickupSystem implements ISystem {
 			}
 
 			eventBus.emit('itemPicked', { item, by: controlled });
+			if (pickup.worldKey) {
+				eventBus.emit('lootPicked', { key: pickup.worldKey });
+			}
 
 			// Удаляем пикап из мира ТОЛЬКО после подтверждения
 			this.entityWorld.remove(pickup);

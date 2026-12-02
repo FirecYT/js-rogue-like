@@ -16,6 +16,8 @@ export interface EventMap {
 	itemPicked: { item: Item; by: Entity };
 	/** Завершён обмен бартера. */
 	barterCompleted: { offerId: string | null; playerId: string | null };
+	/** Из мира поднят тайник с устойчивым ключом (для состояния мира). */
+	lootPicked: { key: string };
 }
 
 /** Функция отписки, возвращаемая EventBus.on(). */

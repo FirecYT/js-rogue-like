@@ -1,6 +1,7 @@
 import { Effect } from './Effect';
 import Entity from '../entities/Entity';
 import type { WorldService } from '../services/WorldService';
+import type { SpatialHash } from '../world/SpatialHash';
 
 /**
  * Взрыв: в середине длительности наносит урон всем сущностям в радиусе, визуально сжимается.
@@ -26,10 +27,17 @@ export class ExplosionEffect extends Effect {
 	 * @param entities - Список сущностей
 	 * @param _world - Сервис мира (не используется, но требуется интерфейсом)
 	 */
-	update(entities: Entity[], _world?: WorldService): void {
+	update(
+		entities: Entity[],
+		_world?: WorldService,
+		spatial?: SpatialHash
+	): void {
 		this.duration--;
 		if (this.duration === 6) {
-			for (const entity of entities) {
+			const targets = spatial
+				? spatial.queryCircle(this.x, this.y, this.radius)
+				: entities;
+			for (const entity of targets) {
 				if (!this.canHit(entity)) continue;
 				const dx = entity.x - this.x;
 				const dy = entity.y - this.y;

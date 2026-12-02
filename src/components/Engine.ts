@@ -13,6 +13,9 @@ export default class Engine {
 	private imageLoadingPromises: Map<string, Promise<HTMLImageElement>> =
 		new Map<string, Promise<HTMLImageElement>>();
 
+	/** Обработчик ресайза окна (снимается в dispose). */
+	private readonly onWindowResize = (): void => this.resize();
+
 	/**
 	 * @param canvas - Элемент canvas для отрисовки
 	 */
@@ -23,8 +26,21 @@ export default class Engine {
 			throw new Error("Can't get context");
 		}
 		this.context = context;
-		this.canvas.width = this.canvas.parentElement?.clientWidth || 640;
-		this.canvas.height = this.canvas.parentElement?.clientHeight || 480;
+		this.resize();
+		window.addEventListener('resize', this.onWindowResize);
+	}
+
+	/**
+	 * Подгоняет размер канваса под окно/родителя (ресайз окна и фуллскрин).
+	 */
+	resize(): void {
+		const fullscreen = document.fullscreenElement !== null;
+		this.canvas.width = fullscreen
+			? document.body.clientWidth
+			: this.canvas.parentElement?.clientWidth || 640;
+		this.canvas.height = fullscreen
+			? document.body.clientHeight
+			: this.canvas.parentElement?.clientHeight || 480;
 		this.context.imageSmoothingEnabled = false;
 	}
 
@@ -89,6 +105,7 @@ export default class Engine {
 	 * Освобождает ресурсы: очищает кэш изображений и активные промисы загрузки.
 	 */
 	dispose(): void {
+		window.removeEventListener('resize', this.onWindowResize);
 		this.images.clear();
 		this.imageLoadingPromises.clear();
 	}

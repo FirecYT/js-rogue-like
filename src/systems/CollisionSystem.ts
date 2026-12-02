@@ -3,6 +3,7 @@ import { UpdatePhase } from '../core/interfaces';
 import type { EntityWorld } from '../core/EntityWorld';
 import type { WorldService } from '../services/WorldService';
 import type Entity from '../entities/Entity';
+import { SpatialHash } from '../world/SpatialHash';
 
 /**
  * Система коллизий между сущностями: отталкивание при слишком малой дистанции.
@@ -17,6 +18,12 @@ export class CollisionSystem implements ISystem {
 	private static readonly MIN_DISTANCE = 10;
 	private static readonly MIN_DISTANCE_SQ = CollisionSystem.MIN_DISTANCE * CollisionSystem.MIN_DISTANCE;
 
+	/** Сетка соседей: проверяем только близкие пары, а не все n². */
+	private readonly spatial = new SpatialHash(64);
+	/** Стабильные id сущностей для дедупликации пар из соседних ячеек. */
+	private readonly ids = new WeakMap<Entity, number>();
+	private nextId = 0;
+
 	/**
 	 * @param entityWorld - Контейнер всех сущностей игры
 	 * @param world - Сервис мира: расталкивание не должно протаскивать сущности сквозь стены
@@ -29,17 +36,24 @@ export class CollisionSystem implements ISystem {
 	/**
 	 * Проверяет все пары «твёрдых» сущностей и разводит их до MIN_DISTANCE
 	 * (по половине перекрытия каждой), не протаскивая сквозь стены.
-	 * Использует O(n²) алгоритм, что приемлемо для малого количества сущностей.
+	 * Пары ищутся через пространственную сетку — только соседние ячейки.
 	 */
 	update(): void {
-		const entities = this.entityWorld.all;
-		for (let i = 0; i < entities.length; i++) {
-			const a = entities[i];
-			if (a.isDead() || !a.solid) continue;
+		const solid = this.entityWorld.all.filter(
+			(entity) => !entity.isDead() && entity.solid
+		);
+		this.spatial.rebuild(solid);
 
-			for (let j = i + 1; j < entities.length; j++) {
-				const b = entities[j];
-				if (b.isDead() || !b.solid) continue;
+		for (const a of solid) {
+			const neighbours = this.spatial.queryCircle(
+				a.x,
+				a.y,
+				CollisionSystem.MIN_DISTANCE
+			);
+			for (const b of neighbours) {
+				if (a === b || b.isDead() || !b.solid) continue;
+				// Каждую пару обрабатываем один раз (id не зависят от порядка).
+				if (this.idOf(a) > this.idOf(b)) continue;
 
 				const dx = a.x - b.x;
 				const dy = a.y - b.y;
@@ -59,6 +73,16 @@ export class CollisionSystem implements ISystem {
 				this.pushEntity(b, -ux * push, -uy * push);
 			}
 		}
+	}
+
+	/** Стабильный id сущности для дедупликации пар. */
+	private idOf(entity: Entity): number {
+		let id = this.ids.get(entity);
+		if (id === undefined) {
+			id = ++this.nextId;
+			this.ids.set(entity, id);
+		}
+		return id;
 	}
 
 	/**

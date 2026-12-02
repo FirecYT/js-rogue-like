@@ -6,6 +6,11 @@ import { Item } from '../items/Item';
  */
 export abstract class PickupItem extends Entity {
 	public item: Item;
+	/**
+	 * Ключ тайника в состоянии мира (`chunkX:chunkY:loot`).
+	 * Позволяет запомнить подбор и не возрождать лут после загрузки.
+	 */
+	public worldKey: string | null = null;
 
 	/**
 	 * @param x - Мировая координата X

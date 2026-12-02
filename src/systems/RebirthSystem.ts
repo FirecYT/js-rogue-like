@@ -46,6 +46,10 @@ export class RebirthSystem implements ISystem {
 	 * @param victim - Умершая сущность
 	 */
 	private handleDeath(victim: Entity): void {
+		// Перерождение — свойство сознания игрока, а не любого тела с чипом.
+		// Иначе смерть босса с таким чипом угоняет управление у игрока.
+		if (victim !== this.controlSwitch.getCurrentControlled()) return;
+
 		const chipIdx = victim.inventory.chips.findIndex(
 			(c) => c?.id === 'rebirth'
 		);

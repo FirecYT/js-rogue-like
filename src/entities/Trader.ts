@@ -20,6 +20,8 @@ export class Trader extends Entity implements HasPosition, Interactable {
 	 */
 	/** Колбэк открытия окна торговли (ставит ZoneFeatureSystem). */
 	public onTrade: ((trader: Trader, actor: Entity) => void) | null = null;
+	/** Стабильный ключ прилавка в состоянии мира (для сейвов). */
+	public worldKey: string | null = null;
 
 	constructor(
 		x: number,

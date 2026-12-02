@@ -98,7 +98,7 @@ window.addEventListener('beforeunload', () => game.dispose());
 | `index.html?playground` | Отладочный полигон: весь контент рядом со спавном + `__debug`-хуки |
 | `…&seed=N` | Фиксированный seed забега (детерминированная генерация мира; приоритет у seed из сейва слота) |
 
-`__debug`-хуки доступны во всех режимах загрузки.
+`__debug`-хуки доступны только в режиме `?playground`.
 
 ### Ключи localStorage
 
@@ -370,15 +370,21 @@ totalTrades, totalPickups, bossesKilled }`.
 
 ### SaveService
 
-3 слота (`jsrl.save.1..3`), `SaveData` (version 1):
+3 слота (`jsrl.save.1..3`), `SaveData` (version 2):
 ```ts
-{ version: 1, seed: number, date: string /*ISO*/,
-  player: { x, y, hp, level, experience },
-  inventory: { weapon: string|null, modifiers: (string|null)[], chips: (string|null)[] },
+{ version: 2, seed: number, date: string /*ISO*/,
+  controlled: {
+    definitionId: string|null, // null — стартовый Player, иначе вселённое тело
+    x, y, hp, maxHp, team,
+    inventory: { weapon: string|null, modifiers: (string|null)[], chips: (string|null)[] }
+  },
+  level: number, experience: number, // прогресс сознания (переживает смену тела)
+  world: { altars: string[], looted: string[], traders: Record<string, (string|null)[]> },
   stats: RunStats }
 ```
 `listSlots(): SlotInfo[]` (`exists, date, level, ticks`) для окна выбора слота.
 Мир детерминированно воссоздаётся из `seed`; предметы — из `ITEM_DEFINITIONS` по id.
+Сейвы версии 1 автоматически мигрируют в версию 2 при загрузке.
 
 ---
 
@@ -892,8 +898,11 @@ totalDeaths, bestRunTicks, totalTrades, totalPickups, bossesKilled }`.
 
 ### Сохранения
 
-См. `SaveData` в §6. Сохраняются: позиция/HP/уровень/опыт, инвентарь (id),
-статистика забега, seed мира. Загрузка воссоздаёт мир из seed.
+См. `SaveData` в §6. Сохраняются: текущее управляемое тело (после вселения —
+его `definitionId`), позиция/HP/инвентарь, уровень и опыт сознания, статистика
+забега, seed мира и дельты мира (`WorldStateService`: использованные алтари,
+подобранные тайники, изменённые прилавки торговцев). Загрузка воссоздаёт мир
+из seed и накладывает дельты.
 
 ---
 
@@ -968,7 +977,7 @@ totalDeaths, bestRunTicks, totalTrades, totalPickups, bossesKilled }`.
 
 ## 19. Отладка: __debug-хуки и playground
 
-### `window.__debug` (все режимы)
+### `window.__debug` (только `?playground`)
 
 | Хук | Назначение |
 |---|---|

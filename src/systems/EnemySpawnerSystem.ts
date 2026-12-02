@@ -7,6 +7,8 @@ import type { EntityFactory } from '../services/EntityFactory';
 import type { RegionMap } from '../services/RegionMap';
 import type { RegionSpawnEntry } from '../content/regions/definitions';
 import { getEntityDefinition } from '../content/entities/definitions';
+import { DeclarativeEntity } from '../entities/DeclarativeEntity';
+import { EnemyFsmController } from '../controllers/EnemyFsmController';
 
 /** Точка безопасной зоны (торговца): спавн врагов рядом запрещён. */
 export interface SafeZone {
@@ -30,11 +32,15 @@ export class EnemySpawnerSystem implements ISystem {
 	private static readonly MIN_SPAWN_DISTANCE = 300;
 	/** Максимальная дистанция спавна от игрока. */
 	private static readonly MAX_SPAWN_DISTANCE = 500;
+	/** Предел одновременных рядовых врагов (боссы не считаются). */
+	private static readonly MAX_ACTIVE = 80;
+	/** Дальше этого от игрока спокойный враг выгружается из мира. */
+	private static readonly DESPAWN_DISTANCE = 2000;
 
 	private spawnCooldown = 0;
 
 	/**
-	 * @param player - Игрок, вокруг которого спавнятся враги
+	 * @param getTarget - Текущая управляемая сущность, вокруг которой спавнятся враги
 	 * @param entityWorld - Контейнер сущностей для добавления новых врагов
 	 * @param world - Сервис мира для проверки проходимости позиций спавна
 	 * @param regionMap - Карта регионов: таблица спавна текущего региона
@@ -42,7 +48,7 @@ export class EnemySpawnerSystem implements ISystem {
 	 * @param getSafeZones - Безопасные зоны торговцев
 	 */
 	constructor(
-		private readonly player: Entity,
+		private readonly getTarget: () => Entity,
 		private readonly entityWorld: EntityWorld,
 		private readonly world: WorldService,
 		private readonly regionMap: RegionMap,
@@ -58,8 +64,13 @@ export class EnemySpawnerSystem implements ISystem {
 		if (this.spawnCooldown > 0) return;
 		this.spawnCooldown = EnemySpawnerSystem.SPAWN_INTERVAL;
 
-		const region = this.regionMap.regionAtWorld(this.player.x, this.player.y);
+		const target = this.getTarget();
+		// Деспавн далёких спокойных врагов: они не должны копиться вечно.
+		this.cullDistant(target);
+
+		const region = this.regionMap.regionAtWorld(target.x, target.y);
 		if (region.safe) return;
+		if (this.activeEnemyCount() >= EnemySpawnerSystem.MAX_ACTIVE) return;
 		const defId = this.pickSpawn(region.spawns);
 		if (!defId) return;
 		// FSM-враги блуждают в покое: держим спавн дальше от безопасных зон,
@@ -73,8 +84,8 @@ export class EnemySpawnerSystem implements ISystem {
 				Math.random() *
 					(EnemySpawnerSystem.MAX_SPAWN_DISTANCE -
 						EnemySpawnerSystem.MIN_SPAWN_DISTANCE);
-			const x = this.player.x + Math.cos(angle) * distance;
-			const y = this.player.y + Math.sin(angle) * distance;
+			const x = target.x + Math.cos(angle) * distance;
+			const y = target.y + Math.sin(angle) * distance;
 
 			if (!this.world.isPassable(x, y)) continue;
 			if (this.inSafeZone(x, y, safeMargin)) continue;
@@ -82,6 +93,49 @@ export class EnemySpawnerSystem implements ISystem {
 			this.entityFactory.spawn(defId, x, y);
 			return;
 		}
+	}
+
+	/**
+	 * Выгружает далёких рядовых врагов, которые не втянуты в бой.
+	 * Боссы, сегменты и управляемое тело не трогаем.
+	 * @param target - Текущая управляемая сущность
+	 */
+	private cullDistant(target: Entity): void {
+		for (const entity of [...this.entityWorld.all]) {
+			if (!(entity instanceof DeclarativeEntity)) continue;
+			if (entity === target || entity.isDead()) continue;
+			if (entity.definition.boss || !entity.definition.ai) continue;
+			// Агрессивных не выгружаем: игрок может вернуться в бой.
+			if (
+				entity.controller instanceof EnemyFsmController &&
+				entity.controller.state !== 'idle' &&
+				entity.controller.state !== 'return'
+			) {
+				continue;
+			}
+			if (
+				Math.hypot(entity.x - target.x, entity.y - target.y) >
+				EnemySpawnerSystem.DESPAWN_DISTANCE
+			) {
+				this.entityWorld.remove(entity);
+			}
+		}
+	}
+
+	/** Число живых рядовых врагов (без боссов и сегментов). */
+	private activeEnemyCount(): number {
+		let count = 0;
+		for (const entity of this.entityWorld.all) {
+			if (
+				entity instanceof DeclarativeEntity &&
+				entity.definition.ai &&
+				!entity.definition.boss &&
+				!entity.isDead()
+			) {
+				count++;
+			}
+		}
+		return count;
 	}
 
 	/**

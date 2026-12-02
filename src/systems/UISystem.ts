@@ -99,19 +99,9 @@ export class UISystem implements ISystem {
 		if (!this.input.isPressed(InputAction.Fullscreen)) return;
 
 		if (document.fullscreenElement) {
-			document.exitFullscreen().then(() => {
-				this.engine.canvas.width =
-					this.engine.canvas.parentElement?.clientWidth || 640;
-				this.engine.canvas.height =
-					this.engine.canvas.parentElement?.clientHeight || 480;
-				this.engine.context.imageSmoothingEnabled = false;
-			});
+			document.exitFullscreen().then(() => this.engine.resize());
 		} else {
-			this.engine.canvas.requestFullscreen().then(() => {
-				this.engine.canvas.width = document.body.clientWidth;
-				this.engine.canvas.height = document.body.clientHeight;
-				this.engine.context.imageSmoothingEnabled = false;
-			});
+			this.engine.canvas.requestFullscreen().then(() => this.engine.resize());
 		}
 	}
 

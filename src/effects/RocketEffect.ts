@@ -1,6 +1,7 @@
 import { Effect } from './Effect';
 import type Entity from '../entities/Entity';
 import type { WorldService } from '../services/WorldService';
+import type { SpatialHash } from '../world/SpatialHash';
 
 /**
  * Ракета: летящий снаряд, который детонирует при столкновении со стеной,
@@ -17,7 +18,11 @@ export class RocketEffect extends Effect {
 	 * @param entities - Список сущностей (read-only) для проверки столкновений
 	 * @param world - Сервис мира для проверки коллизий с тайлами
 	 */
-	update(entities: readonly Entity[], world?: WorldService): void {
+	update(
+		entities: readonly Entity[],
+		world?: WorldService,
+		spatial?: SpatialHash
+	): void {
 		this.x += Math.cos(this.angle) * this.speed;
 		this.y += Math.sin(this.angle) * this.speed;
 		this.lifetime--;
@@ -27,7 +32,10 @@ export class RocketEffect extends Effect {
 			return;
 		}
 
-		for (const entity of entities) {
+		const targets = spatial
+			? spatial.queryCircle(this.x, this.y, this.halfSize)
+			: entities;
+		for (const entity of targets) {
 			if (!this.canHit(entity)) continue;
 			const dx = entity.x - this.x;
 			const dy = entity.y - this.y;

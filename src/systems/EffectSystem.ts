@@ -13,6 +13,7 @@ import { FireZone } from '../effects/FireZone';
 import { ExplosionEffect } from '../effects/ExplosionEffect';
 import { RocketEffect } from '../effects/RocketEffect';
 import { PlasmaBall } from '../effects/PlasmaBall';
+import { SpatialHash } from '../world/SpatialHash';
 
 /** Фабрика эффекта по спецификации снаряда. */
 type SpecFactory = (source: Entity, spec: ProjectileSpec) => Effect;
@@ -28,6 +29,12 @@ export class EffectSystem implements ISystem, IRenderable {
 	public enabled = true;
 
 	private effects: Effect[] = [];
+
+	/** Жёсткий предел активных эффектов: старые отбрасываются под нагрузкой. */
+	private static readonly MAX_EFFECTS = 600;
+
+	/** Сетка поражаемых целей: эффекты ищут только ближайших. */
+	private readonly spatial = new SpatialHash(128);
 
 	/** Функция отписки от шины событий (вызывается в dispose). */
 	private unsubscribe: Unsubscribe | null = null;
@@ -175,6 +182,9 @@ export class EffectSystem implements ISystem, IRenderable {
 	 * @param effect - Эффект для добавления
 	 */
 	add(effect: Effect): void {
+		if (this.effects.length >= EffectSystem.MAX_EFFECTS) {
+			this.effects.shift();
+		}
 		this.effects.push(effect);
 	}
 
@@ -183,8 +193,11 @@ export class EffectSystem implements ISystem, IRenderable {
 	 */
 	update(): void {
 		const entities = this.entityWorld.all;
+		this.spatial.rebuild(
+			entities.filter((entity) => !entity.isDead() && entity.targetable)
+		);
 		for (let i = this.effects.length - 1; i >= 0; i--) {
-			this.effects[i].update(entities, this.world);
+			this.effects[i].update(entities, this.world, this.spatial);
 			if (this.effects[i].isDead()) {
 				this.effects[i].onDeath?.();
 				this.effects.splice(i, 1);

@@ -33,7 +33,13 @@ import { GameFlow } from './GameFlow';
 import { eventBus } from '../events/EventBus';
 import { JournalService } from '../services/JournalService';
 import { StatsService } from '../services/StatsService';
-import { loadSave, saveSave, type SaveData } from '../services/SaveService';
+import {
+	loadSave,
+	saveSave,
+	type SaveData,
+	type SavedInventory,
+} from '../services/SaveService';
+import { WorldStateService } from '../services/WorldStateService';
 import { loadMeta, saveMeta } from '../services/MetaStorage';
 import { settingsState } from '../services/SettingsService';
 import { ITEM_DEFINITIONS } from '../content/items/definitions';
@@ -49,6 +55,7 @@ import type { Window } from '../ui/Window';
 import type { InputAction } from '../input/InputAction';
 import type { Modifier } from '../items/modifiers/Modifier';
 import type { Chip } from '../items/Chip';
+import type Entity from '../entities/Entity';
 import { housesForChunk } from '../map/structures/houses';
 import {
 	regionFloorCanvas,
@@ -134,8 +141,12 @@ export class GameFactory {
 	 * @returns Экземпляр Game, готовый к запуску
 	 */
 	static async create(boot: BootOptions): Promise<Game> {
-		// 0. Загрузка: сохранение слота и настройки из localStorage
+		// 0. Загрузка: сохранение слота и настройки из localStorage.
+		// Дельты мира восстанавливаем до генерации чанков, чтобы системы фич
+		// сразу видели использованные алтари, тайники и прилавки.
 		const saveData = boot.slot !== null ? loadSave(boot.slot) : null;
+		const worldState = new WorldStateService();
+		if (saveData) worldState.restore(saveData.world);
 		const settings = settingsState.current;
 
 		// 1. Базовые компоненты
@@ -205,30 +216,18 @@ export class GameFactory {
 		player.controller = playerController;
 		player.inventory.setWeapon(new PistolWeapon());
 		if (saveData) {
-			// Продолжение забега: позиция, прогресс и инвентарь из сейва
-			player.x = saveData.player.x;
-			player.y = saveData.player.y;
-			player.setHP(saveData.player.hp);
-			const inv = saveData.inventory;
-			if (inv.weapon && ITEM_DEFINITIONS[inv.weapon]) {
-				player.inventory.setWeapon(ITEM_DEFINITIONS[inv.weapon].factory() as never);
+			// Продолжение забега: позиция из сейва. Инвентарь и HP стартового
+			// тела применяем сразу; если сохранено вселённое тело, его соберём
+			// фабрикой ниже и переключим управление.
+			player.x = saveData.controlled.x;
+			player.y = saveData.controlled.y;
+			if (!saveData.controlled.definitionId) {
+				player.setHP(saveData.controlled.hp);
+				GameFactory.restoreInventory(
+					player,
+					saveData.controlled.inventory
+				);
 			}
-			inv.modifiers.forEach((id, index) => {
-				if (id && ITEM_DEFINITIONS[id]) {
-					player.inventory.installModifier(
-						ITEM_DEFINITIONS[id].factory() as Modifier,
-						index
-					);
-				}
-			});
-			inv.chips.forEach((id, index) => {
-				if (id && ITEM_DEFINITIONS[id]) {
-					player.inventory.installChip(
-						ITEM_DEFINITIONS[id].factory() as Chip,
-						index
-					);
-				}
-			});
 		}
 		entityWorld.spawn(player);
 
@@ -262,8 +261,8 @@ export class GameFactory {
 		const floatingTextSystem = new FloatingTextSystem();
 		const playerProgression = new PlayerProgression();
 		if (saveData) {
-			playerProgression.level = saveData.player.level;
-			playerProgression.experience = saveData.player.experience;
+			playerProgression.level = saveData.level;
+			playerProgression.experience = saveData.experience;
 		}
 
 		const getControlled = () => controlSwitch.getCurrentControlled();
@@ -307,6 +306,33 @@ export class GameFactory {
 			journal,
 			effectSystem
 		);
+		// Вселённое тело из сейва: собираем по определению и передаём ему
+		// управление. Стартовый Player убираем, чтобы не оставлять двойника.
+		if (saveData?.controlled.definitionId) {
+			try {
+				const body = entityFactory.spawn(
+					saveData.controlled.definitionId,
+					saveData.controlled.x,
+					saveData.controlled.y
+				);
+				body.maxHP = saveData.controlled.maxHp;
+				body.setHP(saveData.controlled.hp);
+				GameFactory.restoreInventory(
+					body,
+					saveData.controlled.inventory
+				);
+				entityWorld.remove(player);
+				controlSwitch.switchTo(body);
+			} catch {
+				// Определение из старого/битого сейва больше не существует:
+				// продолжаем за стартового игрока, но с сохранённым HP и лутом.
+				player.setHP(saveData.controlled.hp);
+				GameFactory.restoreInventory(
+					player,
+					saveData.controlled.inventory
+				);
+			}
+		}
 		const interactSystem = new InteractSystem(entityWorld, getControlled, input);
 		systemManager.register(interactSystem);
 		const regionFeatureSystem = new RegionFeatureSystem(
@@ -319,13 +345,14 @@ export class GameFactory {
 			engine,
 			floatingTextSystem,
 			getControlled,
-			journal
+			journal,
+			worldState
 		);
 		systemManager.register(regionFeatureSystem);
 		systemManager.register(stats);
 		systemManager.register(
 			new EnemySpawnerSystem(
-				player,
+				getControlled,
 				entityWorld,
 				worldService,
 				regionMap,
@@ -400,8 +427,9 @@ export class GameFactory {
 		if (isPlaygroundEnabled()) {
 			populatePlayground(entityWorld, player, entityFactory);
 		}
-		// Отладочные хуки для смоук-тестов UI (меню, пауза, журнал)
-		{
+		// Отладочные хуки для смоук-тестов UI (меню, пауза, журнал).
+		// Только полигон: в обычном забеге глобальный __debug не нужен.
+		if (isPlaygroundEnabled()) {
 			(window as unknown as { __debug?: GameDebugHooks }).__debug = {
 				getControlled,
 				entityWorld,
@@ -506,26 +534,40 @@ export class GameFactory {
 				() => navigateTo('?run=new'),
 				() => navigateTo('')
 			);
-		const buildSave = (): SaveData => ({
-			version: 1,
-			seed: runSeed,
-			date: new Date().toISOString(),
-			player: {
-				x: player.x,
-				y: player.y,
-				hp: player.getHP(),
+		const buildSave = (): SaveData => {
+			// Сохраняем именно текущее управляемое тело: после вселения это
+			// может быть не стартовый Player, а сущность из конвейера.
+			const body = getControlled();
+			const definition = (
+				body as { definition?: { id: string } }
+			).definition;
+			return {
+				version: 2,
+				seed: runSeed,
+				date: new Date().toISOString(),
+				controlled: {
+					definitionId: definition?.id ?? null,
+					x: body.x,
+					y: body.y,
+					hp: body.getHP(),
+					maxHp: body.maxHP,
+					team: body.team,
+					inventory: {
+						weapon: body.inventory.weapon?.id ?? null,
+						modifiers: (
+							body.inventory.weapon?.modifierSlots ?? []
+						).map((modifier) => modifier?.id ?? null),
+						chips: body.inventory.chips.map(
+							(chip) => chip?.id ?? null
+						),
+					},
+				},
 				level: playerProgression.level,
 				experience: playerProgression.experience,
-			},
-			inventory: {
-				weapon: player.inventory.weapon?.id ?? null,
-				modifiers: (player.inventory.weapon?.modifierSlots ?? []).map(
-					(modifier) => modifier?.id ?? null
-				),
-				chips: player.inventory.chips.map((chip) => chip?.id ?? null),
-			},
-			stats: stats.getRunStats(),
-		});
+				world: worldState.snapshot(),
+				stats: stats.getRunStats(),
+			};
+		};
 
 		if (boot.mode === 'play') {
 			const meta = loadMeta();
@@ -581,6 +623,38 @@ export class GameFactory {
 		};
 
 		return new Game(ctx);
+	}
+
+	/**
+	 * Восстанавливает инвентарь тела из сейва: оружие, модификаторы, чипы.
+	 * @param target - Тело, которому ставим снаряжение
+	 * @param inv - Сохранённые id предметов
+	 */
+	private static restoreInventory(
+		target: Entity,
+		inv: SavedInventory
+	): void {
+		if (inv.weapon && ITEM_DEFINITIONS[inv.weapon]) {
+			target.inventory.setWeapon(
+				ITEM_DEFINITIONS[inv.weapon].factory() as never
+			);
+		}
+		inv.modifiers.forEach((id, index) => {
+			if (id && ITEM_DEFINITIONS[id]) {
+				target.inventory.installModifier(
+					ITEM_DEFINITIONS[id].factory() as Modifier,
+					index
+				);
+			}
+		});
+		inv.chips.forEach((id, index) => {
+			if (id && ITEM_DEFINITIONS[id]) {
+				target.inventory.installChip(
+					ITEM_DEFINITIONS[id].factory() as Chip,
+					index
+				);
+			}
+		});
 	}
 
 	/**

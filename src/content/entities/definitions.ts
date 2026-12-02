@@ -10,7 +10,6 @@ import { BossCannonWeapon } from '../../items/weapons/BossCannonWeapon';
 import { RocketLauncherWeapon } from '../../items/weapons/RocketLauncherWeapon';
 import { RailgunWeapon } from '../../items/weapons/RailgunWeapon';
 import { PlasmaRifleWeapon } from '../../items/weapons/PlasmaRifleWeapon';
-import { RebirthChip } from '../../items/chips/RebirthChip';
 
 /**
  * Декларативные определения сущностей («конвейер»: описание -> EntityFactory).
@@ -231,7 +230,6 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		},
 		loadout: {
 			weapon: () => new BossCannonWeapon(),
-			chips: [() => new RebirthChip()],
 		},
 		boss: {
 			title: 'РЖАВЫЙ ЧЕРВЬ',
@@ -372,7 +370,6 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		loadout: {
 			weapon: () => new LaserGunWeapon(),
 			modifiers: () => [new DamageMultModifier(), new MulticastModifier(2, 0.4)],
-			chips: [() => new RebirthChip()],
 		},
 		boss: { title: 'СТЕКЛЯННЫЙ СТРАЖ', segments: 0 },
 	},
@@ -551,7 +548,6 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		},
 		loadout: {
 			weapon: () => new RocketLauncherWeapon(),
-			chips: [() => new RebirthChip()],
 		},
 		boss: {
 			title: 'СКРЕПНЫЙ ТИРАН',
@@ -595,7 +591,6 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		},
 		loadout: {
 			weapon: () => new PlasmaRifleWeapon(),
-			chips: [() => new RebirthChip()],
 		},
 		boss: {
 			title: 'КРИСТАЛЬНЫЙ ЗМЕЙ',

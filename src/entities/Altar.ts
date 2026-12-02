@@ -19,6 +19,8 @@ export class Altar extends Entity implements HasPosition, Interactable {
 	public readonly persistent: boolean = true;
 
 	private summoned = false;
+	/** Колбэк пробуждения (система фич фиксирует алтарь в состоянии мира). */
+	public onSummon: (() => void) | null = null;
 
 	/**
 	 * @param x - Мировая координата X
@@ -50,6 +52,7 @@ export class Altar extends Entity implements HasPosition, Interactable {
 
 		const definition = getEntityDefinition(this.bossDefId);
 		this.factory.spawnBoss(this.bossDefId, this.x + 90, this.y);
+		this.onSummon?.();
 
 		const lines =
 			definition.boss?.summonLines ??

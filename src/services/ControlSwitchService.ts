@@ -2,6 +2,7 @@ import type Entity from '../entities/Entity';
 import type { PlayerController } from '../controllers/PlayerController';
 import type { IController } from '../controllers/Controller';
 import type { Controllable } from '../types/EntityTraits';
+import type { Team } from '../types/Team';
 
 /**
  * Сервис переключения управления: хранит текущую управляемую сущность
@@ -9,6 +10,11 @@ import type { Controllable } from '../types/EntityTraits';
  */
 export class ControlSwitchService {
 	private currentControlled: Entity & Controllable;
+	/**
+	 * Исходные команды тел, в которые вселялись. Нужны, чтобы при выходе
+	 * из тела вернуть его прежней фракции, а не оставлять навсегда «игроком».
+	 */
+	private readonly originalTeams = new WeakMap<Entity, Team>();
 
 	/**
 	 * @param player - Начальная управляемая сущность (игрок)
@@ -38,7 +44,24 @@ export class ControlSwitchService {
 	 */
 	switchTo(entity: Entity & Controllable): void {
 		if (entity === this.currentControlled || entity.isDead()) return;
-		this.currentControlled.controller = null;
+
+		// Покинутое тело возвращается своей фракции: иначе вселённый враг
+		// навсегда остаётся «игроком» и перестаёт быть целью для своих.
+		const previous = this.currentControlled;
+		const previousTeam = this.originalTeams.get(previous);
+		if (previousTeam !== undefined) {
+			previous.team = previousTeam;
+			this.originalTeams.delete(previous);
+		}
+
+		// Новое тело становится игроком: эффекты и ИИ считают его своим,
+		// а прежние союзники — врагами. Исходную команду запоминаем.
+		if (entity.team !== 'player') {
+			this.originalTeams.set(entity, entity.team);
+		}
+		entity.team = 'player';
+
+		previous.controller = null;
 		this.currentControlled = entity;
 		this.currentControlled.controller = this.controllerFor
 			? this.controllerFor(entity)

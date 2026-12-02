@@ -19,6 +19,10 @@ import { createPickupFromItem } from '../utils';
 import { TradeWindow } from '../ui/windows/TradeWindow';
 import type { Unsubscribe } from '../events/EventBus';
 import type { JournalService } from '../services/JournalService';
+import type { WorldStateService } from '../services/WorldStateService';
+import { ITEM_DEFINITIONS } from '../content/items/definitions';
+import type { Item } from '../items/Item';
+import { eventBus } from '../events/EventBus';
 import {
 	housesForChunk,
 	houseInterior,
@@ -57,6 +61,7 @@ export class RegionFeatureSystem implements ISystem {
 	private readonly safeZones: SafeZone[] = [];
 	private journalScanCooldown = 0;
 	private unsubscribe: Unsubscribe | null = null;
+	private lootUnsubscribe: Unsubscribe | null = null;
 	private lastRegionId = '';
 	private onZoneChange: ((name: string, color: string) => void) | null = null;
 
@@ -81,11 +86,16 @@ export class RegionFeatureSystem implements ISystem {
 		private readonly engine: Engine,
 		private readonly floatingTextSystem: FloatingTextSystem,
 		private readonly getControlled: () => Entity,
-		private readonly journal?: JournalService
+		private readonly journal?: JournalService,
+		private readonly worldState?: WorldStateService
 	) {
 		this.unsubscribe = worldService.onChunkLoaded((chunkX, chunkY) => {
 			this.processChunk(chunkX, chunkY);
 		}) as Unsubscribe;
+		// Запоминаем подобранные тайники, чтобы они не возрождались после загрузки.
+		this.lootUnsubscribe = eventBus.on('lootPicked', ({ key }) => {
+			this.worldState?.markLooted(key);
+		});
 	}
 
 	/**
@@ -174,33 +184,42 @@ export class RegionFeatureSystem implements ISystem {
 			const center = regionCenterTile(region.rect);
 			const ccx = Math.floor(center.x / 16);
 			const ccy = Math.floor(center.y / 16);
-			if (ccx === chunkX && ccy === chunkY && !this.altars.has(region.id)) {
+			if (
+				ccx === chunkX &&
+				ccy === chunkY &&
+				!this.altars.has(region.id) &&
+				!this.worldState?.isAltarUsed(region.id)
+			) {
 				this.altars.add(region.id);
-				this.entityWorld.spawn(
-					new Altar(
-						center.x * 32 + 16,
-						center.y * 32 + 16,
-						region.bossDefId,
-						this.entityFactory
-					)
+				const altar = new Altar(
+					center.x * 32 + 16,
+					center.y * 32 + 16,
+					region.bossDefId,
+					this.entityFactory
 				);
+				altar.onSummon = () => this.worldState?.markAltarUsed(region.id);
+				this.entityWorld.spawn(altar);
 				this.debugStats.altars++;
 			}
 		}
 
 		// Тайники лута: во всех регионах с непустым пулом и шансом спавна
 		// (раньше шаг жил только в ветке руин — остальные регионы оставались без лута)
+		const lootKey = `${chunkX}:${chunkY}:loot`;
 		if (
 			!region.safe &&
 			region.loot.length &&
-			rng.next() < (region.lootChance ?? 0)
+			rng.next() < (region.lootChance ?? 0) &&
+			!this.worldState?.isLooted(lootKey)
 		) {
 			const origin = this.chunkOrigin(chunkX, chunkY);
 			const spot = this.findSpot(rng, origin.x, origin.y);
 			if (spot) {
 				const item =
 					region.loot[Math.floor(rng.next() * region.loot.length)]();
-				this.entityWorld.spawn(createPickupFromItem(item, spot.x, spot.y));
+				const pickup = createPickupFromItem(item, spot.x, spot.y);
+				pickup.worldKey = lootKey;
+				this.entityWorld.spawn(pickup);
 				this.debugStats.loot++;
 			}
 		}
@@ -330,10 +349,19 @@ export class RegionFeatureSystem implements ISystem {
 		rng: SeededRandom,
 		loot: RegionLoot
 	): void {
-		const offers = [0, 1, 2].map(
-			() => loot[Math.floor(rng.next() * loot.length)]()
-		);
+		const key = `trader:${Math.round(x)}:${Math.round(y)}`;
+		const saved = this.worldState?.getTraderOffers(key);
+		const offers: (Item | null)[] = saved
+			? saved.map((id) =>
+					id && ITEM_DEFINITIONS[id]
+						? ITEM_DEFINITIONS[id].factory()
+						: null
+				)
+			: [0, 1, 2].map(
+					() => loot[Math.floor(rng.next() * loot.length)]()
+				);
 		const trader = new Trader(x, y, offers);
+		trader.worldKey = key;
 		trader.onTrade = (merchant, actor) => this.openTrade(merchant, actor);
 		this.entityWorld.spawn(trader);
 		this.debugStats.traders++;
@@ -352,7 +380,16 @@ export class RegionFeatureSystem implements ISystem {
 			this.engine.canvas.width,
 			this.engine.canvas.height
 		);
-		win.setOnClose(() => this.screenManager.closeWindow(win));
+		win.setOnClose(() => {
+			// Прилавок мог измениться бартером — фиксируем его для сейва.
+			if (trader.worldKey) {
+				this.worldState?.setTraderOffers(
+					trader.worldKey,
+					trader.offers.map((offer) => offer?.id ?? null)
+				);
+			}
+			this.screenManager.closeWindow(win);
+		});
 		this.screenManager.openWindow(win);
 	}
 
@@ -394,6 +431,8 @@ export class RegionFeatureSystem implements ISystem {
 	dispose(): void {
 		this.unsubscribe?.();
 		this.unsubscribe = null;
+		this.lootUnsubscribe?.();
+		this.lootUnsubscribe = null;
 	}
 }
 

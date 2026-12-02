@@ -1,6 +1,7 @@
 import { Effect } from './Effect';
 import Entity from '../entities/Entity';
 import type { WorldService } from '../services/WorldService';
+import type { SpatialHash } from '../world/SpatialHash';
 
 /**
  * Снаряд: движется по прямой, наносит урон при пересечении с сущностями, уничтожается о стены или по времени.
@@ -41,9 +42,13 @@ export class BulletEffect extends Effect {
 	 * @param entities - Список сущностей
 	 * @param world - Сервис мира для проверки коллизий с тайлами
 	 */
-	update(entities: readonly Entity[], world?: WorldService): void {
+	update(
+		entities: readonly Entity[],
+		world?: WorldService,
+		spatial?: SpatialHash
+	): void {
 		if (this.homing) {
-			this.steer(entities);
+			this.steer(entities, spatial);
 		}
 		this.x += Math.cos(this.angle) * this.speed;
 		this.y += Math.sin(this.angle) * this.speed;
@@ -58,7 +63,10 @@ export class BulletEffect extends Effect {
 			}
 		}
 
-		for (const entity of entities) {
+		const targets = spatial
+			? spatial.queryCircle(this.x, this.y, this.half_size)
+			: entities;
+		for (const entity of targets) {
 			if (!this.canHit(entity)) continue;
 			const dx = entity.x - this.x;
 			const dy = entity.y - this.y;
@@ -87,10 +95,13 @@ export class BulletEffect extends Effect {
 	 * Доворачивает курс к ближайшей поражаемой цели в радиусе наведения.
 	 * @param entities - Список сущностей
 	 */
-	private steer(entities: readonly Entity[]): void {
+	private steer(entities: readonly Entity[], spatial?: SpatialHash): void {
 		let best: Entity | null = null;
 		let bestDist = BulletEffect.HOMING_RANGE;
-		for (const entity of entities) {
+		const targets = spatial
+			? spatial.queryCircle(this.x, this.y, BulletEffect.HOMING_RANGE)
+			: entities;
+		for (const entity of targets) {
 			if (!this.canHit(entity)) continue;
 			const d = Math.hypot(entity.x - this.x, entity.y - this.y);
 			if (d < bestDist) {

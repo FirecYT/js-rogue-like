@@ -1,24 +1,43 @@
 import type { RunStats } from './StatsService';
+import type { Team } from '../types/Team';
+import {
+	emptyWorldState,
+	type WorldStateSnapshot,
+} from './WorldStateService';
+
+/** Инвентарь управляемой сущности в снимке забега. */
+export interface SavedInventory {
+	weapon: string | null;
+	modifiers: (string | null)[];
+	chips: (string | null)[];
+}
+
+/** Управляемое тело: обычный игрок или вселённая сущность конвейера. */
+export interface SavedBody {
+	/** id определения для вселённого тела; null — стартовый Player. */
+	definitionId: string | null;
+	x: number;
+	y: number;
+	hp: number;
+	maxHp: number;
+	team: Team;
+	inventory: SavedInventory;
+}
 
 /** Снимок забега в слоте сохранения. */
 export interface SaveData {
-	version: 1;
+	version: 2;
 	/** Seed забега (мир детерминированно воссоздаётся). */
 	seed: number;
 	/** Момент сохранения (ISO) для списка слотов. */
 	date: string;
-	player: {
-		x: number;
-		y: number;
-		hp: number;
-		level: number;
-		experience: number;
-	};
-	inventory: {
-		weapon: string | null;
-		modifiers: (string | null)[];
-		chips: (string | null)[];
-	};
+	/** Текущее управляемое тело (после перерождения — вселённая сущность). */
+	controlled: SavedBody;
+	/** Уровень и опыт сознания (переживают смену тела). */
+	level: number;
+	experience: number;
+	/** Дельты мира: алтари, лут, прилавки. */
+	world: WorldStateSnapshot;
 	stats: RunStats;
 }
 
@@ -46,7 +65,7 @@ export function listSlots(): SlotInfo[] {
 				? {
 						exists: true,
 						date: data.date,
-						level: data.player.level,
+						level: data.level,
 						ticks: data.stats.ticks,
 					}
 				: { exists: false, date: '', level: 0, ticks: 0 }
@@ -70,6 +89,7 @@ export function saveSave(slot: number, data: SaveData): void {
 
 /**
  * Читает сохранение слота (null, если слот пуст или повреждён).
+ * Старые сейвы версии 1 мигрируют в текущий формат.
  * @param slot - Номер слота (1..3)
  * @returns Снимок забега или null
  */
@@ -77,10 +97,125 @@ export function loadSave(slot: number): SaveData | null {
 	try {
 		const raw = localStorage.getItem(key(slot));
 		if (!raw) return null;
-		const data = JSON.parse(raw) as SaveData;
-		if (data.version !== 1 || typeof data.seed !== 'number') return null;
-		return data;
+		const parsed: unknown = JSON.parse(raw);
+		if (!isRecord(parsed)) return null;
+		if (parsed.version === 1) return migrateV1(parsed);
+		if (parsed.version !== 2) return null;
+		return validateV2(parsed);
 	} catch {
 		return null;
 	}
+}
+
+/** Проверяет, что значение — обычный объект. */
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** Проверяет конечное число. */
+function isNumber(value: unknown): value is number {
+	return typeof value === 'number' && Number.isFinite(value);
+}
+
+/** Приводит значение к строке или null. */
+function stringOrNull(value: unknown): string | null {
+	return typeof value === 'string' ? value : null;
+}
+
+/** Читает массив id предметов (строки/дырки). */
+function readItemIds(value: unknown): (string | null)[] {
+	if (!Array.isArray(value)) return [];
+	return value.map((entry) => stringOrNull(entry));
+}
+
+/** Читает инвентарь из неизвестного значения. */
+function readInventory(value: unknown): SavedInventory {
+	const record = isRecord(value) ? value : {};
+	return {
+		weapon: stringOrNull(record.weapon),
+		modifiers: readItemIds(record.modifiers),
+		chips: readItemIds(record.chips),
+	};
+}
+
+/** Проверяет и нормализует снимок мира. */
+function readWorld(value: unknown): WorldStateSnapshot {
+	const record = isRecord(value) ? value : {};
+	const altars = Array.isArray(record.altars)
+		? record.altars.filter((id): id is string => typeof id === 'string')
+		: [];
+	const looted = Array.isArray(record.looted)
+		? record.looted.filter((id): id is string => typeof id === 'string')
+		: [];
+	const traders: Record<string, (string | null)[]> = {};
+	if (isRecord(record.traders)) {
+		for (const [traderKey, offers] of Object.entries(record.traders)) {
+			traders[traderKey] = readItemIds(offers);
+		}
+	}
+	return { altars, looted, traders };
+}
+
+/** Проверяет команду тела. */
+function readTeam(value: unknown): Team {
+	return value === 'enemy' || value === 'neutral' ? value : 'player';
+}
+
+/**
+ * Мигрирует сейв версии 1 (только стартовый игрок, без дельт мира).
+ * @param data - Разобранный старый сейв
+ */
+function migrateV1(data: Record<string, unknown>): SaveData | null {
+	if (!isNumber(data.seed)) return null;
+	const player = isRecord(data.player) ? data.player : null;
+	if (!player || !isNumber(player.x) || !isNumber(player.y)) return null;
+	return {
+		version: 2,
+		seed: data.seed,
+		date: typeof data.date === 'string' ? data.date : new Date().toISOString(),
+		controlled: {
+			definitionId: null,
+			x: player.x,
+			y: player.y,
+			hp: isNumber(player.hp) ? player.hp : 1000,
+			maxHp: 1000,
+			team: 'player',
+			inventory: readInventory(data.inventory),
+		},
+		level: isNumber(player.level) ? player.level : 1,
+		experience: isNumber(player.experience) ? player.experience : 0,
+		world: emptyWorldState(),
+		stats: (isRecord(data.stats) ? data.stats : {}) as unknown as RunStats,
+	};
+}
+
+/** Проверяет и нормализует сейв версии 2. */
+function validateV2(data: Record<string, unknown>): SaveData | null {
+	if (!isNumber(data.seed)) return null;
+	const controlled = isRecord(data.controlled) ? data.controlled : null;
+	if (
+		!controlled ||
+		!isNumber(controlled.x) ||
+		!isNumber(controlled.y)
+	) {
+		return null;
+	}
+	return {
+		version: 2,
+		seed: data.seed,
+		date: typeof data.date === 'string' ? data.date : new Date().toISOString(),
+		controlled: {
+			definitionId: stringOrNull(controlled.definitionId),
+			x: controlled.x,
+			y: controlled.y,
+			hp: isNumber(controlled.hp) ? controlled.hp : 1,
+			maxHp: isNumber(controlled.maxHp) ? controlled.maxHp : 1,
+			team: readTeam(controlled.team),
+			inventory: readInventory(controlled.inventory),
+		},
+		level: isNumber(data.level) ? data.level : 1,
+		experience: isNumber(data.experience) ? data.experience : 0,
+		world: readWorld(data.world),
+		stats: (isRecord(data.stats) ? data.stats : {}) as unknown as RunStats,
+	};
 }
