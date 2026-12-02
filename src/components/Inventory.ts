@@ -1,5 +1,5 @@
 import { Weapon } from '../items/Weapon';
-import { Chip } from '../items/Chip';
+import { Chip, type ChipUseContext } from '../items/Chip';
 import Entity from '../entities/Entity';
 import type { Item } from '../items/Item';
 import type { Modifier } from '../items/modifiers/Modifier';
@@ -192,14 +192,15 @@ export class Inventory {
 	/**
 	 * Использует чип в слоте (если активен и готов).
 	 * @param index - Индекс слота чипа
+	 * @param context - Прицел и мир для направленных способностей
 	 */
-	useChip(index: number): void {
+	useChip(index: number, context?: ChipUseContext): void {
 		const chip = this.chips[index];
 		if (!chip || !chip.isActive || !this.isChipReady(index)) return;
 		if (chip.cooldown) {
 			chip.cooldown.start();
 		}
-		chip.use?.(this.entity);
+		chip.use?.(this.entity, context);
 	}
 
 	/**

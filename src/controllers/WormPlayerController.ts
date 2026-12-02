@@ -62,7 +62,14 @@ export class WormPlayerController implements IController {
 			entity.y = newPos.y;
 		}
 
-		handleChipInputs(entity, this.input);
+		// Танковая схема не знает курсора в мире: цель — точка по курсу.
+		handleChipInputs(entity, this.input, {
+			aim: {
+				x: entity.x + Math.cos(this.heading) * 200,
+				y: entity.y + Math.sin(this.heading) * 200,
+			},
+			world,
+		});
 
 		if (this.mouse.pressed && entity.inventory.weapon) {
 			if (entity.inventory.isWeaponReady()) {

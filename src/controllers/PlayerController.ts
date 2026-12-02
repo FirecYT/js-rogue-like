@@ -24,7 +24,10 @@ export class PlayerController implements IController {
 
 	update(entity: Entity, world: WorldService): void {
 		this.handleMovement(entity, world);
-		handleChipInputs(entity, this.input);
+		handleChipInputs(entity, this.input, {
+			aim: this.camera.screenToWorld(this.mouse.x, this.mouse.y),
+			world,
+		});
 		this.handleShooting(entity);
 	}
 

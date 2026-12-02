@@ -1,5 +1,14 @@
 import Entity from '../entities/Entity';
+import type { WorldService } from '../services/WorldService';
 import { Item } from './Item';
+
+/** Контекст применения чипа: прицел и мир (для проверки точки приземления). */
+export interface ChipUseContext {
+	/** Мировая точка под курсором (если схема управления её знает). */
+	aim?: { x: number; y: number };
+	/** Сервис мира для проверки проходимости. */
+	world?: WorldService;
+}
 
 /**
  * Чип: активная способность с use и опциональным onUpdate (например, даш).
@@ -9,7 +18,7 @@ export interface Chip extends Item {
 	/** Можно ли использовать способность (включён ли чип) */
 	isActive: boolean;
 	/** Использование способности */
-	use?(entity: Entity): void;
+	use?(entity: Entity, context?: ChipUseContext): void;
 	/** Вызывается каждый кадр при экипировке (например, для даша — изменение скорости) */
 	onUpdate?(entity: Entity): void;
 }

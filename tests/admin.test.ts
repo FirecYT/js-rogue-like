@@ -74,9 +74,14 @@ describe('Настраиваемые параметры предметов', () 
 		expect(teleport.distance).toBe(100);
 		teleport.distance = 500;
 		const dummy = new DummyEntity(0, 0, 10);
-		teleport.use(dummy);
-		const dist = Math.hypot(dummy.x, dummy.y);
-		expect(dist).toBeCloseTo(500, 3);
+		// Дальность ограничивает прыжок к точке прицеливания.
+		teleport.use(dummy, { aim: { x: 1000, y: 0 } });
+		const farDist = Math.hypot(dummy.x, dummy.y);
+		expect(farDist).toBeCloseTo(500, 3);
+		// Ближняя цель — прыжок ровно в неё.
+		teleport.use(dummy, { aim: { x: dummy.x + 40, y: dummy.y } });
+		expect(dummy.x).toBeCloseTo(farDist + 40, 3);
+		expect(dummy.y).toBeCloseTo(0, 3);
 	});
 
 	it('модификаторы: настраиваемые значения влияют на состояние каста', () => {
