@@ -262,6 +262,8 @@ stats, createPauseWindow, createResultsWindow`.
 | `MovementSystem` | Movement | `controller.update(entity, world)` для всех управляемых, `inventory.update()`, `entity.update()` (кастомная логика, например респавн манекена) |
 | `CollisionSystem` | Collision | Отталкивание solid-сущностей при пересечении хитбоксов (сущность↔сущность; тайлы — в `WorldService.tryMove`) |
 | `RebirthSystem` | Combat | Подписка на `entityDied`: при наличии чипа Rebirth у умершего управление переходит **ближайшему живому врагу** |
+| `StatusEffectSystem` | Combat | Тикает статусы: длительности, горение, цепной шок; замедление/метка/коррозия работают через геттеры `Entity` |
+| `TriggerSystem` | Combat | Слушает `entityHit/entityKilled/chipUsed/weaponFired` и исполняет `TriggerSpec` модификаторов (лечение, взрыв, статус) |
 | `EffectSystem` | Effects | Контейнер эффектов: `add(effect)`, обновление по списку сущностей, создание снарядов из `weaponFired` (ProjectileSpec), `explodeOnHit`, детонация ракет (onDeath → ExplosionEffect) |
 | `FloatingTextSystem` | Effects | Всплывающие тексты (урон, опыт, названия регионов): жизненный цикл + рендер |
 | `PickupSystem` | Pickup | Подбор пикапов на E; при занятых слотах — PickupWindow; эмитит `itemPicked` |
@@ -592,8 +594,8 @@ Shift → чип `dash` (если экипирован и готов); 1–5/Q �
   `shotSpread`, `damageMultiplier`, `modifierSlotsCount = 4`, `cooldown`.
 - `Weapon.fire(source, angle)`: `resolveShot()` прогоняет модификаторы слотов
   **по порядку**, накапливая **CastState** (`copies, spread, damageAdd,
-  damageMult, pierce, wave, explodeOnHit, destruct, homing`), и эмитит `weaponFired`
-  со списком **ProjectileSpec** (`projectileId, angle, damage, …`);
+  damageMult, pierce, wave, explodeOnHit, destruct, homing, statuses`), и эмитит `weaponFired`
+  со списком **ProjectileSpec** (`projectileId, angle, damage, statuses, …`);
   EffectSystem создаёт из них снаряды.
 - Копии распределяются веером: `copies = shots × state.copies`, углы
   `-spread/2 … +spread/2`.
@@ -625,6 +627,31 @@ Shift → чип `dash` (если экипирован и готов); 1–5/Q �
 | DestructModifier | `mod_destruct` | `destruct = true` (снаряд разрушает стены → пол) |
 | HomingModifier | `mod_homing` | `homing = true` (снаряд доворачивает к ближайшей цели: радиус 460 px, доворот 0.1 рад/кадр) |
 | SplitModifier | `mod_split` | `copies *= 3; spread += 1.4` (широкий веер) |
+| BurnModifier | `mod_burn` | `statuses += burn` (поджиг) |
+| FrostModifier | `mod_frost` | `statuses += freeze` (заморозка) |
+| ShockModifier | `mod_shock` | `statuses += shock` (цепной разряд) |
+| CorrosionModifier | `mod_corrosion` | `statuses += corrosion` (+% получаемого урона) |
+| MarkModifier | `mod_mark` | `statuses += mark` (+% получаемого урона) |
+| ThirdShotNovaModifier | `mod_third_shot_nova` | триггер `everyNthShot(3)`: взрыв вокруг стрелка |
+| KillHealModifier | `mod_kill_heal` | триггер `onKill`: +8 HP |
+| ChipHealModifier | `mod_chip_heal` | триггер `onChipUse`: +4 HP |
+| HitShockModifier | `mod_hit_shock` | триггер `onHit`: накладывает шок |
+
+### Боевые статусы (`combat/Status.ts`)
+
+| id | Эффект | Стаки |
+|---|---|---|
+| `burn` | периодический урон, 3 HP/30 тиков за стак | 5 |
+| `freeze` | скорость ×0.45 за стак; снимается при получении урона | 3 |
+| `shock` | урон по носителю + цепь на 3 соседей в радиусе 130 | 3 |
+| `corrosion` | +12% получаемого урона за стак | 5 |
+| `stun` | обездвиживает (контроллер не обновляется) | 1 |
+| `slow` | скорость ×0.75 за стак | 3 |
+| `mark` | +8% получаемого урона за стак | 5 |
+
+`Entity.statuses`, `applyStatus/removeStatus/hasStatus/isStunned`; `StatusEffectSystem`
+тикает длительности, горение и цепной шок. `TriggerSystem` слушает `entityHit`,
+`entityKilled`, `chipUsed`, `weaponFired` и исполняет декларации `TriggerSpec`.
 
 ### Чипы (`items/chips/`)
 
@@ -912,9 +939,11 @@ totalDeaths, bestRunTicks, totalTrades, totalPickups, bossesKilled }`.
 
 | Событие | Payload | Эмитент | Подписчики |
 |---|---|---|---|
-| `entityKilled` | `{ killer, victim }` | `Entity.takeDamage` (только при attacker) | ProgressionSystem, JournalService, StatsService |
+| `entityKilled` | `{ killer, victim }` | `Entity.takeDamage` (только при attacker) | ProgressionSystem, JournalService, StatsService, TriggerSystem |
 | `entityDied` | `{ entity }` | `Entity.takeDamage` (всегда при смерти) | RebirthSystem |
-| `weaponFired` | `{ source, specs: ProjectileSpec[] }` | `Weapon.fire` | EffectSystem |
+| `weaponFired` | `{ source, specs: ProjectileSpec[] }` | `Weapon.fire` | EffectSystem, TriggerSystem |
+| `entityHit` | `{ source, target, damage }` | `Effect.applyStatuses` | TriggerSystem |
+| `chipUsed` | `{ entity, chipId }` | `Inventory.useChip` | TriggerSystem |
 | `cutsceneStart` | `{ lines: string[] }` | Altar | CutsceneSystem |
 | `itemPicked` | `{ item, by }` | PickupSystem | JournalService, StatsService |
 | `barterCompleted` | `{ offerId, playerId }` | TradeWindow (offerId — отданный торговцу, playerId — полученный) | JournalService, StatsService |
@@ -1048,6 +1077,8 @@ Teleport/Dash/Rebirth-чипы. При загрузке играет вступ�
 | `tests/inputMapper.test.ts` | Дефолты, rebind, изоляция экземпляров |
 | `tests/admin.test.ts` | Настраиваемость предметов админ-панелью: дефолты и применение полей чипов (рывок ×3 → свой множитель, объём лечения, урон/радиус импульса, длительность щита, дальность прыжка) и модификаторов (прибавка/множитель урона, копии/разброс, волна); привязка F9 → `InputAction.Admin` |
 | `tests/content.test.ts` | **Достижимость каждого предмета** через стартовый набор + лут-пулы регионов; валидность ссылок лута на реестр; `lootChance > 0` у регионов с пулом; **каждый враг встречается в спавн-таблице**; **каждый босс доступен** (алтарь региона или спавн); непересечение прямоугольников регионов; описания у всех регионов и журнальных сущностей |
+| `tests/status.test.ts` | Боевые статусы: метка/коррозия усиливают урон, заморозка замедляет и снимается попаданием, предел стаков, горение и цепной шок |
+| `tests/triggers.test.ts` | Триггеры модификаторов: каждый третий выстрел, лечение за убийство, шок за попадание |
 
 ### E2E-смоук (puppeteer, 9 сценариев)
 

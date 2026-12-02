@@ -1,5 +1,6 @@
 import { Weapon } from '../items/Weapon';
 import { Chip, type ChipUseContext } from '../items/Chip';
+import { eventBus } from '../events/EventBus';
 import Entity from '../entities/Entity';
 import type { Item } from '../items/Item';
 import type { Modifier } from '../items/modifiers/Modifier';
@@ -201,6 +202,7 @@ export class Inventory {
 			chip.cooldown.start();
 		}
 		chip.use?.(this.entity, context);
+		eventBus.emit('chipUsed', { entity: this.entity, chipId: chip.id });
 	}
 
 	/**

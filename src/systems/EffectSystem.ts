@@ -71,29 +71,60 @@ export class EffectSystem implements ISystem, IRenderable {
 			effect.destruct = spec.destruct;
 			effect.explodeOnHit = spec.explodeOnHit;
 			effect.homing = spec.homing;
+			effect.statuses = [...(spec.statuses ?? [])];
 			if (spec.explodeOnHit) {
 				// Взрыв при пронзании цели…
 				effect.onHit = (target) => {
-					this.add(
-						new ExplosionEffect(target.x, target.y, source, spec.damage)
+					const explosion = new ExplosionEffect(
+						target.x,
+						target.y,
+						source,
+						spec.damage
 					);
+					explosion.statuses = [...effect.statuses];
+					this.add(explosion);
 				};
 				// …и в конце полёта
 				effect.onDeath = () => {
-					this.add(
-						new ExplosionEffect(effect.x, effect.y, source, spec.damage)
+					const explosion = new ExplosionEffect(
+						effect.x,
+						effect.y,
+						source,
+						spec.damage
 					);
+					explosion.statuses = [...effect.statuses];
+					this.add(explosion);
 				};
 			}
 			return effect;
 		});
 
 		this.specFactories.set('laser', (source, spec) => {
-			return new LaserBeam(source.x, source.y, spec.angle, source, spec.damage);
+			const laser = new LaserBeam(
+				source.x,
+				source.y,
+				spec.angle,
+				source,
+				spec.damage
+			);
+			laser.statuses = [...(spec.statuses ?? [])];
+			return laser;
 		});
 
 		this.specFactories.set('fire_zone', (source, spec) => {
-			return new FireZone(source.x, source.y, spec.angle, source, spec.damage);
+			const zone = new FireZone(
+				source.x,
+				source.y,
+				spec.angle,
+				source,
+				spec.damage
+			);
+			// Огненная зона всегда поджигает — это её идентичность.
+			zone.statuses = [
+				...(spec.statuses ?? []),
+				{ id: 'burn', duration: 180, power: 1 },
+			];
+			return zone;
 		});
 
 		this.specFactories.set('plasma', (source, spec) => {
@@ -109,16 +140,27 @@ export class EffectSystem implements ISystem, IRenderable {
 			plasma.destruct = spec.destruct;
 			plasma.explodeOnHit = spec.explodeOnHit;
 			plasma.homing = spec.homing;
+			plasma.statuses = [...(spec.statuses ?? [])];
 			if (spec.explodeOnHit) {
 				plasma.onHit = (target) => {
-					this.add(
-						new ExplosionEffect(target.x, target.y, source, spec.damage)
+					const explosion = new ExplosionEffect(
+						target.x,
+						target.y,
+						source,
+						spec.damage
 					);
+					explosion.statuses = [...plasma.statuses];
+					this.add(explosion);
 				};
 				plasma.onDeath = () => {
-					this.add(
-						new ExplosionEffect(plasma.x, plasma.y, source, spec.damage)
+					const explosion = new ExplosionEffect(
+						plasma.x,
+						plasma.y,
+						source,
+						spec.damage
 					);
+					explosion.statuses = [...plasma.statuses];
+					this.add(explosion);
 				};
 			}
 			return plasma;
@@ -126,13 +168,15 @@ export class EffectSystem implements ISystem, IRenderable {
 
 		// Мгновенный взрыв в точке источника (импульсный чип)
 		this.specFactories.set('explosion', (source, spec) => {
-			return new ExplosionEffect(
+			const explosion = new ExplosionEffect(
 				source.x,
 				source.y,
 				source,
 				spec.damage,
 				spec.radius ?? 40
 			);
+			explosion.statuses = [...(spec.statuses ?? [])];
+			return explosion;
 		});
 
 		this.specFactories.set('rocket', (source, spec) => {
@@ -143,8 +187,16 @@ export class EffectSystem implements ISystem, IRenderable {
 				source,
 				spec.damage
 			);
+			rocket.statuses = [...(spec.statuses ?? [])];
 			rocket.onDeath = () => {
-				this.add(new ExplosionEffect(rocket.x, rocket.y, source, rocket.damage));
+				const explosion = new ExplosionEffect(
+					rocket.x,
+					rocket.y,
+					source,
+					rocket.damage
+				);
+				explosion.statuses = [...rocket.statuses];
+				this.add(explosion);
 			};
 			return rocket;
 		});

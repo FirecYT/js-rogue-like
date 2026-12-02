@@ -48,6 +48,7 @@ export class FireZone extends Effect {
 				const dist = Math.sqrt(dx * dx + dy * dy);
 				if (dist < this.radius) {
 					entity.takeDamage(this.damage, this.source);
+					this.applyStatuses(entity);
 					this.onHit?.(entity);
 				}
 			}

@@ -18,6 +18,10 @@ export interface EventMap {
 	barterCompleted: { offerId: string | null; playerId: string | null };
 	/** Из мира поднят тайник с устойчивым ключом (для состояния мира). */
 	lootPicked: { key: string };
+	/** Эффект попал по сущности (для триггеров onHit). */
+	entityHit: { source: Entity; target: Entity; damage: number };
+	/** Чип использован (для триггеров onChipUse). */
+	chipUsed: { entity: Entity; chipId: string };
 }
 
 /** Функция отписки, возвращаемая EventBus.on(). */

@@ -50,6 +50,7 @@ export class LaserBeam extends Effect {
 				dx * Math.cos(this.angle) + dy * Math.sin(this.angle);
 			if (distToLine < 10 && distAlong > 0 && distAlong < this.length) {
 				entity.takeDamage(this.damage, this.source);
+				this.applyStatuses(entity);
 				this.onHit?.(entity);
 			}
 		}

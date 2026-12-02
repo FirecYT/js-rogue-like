@@ -2,6 +2,14 @@ import GameObject from '../components/GameObject';
 import { Inventory } from '../components/Inventory';
 import { eventBus } from '../events/EventBus';
 import type { Team } from '../types/Team';
+import {
+	applyStatus as applyStatusTo,
+	statusDamageTakenFactor,
+	statusSpeedFactor,
+	type StatusApplication,
+	type StatusId,
+	type StatusInstance,
+} from '../combat/Status';
 
 /**
  * Базовый класс сущности: инвентарь, получение урона, события смерти и убийства.
@@ -17,9 +25,16 @@ export default abstract class Entity extends GameObject {
 	 */
 	public speedMultiplier = 1;
 
-	/** Эффективная скорость = базовая × множитель. */
+	/** Боевые статусы сущности: горение, заморозка, шок и т.д. */
+	public readonly statuses = new Map<StatusId, StatusInstance>();
+
+	/** Эффективная скорость = базовая × множитель × статусы. */
 	get speed(): number {
-		return this.baseSpeedValue * this.speedMultiplier;
+		return (
+			this.baseSpeedValue *
+			this.speedMultiplier *
+			statusSpeedFactor(this.statuses)
+		);
 	}
 
 	set speed(value: number) {
@@ -69,7 +84,12 @@ export default abstract class Entity extends GameObject {
 	takeDamage(damage: number, attacker?: Entity): void {
 		if (this.isDead() || this.invulnerable) return;
 		if (attacker) this.lastAttacker = attacker;
-		this.hp -= damage;
+		// Лёд разбивается от попадания: заморозка снимается до расчёта урона.
+		if (damage > 0 && this.statuses.has('freeze')) {
+			this.statuses.delete('freeze');
+		}
+		const scaled = damage * statusDamageTakenFactor(this.statuses);
+		this.hp -= scaled;
 		if (this.hp <= 0) {
 			if (attacker) {
 				eventBus.emit('entityKilled', {
@@ -87,6 +107,33 @@ export default abstract class Entity extends GameObject {
 	 */
 	setHP(value: number): void {
 		this.hp = Math.max(0, Math.min(value, this.maxHP));
+	}
+
+	/**
+	 * Накладывает боевой статус.
+	 * @param application - Заявка на статус
+	 * @param source - Источник наложения
+	 */
+	applyStatus(application: StatusApplication, source?: Entity | null): void {
+		applyStatusTo(this, application, source ?? null);
+	}
+
+	/**
+	 * Снимает статус (например, заморозку при разбитии).
+	 * @param id - Идентификатор статуса
+	 */
+	removeStatus(id: StatusId): void {
+		this.statuses.delete(id);
+	}
+
+	/** @param id - Идентификатор статуса */
+	hasStatus(id: StatusId): boolean {
+		return this.statuses.has(id);
+	}
+
+	/** Оглушённая сущность не действует, но перезарядки идут. */
+	isStunned(): boolean {
+		return this.statuses.has('stun');
 	}
 
 	/**

@@ -1,5 +1,150 @@
 import type { Modifier } from './Modifier';
 import type { CastState } from '../CastState';
+import type { StatusApplication } from '../../combat/Status';
+import type { TriggerSpec } from '../../combat/Triggers';
+
+/** Карта статуса: добавляет снаряду наложение статуса при попадании. */
+class StatusModifier implements Modifier {
+	type = 'modifier' as const;
+
+	constructor(
+		public id: string,
+		public name: string,
+		public description: string,
+		private readonly status: StatusApplication
+	) {}
+
+	applyToCast(state: CastState): void {
+		state.statuses.push({ ...this.status });
+	}
+}
+
+/** Поджиг: снаряд поджигает цель. */
+export class BurnModifier extends StatusModifier {
+	constructor() {
+		super(
+			'mod_burn',
+			'Поджиг',
+			'Снаряд поджигает цель: урон со временем и огонь на земле.',
+			{ id: 'burn', duration: 180, power: 1 }
+		);
+	}
+}
+
+/** Криозаряд: снаряд замораживает и замедляет цель. */
+export class FrostModifier extends StatusModifier {
+	constructor() {
+		super(
+			'mod_frost',
+			'Криозаряд',
+			'Снаряд покрывает цель льдом: движение и стрельба замедляются.',
+			{ id: 'freeze', duration: 120, power: 1 }
+		);
+	}
+}
+
+/** Разряд: снаряд бьёт шоком и цепляет соседей. */
+export class ShockModifier extends StatusModifier {
+	constructor() {
+		super(
+			'mod_shock',
+			'Разряд',
+			'Снаряд бьёт шоком: разряд перескакивает на соседних врагов.',
+			{ id: 'shock', duration: 90, power: 1 }
+		);
+	}
+}
+
+/** Кислота: снаряд разъедает броню и усиливает последующий урон. */
+export class CorrosionModifier extends StatusModifier {
+	constructor() {
+		super(
+			'mod_corrosion',
+			'Кислота',
+			'Снаряд разъедает цель: она получает больше урона от следующих попаданий.',
+			{ id: 'corrosion', duration: 240, power: 1 }
+		);
+	}
+}
+
+/** Метка: цель получает больше урона, пока метка держится. */
+export class MarkModifier extends StatusModifier {
+	constructor() {
+		super(
+			'mod_mark',
+			'Метка',
+			'Снаряд метит цель: все последующие попадания бьют больнее.',
+			{ id: 'mark', duration: 240, power: 1 }
+		);
+	}
+}
+
+/** Базовый триггерный модификатор: снаряд не меняет, слушает бой. */
+abstract class TriggerModifier implements Modifier {
+	type = 'modifier' as const;
+	abstract id: string;
+	abstract name: string;
+	abstract description: string;
+	abstract trigger: TriggerSpec;
+
+	applyToCast(_state: CastState): void {
+		// Триггеры не меняют полёт снаряда
+	}
+}
+
+/** Каждый третий выстрел — импульс вокруг стрелка. */
+export class ThirdShotNovaModifier extends TriggerModifier {
+	id = 'mod_third_shot_nova';
+	name = 'Третий импульс';
+	description =
+		'Каждый третий выстрел вызывает импульс вокруг стрелка: осколки не спрашивают, чьи они.';
+	trigger: TriggerSpec = {
+		kind: 'everyNthShot',
+		every: 3,
+		effect: 'explosion',
+		amount: 22,
+		radius: 90,
+	};
+}
+
+/** Убийство подлечивает носителя. */
+export class KillHealModifier extends TriggerModifier {
+	id = 'mod_kill_heal';
+	name = 'Пир победы';
+	description =
+		'Каждое убийство возвращает немного здоровья. Вкус победы — металлический.';
+	trigger: TriggerSpec = {
+		kind: 'onKill',
+		effect: 'heal',
+		amount: 8,
+	};
+}
+
+/** Использование чипа лечит. */
+export class ChipHealModifier extends TriggerModifier {
+	id = 'mod_chip_heal';
+	name = 'Аварийный контур';
+	description =
+		'Каждое использование чипа подлечивает носителя: конденсаторы делятся остатком.';
+	trigger: TriggerSpec = {
+		kind: 'onChipUse',
+		effect: 'heal',
+		amount: 4,
+	};
+}
+
+/** Попадание накладывает шок. */
+export class HitShockModifier extends TriggerModifier {
+	id = 'mod_hit_shock';
+	name = 'Контактный разряд';
+	description =
+		'Попадание замыкает цель на контур: короткий шок и цепь по соседям.';
+	trigger: TriggerSpec = {
+		kind: 'onHit',
+		effect: 'applyStatus',
+		status: { id: 'shock', duration: 60, power: 1 },
+	};
+}
 
 /**
  * Каталог карт модификаторов. Каждая карта изменяет поведение собственного

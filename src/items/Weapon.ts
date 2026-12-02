@@ -113,6 +113,7 @@ export abstract class Weapon implements Item {
 				explodeOnHit: state.explodeOnHit,
 				destruct: state.destruct,
 				homing: state.homing,
+				statuses: [...state.statuses],
 			});
 		}
 		return specs;

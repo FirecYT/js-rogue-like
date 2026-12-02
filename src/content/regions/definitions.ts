@@ -21,7 +21,19 @@ import { TeleportChip } from '../../items/chips/TeleportChip';
 import { MinigunWeapon } from '../../items/weapons/MinigunWeapon';
 import { RailgunWeapon } from '../../items/weapons/RailgunWeapon';
 import { PlasmaRifleWeapon } from '../../items/weapons/PlasmaRifleWeapon';
-import { HomingModifier, SplitModifier } from '../../items/modifiers/catalog';
+import {
+	HomingModifier,
+	SplitModifier,
+	BurnModifier,
+	FrostModifier,
+	ShockModifier,
+	CorrosionModifier,
+	MarkModifier,
+	ThirdShotNovaModifier,
+	KillHealModifier,
+	ChipHealModifier,
+	HitShockModifier,
+} from '../../items/modifiers/catalog';
 import { HealChip } from '../../items/chips/HealChip';
 import { ShieldChip } from '../../items/chips/ShieldChip';
 import { NovaChip } from '../../items/chips/NovaChip';
@@ -153,6 +165,7 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 			() => new DamagePlusModifier(),
 			() => new DashChip(),
 			() => new HealChip(),
+			() => new KillHealModifier(),
 		],
 	},
 
@@ -186,6 +199,8 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 			() => new DestructModifier(),
 			() => new MinigunWeapon(),
 			() => new HomingModifier(),
+			() => new MarkModifier(),
+			() => new ThirdShotNovaModifier(),
 			() => new ShieldChip(),
 		],
 	},
@@ -216,6 +231,7 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 			() => new MinigunWeapon(),
 			() => new HomingModifier(),
 			() => new DamageMultModifier(),
+			() => new ShockModifier(),
 			() => new TeleportChip(),
 		],
 	},
@@ -243,6 +259,7 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 			() => new ShotgunWeapon(),
 			() => new RebirthChip(),
 			() => new NovaChip(),
+			() => new ChipHealModifier(),
 		],
 	},
 
@@ -267,6 +284,7 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 		loot: [
 			() => new LaserGunWeapon(),
 			() => new PierceModifier(),
+			() => new FrostModifier(),
 			() => new TeleportChip(),
 			() => new DamageMultModifier(),
 		],
@@ -330,10 +348,12 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 		loot: [
 			() => new PlasmaRifleWeapon(),
 			() => new SplitModifier(),
+			() => new HitShockModifier(),
 			() => new ShieldChip(),
 			() => new NovaChip(),
 			() => new ShotgunWeapon(),
 			() => new PierceModifier(),
+			() => new BurnModifier(),
 		],
 	},
 
@@ -364,6 +384,7 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 			() => new PierceModifier(),
 			() => new DashChip(),
 			() => new SinusoidalModifier(),
+			() => new CorrosionModifier(),
 			() => new HealChip(),
 		],
 		bossDefId: 'rust_worm',

@@ -73,6 +73,7 @@ export class BulletEffect extends Effect {
 			const dist = Math.sqrt(dx * dx + dy * dy);
 			if (dist < this.half_size) {
 				entity.takeDamage(this.damage, this.source);
+				this.applyStatuses(entity);
 				this.onHit?.(entity);
 				if (!this.pierce) {
 					this.die();

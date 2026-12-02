@@ -18,6 +18,15 @@ import {
 	DestructModifier,
 	HomingModifier,
 	SplitModifier,
+	BurnModifier,
+	FrostModifier,
+	ShockModifier,
+	CorrosionModifier,
+	MarkModifier,
+	ThirdShotNovaModifier,
+	KillHealModifier,
+	ChipHealModifier,
+	HitShockModifier,
 } from '../../items/modifiers/catalog';
 import { DashChip } from '../../items/chips/DashChip';
 import { TeleportChip } from '../../items/chips/TeleportChip';
@@ -189,6 +198,78 @@ export const ITEM_DEFINITIONS: Record<string, ItemJournalDefinition> = {
 		description:
 			'Призма-расщепитель: один снаряд выходит из ствола широким веером из трёх. Для тех, кто не выбирал между «туда» и «сюда».',
 		factory: () => new SplitModifier(),
+	},
+	mod_burn: {
+		id: 'mod_burn',
+		kind: 'modifier',
+		name: 'Поджиг',
+		description:
+			'Фосфорная насадка: снаряд оставляет на цели огонь, который не спрашивает разрешения. Пахнет дешёвым триумфом.',
+		factory: () => new BurnModifier(),
+	},
+	mod_frost: {
+		id: 'mod_frost',
+		kind: 'modifier',
+		name: 'Криозаряд',
+		description:
+			'Криоконтур: замораживает цель и замедляет её. Лёд разбивается от следующего попадания — это не баг, это физика.',
+		factory: () => new FrostModifier(),
+	},
+	mod_shock: {
+		id: 'mod_shock',
+		kind: 'modifier',
+		name: 'Разряд',
+		description:
+			'Дуговой конденсатор: разряд перескакивает на соседей. Чем плотнее толпа, тем убедительнее аргумент.',
+		factory: () => new ShockModifier(),
+	},
+	mod_corrosion: {
+		id: 'mod_corrosion',
+		kind: 'modifier',
+		name: 'Кислота',
+		description:
+			'Кислотный сердечник: разъедает броню, и следующие попадания бьют глубже. Всё, что осталось, уже не считается.',
+		factory: () => new CorrosionModifier(),
+	},
+	mod_mark: {
+		id: 'mod_mark',
+		kind: 'modifier',
+		name: 'Метка',
+		description:
+			'Целеуказатель: помеченная цель получает больше урона от всех. Метка держится дольше, чем обида.',
+		factory: () => new MarkModifier(),
+	},
+	mod_third_shot_nova: {
+		id: 'mod_third_shot_nova',
+		kind: 'modifier',
+		name: 'Третий импульс',
+		description:
+			'Каждый третий выстрел вызывает импульс вокруг стрелка. Осколки не спрашивают, чьи они.',
+		factory: () => new ThirdShotNovaModifier(),
+	},
+	mod_kill_heal: {
+		id: 'mod_kill_heal',
+		kind: 'modifier',
+		name: 'Пир победы',
+		description:
+			'Каждое убийство возвращает немного здоровья. Вкус победы — металлический.',
+		factory: () => new KillHealModifier(),
+	},
+	mod_chip_heal: {
+		id: 'mod_chip_heal',
+		kind: 'modifier',
+		name: 'Аварийный контур',
+		description:
+			'Каждое использование чипа подлечивает носителя: конденсаторы делятся остатком.',
+		factory: () => new ChipHealModifier(),
+	},
+	mod_hit_shock: {
+		id: 'mod_hit_shock',
+		kind: 'modifier',
+		name: 'Контактный разряд',
+		description:
+			'Попадание замыкает цель на контур: короткий шок и цепь по соседям.',
+		factory: () => new HitShockModifier(),
 	},
 	dash: {
 		id: 'dash',

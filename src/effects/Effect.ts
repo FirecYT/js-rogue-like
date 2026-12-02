@@ -2,6 +2,8 @@ import Entity from '../entities/Entity';
 import type { WorldService } from '../services/WorldService';
 import type { Team } from '../types/Team';
 import type { SpatialHash } from '../world/SpatialHash';
+import type { StatusApplication } from '../combat/Status';
+import { eventBus } from '../events/EventBus';
 
 /**
  * Базовый класс игрового эффекта (снаряд, луч, зона, взрыв): позиция, угол, источник, урон, update/render/isDead.
@@ -70,8 +72,26 @@ export abstract class Effect {
 	/** Вызывается при «смерти» эффекта */
 	onDeath?(): void;
 
+	/** Статусы, накладываемые на поражённую цель. */
+	public statuses: StatusApplication[] = [];
+
 	/** Проходит ли эффект сквозь цели (данные, а не переопределение метода). */
 	public pierce = false;
+
+	/**
+	 * Накладывает статусы эффекта на поражённую цель.
+	 * @param target - Цель попадания
+	 */
+	protected applyStatuses(target: Entity): void {
+		for (const status of this.statuses) {
+			target.applyStatus(status, this.source);
+		}
+		eventBus.emit('entityHit', {
+			source: this.source,
+			target,
+			damage: this.damage,
+		});
+	}
 
 	/**
 	 * Синусоидальное отклонение траектории: амплитуда (px) и частота (рад/тик).

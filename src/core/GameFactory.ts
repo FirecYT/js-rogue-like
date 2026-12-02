@@ -100,6 +100,9 @@ export interface GameDebugHooks {
 	closeAdmin: () => void;
 }
 import { RebirthSystem } from '../systems/RebirthSystem';
+import { StatusEffectSystem } from '../systems/StatusEffectSystem';
+import { TriggerSystem } from '../systems/TriggerSystem';
+import { ExplosionEffect } from '../effects/ExplosionEffect';
 import { PlayerProgression } from '../systems/PlayerProgression';
 import { ScreenManager } from '../ui/ScreenManager';
 import { PlayerController } from '../controllers/PlayerController';
@@ -294,9 +297,17 @@ export class GameFactory {
 		systemManager.register(new MovementSystem(entityWorld, worldService));
 		systemManager.register(new CollisionSystem(entityWorld, worldService));
 		systemManager.register(new RebirthSystem(entityWorld, controlSwitch));
+		systemManager.register(new StatusEffectSystem(entityWorld));
 		systemManager.register(floatingTextSystem);
 		const effectSystem = new EffectSystem(entityWorld, worldService);
 		systemManager.register(effectSystem);
+		systemManager.register(
+			new TriggerSystem((x, y, source, damage, radius) => {
+				effectSystem.add(
+					new ExplosionEffect(x, y, source, damage, radius)
+				);
+			})
+		);
 		systemManager.register(new CleanupSystem(entityWorld, getControlled));
 		systemManager.register(pickupSystem);
 		const entityFactory = new EntityFactory(

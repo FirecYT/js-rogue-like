@@ -29,12 +29,16 @@ export class MovementSystem implements ISystem {
 		for (const entity of this.entityWorld.all) {
 			if (entity.isDead()) continue;
 
-			// Обновляем контроллер, если сущность управляема
-			if (isControllable(entity) && entity.controller) {
+			// Обновляем контроллер, если сущность управляема и не оглушена
+			if (
+				!entity.isStunned() &&
+				isControllable(entity) &&
+				entity.controller
+			) {
 				entity.controller.update(entity, this.world);
 			}
 
-			// Обновляем инвентарь (перезарядки оружия и чипов)
+			// Обновляем инвентарь (перезарядки идут даже при оглушении)
 			entity.inventory.update();
 
 			// Обновляем кастомную логику сущности (например, респавн манекена)

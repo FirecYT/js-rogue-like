@@ -1,3 +1,5 @@
+import type { StatusApplication } from '../combat/Status';
+
 /**
  * Состояние каста: накапливается модификаторами оружия и применяется
  * к собственному снаряду оружия при выстреле. Снаряд нельзя заменить —
@@ -22,6 +24,8 @@ export interface CastState {
 	destruct: boolean;
 	/** Снаряд доворачивает курс к ближайшей враждебной цели. */
 	homing: boolean;
+	/** Статусы, накладываемые снарядом при попадании. */
+	statuses: StatusApplication[];
 }
 
 /**
@@ -38,6 +42,7 @@ export function freshCastState(): CastState {
 		explodeOnHit: false,
 		destruct: false,
 		homing: false,
+		statuses: [],
 	};
 }
 
@@ -62,6 +67,8 @@ export interface ProjectileSpec {
 	destruct: boolean;
 	/** Самонаведение на ближайшую враждебную цель. */
 	homing: boolean;
+	/** Статусы, накладываемые снарядом при попадании. */
+	statuses?: StatusApplication[];
 	/** Радиус поражения (для снаряда-взрыва 'explosion'). */
 	radius?: number;
 }

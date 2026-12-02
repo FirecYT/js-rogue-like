@@ -1,5 +1,6 @@
 import type { Item } from '../Item';
 import type { CastState } from '../CastState';
+import type { TriggerSpec } from '../../combat/Triggers';
 
 /**
  * Карта модификатора: устанавливается в слот модификаторов оружия и изменяет
@@ -15,6 +16,8 @@ export interface Modifier extends Item {
 	 * @param state - Накопительное состояние каста
 	 */
 	applyToCast(state: CastState): void;
+	/** Триггер боевого события (не влияет на снаряд). */
+	trigger?: TriggerSpec;
 }
 
 /**
