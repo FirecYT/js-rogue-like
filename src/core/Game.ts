@@ -56,6 +56,7 @@ export class Game {
 	dispose(): void {
 		this.stop();
 		this.ctx.audio.dispose();
+		this.ctx.hitStop.dispose();
 		this.ctx.systemManager.dispose();
 		this.ctx.engine.dispose();
 	}
@@ -100,6 +101,8 @@ export class Game {
 		}
 
 		const controlled = controlSwitch.getCurrentControlled();
+		const frozen = this.ctx.hitStop.isFrozen();
+		this.ctx.hitStop.tick();
 
 		camera.update();
 		camera.follow(controlled);
@@ -113,7 +116,7 @@ export class Game {
 
 		if (screenManager.isGamePaused()) {
 			systemManager.updateWhilePaused();
-		} else {
+		} else if (!frozen) {
 			systemManager.update();
 		}
 

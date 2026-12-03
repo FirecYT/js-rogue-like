@@ -42,6 +42,7 @@ import {
 import { WorldStateService } from '../services/WorldStateService';
 import { AudioService } from '../services/AudioService';
 import { BunkerPowerService } from '../services/BunkerPowerService';
+import { HitStopService } from '../services/HitStopService';
 import { loadMeta, saveMeta } from '../services/MetaStorage';
 import { settingsState } from '../services/SettingsService';
 import { ITEM_DEFINITIONS } from '../content/items/definitions';
@@ -173,6 +174,7 @@ export class GameFactory {
 			worldState.isBunkerPowered(),
 			() => worldState.markBunkerUnpowered()
 		);
+		const hitStop = new HitStopService();
 
 		// 2. Загрузка изображений (пути относительные — работают и локально, и на GitHub Pages)
 		await engine.loadImages([
@@ -631,6 +633,7 @@ export class GameFactory {
 			engine,
 			camera,
 			audio,
+			hitStop,
 			mouse,
 			input,
 			entityWorld,
