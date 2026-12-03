@@ -41,6 +41,7 @@ import {
 } from '../services/SaveService';
 import { WorldStateService } from '../services/WorldStateService';
 import { AudioService } from '../services/AudioService';
+import { BunkerPowerService } from '../services/BunkerPowerService';
 import { loadMeta, saveMeta } from '../services/MetaStorage';
 import { settingsState } from '../services/SettingsService';
 import { ITEM_DEFINITIONS } from '../content/items/definitions';
@@ -168,6 +169,7 @@ export class GameFactory {
 		const camera = new Camera(canvas);
 		camera.setMinZoom(settings.minZoom);
 		const audio = new AudioService();
+		const bunkerPower = new BunkerPowerService();
 
 		// 2. Загрузка изображений (пути относительные — работают и локально, и на GitHub Pages)
 		await engine.loadImages([
@@ -366,7 +368,8 @@ export class GameFactory {
 			floatingTextSystem,
 			getControlled,
 			journal,
-			worldState
+			worldState,
+			bunkerPower
 		);
 		systemManager.register(regionFeatureSystem);
 		systemManager.register(stats);
@@ -377,7 +380,8 @@ export class GameFactory {
 				worldService,
 				regionMap,
 				entityFactory,
-				() => regionFeatureSystem.getSafeZones()
+				() => regionFeatureSystem.getSafeZones(),
+				bunkerPower
 			)
 		);
 		// 7.5. Админ-панель полигона (F9): живое редактирование сущностей,

@@ -9,6 +9,7 @@ import type { RegionSpawnEntry } from '../content/regions/definitions';
 import { getEntityDefinition } from '../content/entities/definitions';
 import { DeclarativeEntity } from '../entities/DeclarativeEntity';
 import { EnemyFsmController } from '../controllers/EnemyFsmController';
+import type { BunkerPowerService } from '../services/BunkerPowerService';
 
 /** Точка безопасной зоны (торговца): спавн врагов рядом запрещён. */
 export interface SafeZone {
@@ -53,13 +54,15 @@ export class EnemySpawnerSystem implements ISystem {
 		private readonly world: WorldService,
 		private readonly regionMap: RegionMap,
 		private readonly entityFactory: EntityFactory,
-		private readonly getSafeZones: () => readonly SafeZone[]
+		private readonly getSafeZones: () => readonly SafeZone[],
+		private readonly bunkerPower?: BunkerPowerService
 	) {}
 
 	/**
 	 * Выбирает определение моба текущей зоны по весам и спавнит в кольце.
 	 */
 	update(): void {
+		this.bunkerPower?.tick();
 		this.spawnCooldown--;
 		if (this.spawnCooldown > 0) return;
 		this.spawnCooldown = EnemySpawnerSystem.SPAWN_INTERVAL;
@@ -71,7 +74,29 @@ export class EnemySpawnerSystem implements ISystem {
 		const region = this.regionMap.regionAtWorld(target.x, target.y);
 		if (region.safe) return;
 		if (this.activeEnemyCount() >= EnemySpawnerSystem.MAX_ACTIVE) return;
-		const defId = this.pickSpawn(region.spawns);
+
+		// Бункер без питания: пока идёт тревога — двойной спавн, потом тишина.
+		let spawnCount = 1;
+		if (region.id === 'bunker' && this.bunkerPower && !this.bunkerPower.powered) {
+			if (!this.bunkerPower.isAlarmActive()) return;
+			spawnCount = 2;
+		}
+
+		for (let i = 0; i < spawnCount; i++) {
+			this.spawnOne(region.spawns, target);
+		}
+	}
+
+	/**
+	 * Спавнит одного врага из таблицы региона в проходимой точке кольца.
+	 * @param spawns - Таблица спавна региона
+	 * @param target - Точка, вокруг которой спавним
+	 */
+	private spawnOne(
+		spawns: readonly RegionSpawnEntry[],
+		target: Entity
+	): void {
+		const defId = this.pickSpawn(spawns);
 		if (!defId) return;
 		// FSM-враги блуждают в покое: держим спавн дальше от безопасных зон,
 		// чтобы патруль не заходил в дома торговцев
@@ -143,7 +168,7 @@ export class EnemySpawnerSystem implements ISystem {
 	 * @param spawns - Таблица спавна биома
 	 * @returns id определения или null (пустая таблица)
 	 */
-	private pickSpawn(spawns: RegionSpawnEntry[]): string | null {
+	private pickSpawn(spawns: readonly RegionSpawnEntry[]): string | null {
 		const total = spawns.reduce((sum, entry) => sum + entry.weight, 0);
 		if (total <= 0) return null;
 		let roll = Math.random() * total;
