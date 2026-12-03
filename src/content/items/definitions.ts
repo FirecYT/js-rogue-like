@@ -34,6 +34,9 @@ import { RebirthChip } from '../../items/chips/RebirthChip';
 import { HealChip } from '../../items/chips/HealChip';
 import { ShieldChip } from '../../items/chips/ShieldChip';
 import { NovaChip } from '../../items/chips/NovaChip';
+import { GrenadeChip } from '../../items/chips/GrenadeChip';
+import { OverdriveChip } from '../../items/chips/OverdriveChip';
+import { PhaseNovaChip } from '../../items/chips/PhaseNovaChip';
 
 /** Вид предмета для вкладок журнала и слотов инвентаря. */
 export type ItemKind = 'weapon' | 'modifier' | 'chip';
@@ -318,6 +321,30 @@ export const ITEM_DEFINITIONS: Record<string, ItemJournalDefinition> = {
 		description:
 			'Импульсный эмиттер: круговая волна вокруг носителя сносит всё враждебное в радиусе 140 шагов. Споры решает громко и сразу.',
 		factory: () => new NovaChip(),
+	},
+	grenade: {
+		id: 'grenade',
+		kind: 'chip',
+		name: 'Grenade',
+		description:
+			'Осколочная граната с самонаводящимся упрямством: летит туда, куда показали, и взрывается там, где решила. Инструкция по применению утеряна вместе с изготовителем.',
+		factory: () => new GrenadeChip(),
+	},
+	overdrive: {
+		id: 'overdrive',
+		kind: 'chip',
+		name: 'Overdrive',
+		description:
+			'Форсажный контур: пять секунд ускорения и усиленного урона. Конденсаторы потом долго напоминают о себе запахом горелой изоляции.',
+		factory: () => new OverdriveChip(),
+	},
+	phase_nova: {
+		id: 'phase_nova',
+		kind: 'chip',
+		name: 'Phase Rupture',
+		description:
+			'Фазовый разрыв: переносит носителя к прицелу и оставляет в точке выхода импульс. Входить в толпу стало проще; выходить — по-прежнему проблема.',
+		factory: () => new PhaseNovaChip(),
 	},
 };
 

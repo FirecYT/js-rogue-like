@@ -37,6 +37,9 @@ import {
 import { HealChip } from '../../items/chips/HealChip';
 import { ShieldChip } from '../../items/chips/ShieldChip';
 import { NovaChip } from '../../items/chips/NovaChip';
+import { GrenadeChip } from '../../items/chips/GrenadeChip';
+import { OverdriveChip } from '../../items/chips/OverdriveChip';
+import { PhaseNovaChip } from '../../items/chips/PhaseNovaChip';
 
 /** Запись таблицы спавна региона: определение конвейера + вес. */
 export interface RegionSpawnEntry {
@@ -166,6 +169,7 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 			() => new DashChip(),
 			() => new HealChip(),
 			() => new KillHealModifier(),
+			() => new OverdriveChip(),
 		],
 	},
 
@@ -201,6 +205,7 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 			() => new HomingModifier(),
 			() => new MarkModifier(),
 			() => new ThirdShotNovaModifier(),
+			() => new GrenadeChip(),
 			() => new ShieldChip(),
 		],
 	},
@@ -233,6 +238,7 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 			() => new DamageMultModifier(),
 			() => new ShockModifier(),
 			() => new TeleportChip(),
+			() => new PhaseNovaChip(),
 		],
 	},
 
@@ -354,6 +360,7 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 			() => new ShotgunWeapon(),
 			() => new PierceModifier(),
 			() => new BurnModifier(),
+			() => new GrenadeChip(),
 		],
 	},
 

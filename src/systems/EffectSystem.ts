@@ -195,7 +195,8 @@ export class EffectSystem implements ISystem, IRenderable {
 					rocket.x,
 					rocket.y,
 					source,
-					rocket.damage
+					rocket.damage,
+					spec.radius ?? 40
 				);
 				explosion.statuses = [...rocket.statuses];
 				this.add(explosion);
