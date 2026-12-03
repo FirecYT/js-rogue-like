@@ -381,7 +381,8 @@ totalTrades, totalPickups, bossesKilled }`.
     inventory: { weapon: string|null, modifiers: (string|null)[], chips: (string|null)[] }
   },
   level: number, experience: number, // прогресс сознания (переживает смену тела)
-  world: { altars: string[], looted: string[], traders: Record<string, (string|null)[]> },
+  world: { altars: string[], looted: string[], traders: Record<string, (string|null)[]>,
+           bunkerPowered?: boolean },
   stats: RunStats }
 ```
 `listSlots(): SlotInfo[]` (`exists, date, level, ticks`) для окна выбора слота.
@@ -943,8 +944,8 @@ totalDeaths, bestRunTicks, totalTrades, totalPickups, bossesKilled }`.
 См. `SaveData` в §6. Сохраняются: текущее управляемое тело (после вселения —
 его `definitionId`), позиция/HP/инвентарь, уровень и опыт сознания, статистика
 забега, seed мира и дельты мира (`WorldStateService`: использованные алтари,
-подобранные тайники, изменённые прилавки торговцев). Загрузка воссоздаёт мир
-из seed и накладывает дельты.
+подобранные тайники, изменённые прилавки торговцев, отключённое питание
+бункера). Загрузка воссоздаёт мир из seed и накладывает дельты.
 
 ---
 

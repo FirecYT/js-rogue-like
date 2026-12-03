@@ -5,12 +5,23 @@
  */
 export class BunkerPowerService {
 	/** Питание включено (до вмешательства игрока). */
-	public powered = true;
+	public powered: boolean;
 	/** Остаток тревоги в тиках. */
 	private alarmTicks = 0;
 
 	/** Длительность тревоги после отключения питания. */
 	public static readonly ALARM_DURATION = 900;
+
+	/**
+	 * @param initialPowered - Начальное состояние (из сейва)
+	 * @param onCut - Колбэк сохранения факта отключения
+	 */
+	constructor(
+		initialPowered = true,
+		private readonly onCut?: () => void
+	) {
+		this.powered = initialPowered;
+	}
 
 	/**
 	 * Отключает питание и запускает тревогу. Повторный вызов игнорируется.
@@ -20,6 +31,7 @@ export class BunkerPowerService {
 		if (!this.powered) return false;
 		this.powered = false;
 		this.alarmTicks = BunkerPowerService.ALARM_DURATION;
+		this.onCut?.();
 		return true;
 	}
 

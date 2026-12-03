@@ -27,6 +27,7 @@ function sampleSave(): SaveData {
 			altars: ['ruins'],
 			looted: ['1:2:loot'],
 			traders: { 'trader:10:20': ['pistol', null, 'dash'] },
+			bunkerPowered: true,
 		},
 		stats: { ticks: 10 } as SaveData['stats'],
 	};
@@ -69,6 +70,14 @@ describe('SaveService', () => {
 		expect(save?.controlled.hp).toBe(900);
 		expect(save?.level).toBe(2);
 		expect(save?.world).toEqual(emptyWorldState());
+	});
+
+	it('сохраняет отключённое питание бункера', () => {
+		const save = sampleSave();
+		save.world.bunkerPowered = false;
+		saveSave(4, save);
+		const loaded = loadSave(4);
+		expect(loaded?.world.bunkerPowered).toBe(false);
 	});
 
 	it('отбрасывает повреждённый сейв вместо падения', () => {

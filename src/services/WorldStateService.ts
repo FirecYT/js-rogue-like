@@ -12,11 +12,13 @@ export interface WorldStateSnapshot {
 	looted: string[];
 	/** Прилавки торговцев по стабильному ключу: id предметов или null. */
 	traders: Record<string, (string | null)[]>;
+	/** Питание бункера: false — терминал уже выключен. */
+	bunkerPowered?: boolean;
 }
 
 /** Пустой снимок мира (новый забег). */
 export function emptyWorldState(): WorldStateSnapshot {
-	return { altars: [], looted: [], traders: {} };
+	return { altars: [], looted: [], traders: {}, bunkerPowered: true };
 }
 
 /**
@@ -27,6 +29,7 @@ export class WorldStateService {
 	private readonly usedAltars = new Set<string>();
 	private readonly looted = new Set<string>();
 	private readonly traderOffers = new Map<string, (string | null)[]>();
+	private bunkerPowered = true;
 
 	/**
 	 * Восстанавливает состояние из сохранения. Вызывается до генерации чанков,
@@ -37,6 +40,7 @@ export class WorldStateService {
 		this.usedAltars.clear();
 		this.looted.clear();
 		this.traderOffers.clear();
+		this.bunkerPowered = snapshot.bunkerPowered !== false;
 		for (const id of snapshot.altars) this.usedAltars.add(id);
 		for (const key of snapshot.looted) this.looted.add(key);
 		for (const [key, offers] of Object.entries(snapshot.traders)) {
@@ -55,6 +59,7 @@ export class WorldStateService {
 			traders: Object.fromEntries(
 				[...this.traderOffers].map(([key, offers]) => [key, [...offers]])
 			),
+			bunkerPowered: this.bunkerPowered,
 		};
 	}
 
@@ -93,5 +98,15 @@ export class WorldStateService {
 	 */
 	getTraderOffers(key: string): (string | null)[] | undefined {
 		return this.traderOffers.get(key);
+	}
+
+	/** Есть ли питание в бункере. */
+	isBunkerPowered(): boolean {
+		return this.bunkerPowered;
+	}
+
+	/** Запоминает, что питание бункера отключено. */
+	markBunkerUnpowered(): void {
+		this.bunkerPowered = false;
 	}
 }

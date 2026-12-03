@@ -153,7 +153,12 @@ function readWorld(value: unknown): WorldStateSnapshot {
 			traders[traderKey] = readItemIds(offers);
 		}
 	}
-	return { altars, looted, traders };
+	return {
+		altars,
+		looted,
+		traders,
+		bunkerPowered: record.bunkerPowered !== false,
+	};
 }
 
 /** Проверяет команду тела. */

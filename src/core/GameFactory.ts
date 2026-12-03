@@ -169,7 +169,10 @@ export class GameFactory {
 		const camera = new Camera(canvas);
 		camera.setMinZoom(settings.minZoom);
 		const audio = new AudioService();
-		const bunkerPower = new BunkerPowerService();
+		const bunkerPower = new BunkerPowerService(
+			worldState.isBunkerPowered(),
+			() => worldState.markBunkerUnpowered()
+		);
 
 		// 2. Загрузка изображений (пути относительные — работают и локально, и на GitHub Pages)
 		await engine.loadImages([
