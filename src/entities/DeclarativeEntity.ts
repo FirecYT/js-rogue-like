@@ -36,6 +36,7 @@ export class DeclarativeEntity
 		this.height = definition.size;
 		this.team = definition.team;
 		this.experience = definition.experience ?? 0;
+		this.armor = definition.armor ?? 0;
 		if (definition.solid !== undefined) this.solid = definition.solid;
 		if (definition.targetable !== undefined) {
 			this.targetable = definition.targetable;

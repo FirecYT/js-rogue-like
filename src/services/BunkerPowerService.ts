@@ -35,6 +35,20 @@ export class BunkerPowerService {
 		return true;
 	}
 
+	/**
+	 * Поднимает (или продлевает) тревогу. Камеры вызывают подкрепление,
+	 * не отключая питание.
+	 * @param duration - Длительность в тиках
+	 */
+	raiseAlarm(duration: number): void {
+		if (duration > this.alarmTicks) this.alarmTicks = duration;
+	}
+
+	/** Работают ли камеры (нужно питание). */
+	isCameraActive(): boolean {
+		return this.powered;
+	}
+
 	/** Тик тревоги (вызывается спавнером каждый кадр). */
 	tick(): void {
 		if (this.alarmTicks > 0) this.alarmTicks--;

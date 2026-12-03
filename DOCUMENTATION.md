@@ -269,7 +269,7 @@ stats, createPauseWindow, createResultsWindow`.
 | `PickupSystem` | Pickup | Подбор пикапов на E; при занятых слотах — PickupWindow; эмитит `itemPicked` |
 | `InteractSystem` | Pickup | Ближайший `Interactable` в радиусе → подсказка `[E] <interactLabel>` в HUD; вызов `interact()` по E |
 | `EnemySpawnerSystem` | Spawner | Периодический спавн мобов вокруг игрока: интервал **180 кадров**, кольцо **300–500 px**, 6 попыток; фильтры: регион не `safe`, тайл проходим, вне безопасных зон (+**240 px** отступа для FSM-врагов — блуждающий патруль не заходит в дома); выбор `defId` по весам таблицы региона; в бункере учитывает питание: после отключения — двойной спавн на время тревоги, затем тишина |
-| `RegionFeatureSystem` | Spawner | Структуры по загрузке чанка: дома руин (поселенцы, торговцы, медики), ячейки города, алтари боссов в центрах алтарных регионов, терминал питания в центре бункера, тайники лута, костры и бродячие мусорщики в диких регионах; безопасные зоны; объявление смены региона + открытие региона в журнале; скан встреч для журнала (см. §14); `debugStats` |
+| `RegionFeatureSystem` | Spawner | Структуры по загрузке чанка: дома руин (поселенцы, торговцы, медики), ячейки города, алтари боссов в центрах алтарных регионов, терминал питания и камеры охраны в бункере, тайники лута, костры и бродячие мусорщики в диких регионах; безопасные зоны; объявление смены региона + открытие региона в журнале; скан встреч для журнала (см. §14); `debugStats` |
 | `CleanupSystem` | Cleanup | Удаляет мёртвых из EntityWorld; защищает управляемую сущность и `persistent` |
 | `ProgressionSystem` | UI | Подписка на `entityKilled`: опыт управляемого-убийцы, всплывающий `+N`, LEVEL UP → LevelUpWindow |
 | `CutsceneSystem` | UI | Подписка на `cutsceneStart`: CutsceneWindow (пауза), далее — клик/E |
@@ -478,6 +478,8 @@ interface EntityDefinition {
 | `ash_crawler` | Пепельный ползун | 16 | 1.0 | 10 | enemy | 7 | enemy/**chaser** (агро 500, огонь 380, репуть 60, поводок 1400, блуждание 160) | Shotgun | enemy |
 | `cinder_mite` | Золовка | 5 | 2.6 | 6 | enemy | 3 | enemy/**kamikaze** (агро 480, репуть 30, поводок 1300, блуждание 140; подрыв: триггер 30 px, радиус 55, урон 12, разгон ×2.0) | — | enemy |
 | `rust_sniper` | Ржавый снайпер | 10 | 0.9 | 8 | enemy | 8 | enemy/**kiter** (агро 750, огонь 600, репуть 70, поводок 1800, блуждание 120) | Railgun | enemy |
+| `rust_bulwark` | Ржавый щитоносец | 95 | 0.75 | 18 | enemy | 22 | enemy/**chaser** (агро 420, огонь 220, репуть 80, поводок 900, блуждание 90); броня 5 | Shotgun + Corrosion | enemy |
+| `rust_overseer` | Оверсир | 210 | 1.35 | 14 | enemy | 65 | enemy/**kiter** (агро 700, огонь 520, репуть 45, поводок 1400, блуждание 140); броня 2 | PlasmaRifle + Mark + Shock | enemy |
 | `crystal_sentinel` | Кристальный часовой | 18 | 1.1 | 9 | enemy | 8 | enemy/**kiter** (агро 620, огонь 420, репуть 55, поводок 1600, блуждание 180) | LaserGun | enemy |
 | `scrap_tyrant` | Скрепный тиран (БОСС) | 420 | 0 | 24 | enemy | 150 | turret (огонь 520, **фазы** ниже); tank; boss: 0 сегментов | RocketLauncher + RebirthChip | boss |
 | `crystal_serpent` | Кристальный змей (БОСС) | 300 | 2.0 | 20 | enemy | 130 | worm (агро 640, огонь 420, волна 0.7/0.06); boss: 5 сегментов, gap 22; tank | PlasmaRifle + RebirthChip | boss |
@@ -561,8 +563,8 @@ interface EntityDefinition {
 
 | Архетип | Тактика | Кто использует |
 |---|---|---|
-| `chaser` | Сближается по пути и стреляет в `fireRange` при LOS | rust_grunt, scrap_hound, ash_crawler |
-| `kiter` | Держит дистанцию ~`fireRange × 0.75`; ближе `0.55×` — отходит; стреляет при LOS | glass_wisp, rust_sniper, crystal_sentinel |
+| `chaser` | Сближается по пути и стреляет в `fireRange` при LOS | rust_grunt, scrap_hound, ash_crawler, rust_bulwark |
+| `kiter` | Держит дистанцию ~`fireRange × 0.75`; ближе `0.55×` — отходит; стреляет при LOS | glass_wisp, rust_sniper, crystal_sentinel, rust_overseer |
 | `kamikaze` | Разгон `speed × chargeSpeedMult`; на `explodeTrigger` px — `ExplosionEffect(explodeRadius, explodeDamage)` и гибель (без attacker → опыт не начисляется) | ice_shard, cinder_mite |
 | `timid` | Как kiter, но при HP < `fleeBelow × maxHP` → `flee` | glass_shard |
 
@@ -760,7 +762,7 @@ factory() }` — источник для сохранений (id), журнал
 |---|---|---|---|---|---|---|---|---|---|
 | `void_core` | Пустота | `{-8,-8,16,16}` (центр) | void | ✅ | — | — | — | — | Точка спавна игрока |
 | `city` | Город | `{-20,-70,40,40}` | city | ✅ | — | — | Shotgun, DamagePlus, Dash, Heal | 0.05 | Здания-ячейки, жители, торговцы, медики |
-| `bunker` | Бункер | `{80,-70,40,40}` | bunker | — | rust_grunt (4), rust_sniper (2) | — | LaserGun, Multicast(2,0.3), ExplosiveEnd, Shotgun, Flamethrower, RocketLauncher, BossCannon, Destruct, Minigun, Homing, Shield | 0.12 | Комнаты/коридоры, самый богатый лут |
+| `bunker` | Бункер | `{80,-70,40,40}` | bunker | — | rust_grunt (4), rust_sniper (2), rust_bulwark (2), rust_overseer (1) | — | LaserGun, Multicast(2,0.3), ExplosiveEnd, Shotgun, Flamethrower, RocketLauncher, BossCannon, Destruct, Minigun, Homing, Shield | 0.12 | Комнаты/коридоры, самый богатый лут; терминал питания и камеры |
 | `crystal_halls` | Кристальные залы | `{80,30,40,40}` | crystal | — | crystal_sentinel (3), glass_wisp (1) | `crystal_serpent` | Railgun, PlasmaRifle, Minigun, Homing, DamageMult, Teleport | 0.12 | Комнаты кристалла, арена змея в центре |
 | `worm_altar` | Алтарь червя | `{-106,-56,12,12}` | altar | — | rust_grunt (2) | `rust_worm` | Pierce, Shotgun, Rebirth, Nova | 0.10 | Алтарь в центре региона, костры 0.06 |
 | `iced_fields` | Ледяные поля | `{-230,-30,60,60}` | iced | — | ice_shard (3) | — | LaserGun, Pierce, Teleport, DamageMult | 0.08 | Открытое поле, обломки |
@@ -974,6 +976,8 @@ totalDeaths, bestRunTicks, totalTrades, totalPickups, bossesKilled }`.
   урон по союзникам невозможен (в т.ч. взрыв камикадзе не задевает врагов).
 - `Entity.takeDamage(damage, attacker?)` → при смерти `entityKilled` (если
   attacker) + `entityDied`; фиксирует `lastAttacker` (аггро FSM по урону).
+  Плоская броня `armor` вычитается из каждого попадания, но урон не ниже 1:
+  щитоносец гасит мелкую дробь, крупные снаряды пробивают.
 - Враги используют те же статусы, что и игрок: `ice_shard` морозит, `ash_crawler`
   и `scrap_tyrant` поджигают, `rust_sniper` метит, `glass_wisp`/`crystal_sentinel`
   бьют шоком, `rust_worm` разъедает коррозией. Статусы накладываются через
@@ -1103,7 +1107,8 @@ Teleport/Dash/Rebirth-чипы. При загрузке играет вступ�
 | `tests/camera.test.ts` | Тряска камеры: смещение, затухание, нулевая сила |
 | `tests/chips.test.ts` | Чипы: граната к прицелу, разгон с парным снятием множителей, фазовый прыжок с импульсом |
 | `tests/weapons.test.ts` | Идентичность оружия: врождённые статусы лазера, рельсы, плазмы и ракетницы |
-| `tests/bunker.test.ts` | Питание бункера: одноразовое отключение и истечение тревоги |
+| `tests/armor.test.ts` | Броня: плоское вычитание, минимум 1 урона |
+| `tests/bunker.test.ts` | Питание бункера: одноразовое отключение, истечение тревоги, камеры (конус, стены, обесточивание) |
 
 ### E2E-смоук (puppeteer, 9 сценариев)
 

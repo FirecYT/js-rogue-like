@@ -161,6 +161,8 @@ export interface EntityDefinition {
 	persistent?: boolean;
 	/** Опыт за убийство (для прогрессии игрока). */
 	experience?: number;
+	/** Плоская броня: вычитается из каждого попадания (не ниже 1 урона). */
+	armor?: number;
 	/**
 	 * Схема управления при переходе на это тело (перерождение):
 	 * 'topdown' по умолчанию, 'tank' — W вперёд, A/D поворот.
@@ -495,6 +497,74 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 			wanderRadius: 120,
 		},
 		loadout: { weapon: () => new RailgunWeapon(), modifiers: () => [new MarkModifier()] },
+	},
+
+	/** Щитоносец бункера: медленный, бронированный, бьёт в упор дробью. */
+	rust_bulwark: {
+		id: 'rust_bulwark',
+		journal: 'enemy',
+		description: 'Ржавый щитоносец: сварной корпус на коротких ногах, обвешанный кусками шлюзовых ворот. Достаточно медленный, чтобы его обойти, и достаточно упрямый, чтобы не дать этого сделать.',
+		name: 'Ржавый щитоносец',
+		hp: 95,
+		speed: 0.75,
+		size: 18,
+		armor: 5,
+		team: 'enemy',
+		experience: 22,
+		appearance: {
+			shape: 'rect',
+			size: 18,
+			color: '#78716c',
+			outline: '#292524',
+			showHpBar: true,
+		},
+		ai: {
+			kind: 'enemy',
+			behavior: 'chaser',
+			aggroRange: 420,
+			fireRange: 220,
+			repathInterval: 80,
+			leashRange: 900,
+			wanderRadius: 90,
+		},
+		loadout: {
+			weapon: () => new ShotgunWeapon(),
+			modifiers: () => [new CorrosionModifier()],
+		},
+	},
+
+	/** Оверсир: элитный офицер охраны, держит дистанцию и метит цель. */
+	rust_overseer: {
+		id: 'rust_overseer',
+		journal: 'enemy',
+		description: 'Оверсир клана ржавых: последний, кто ещё помнит устав. Носит уцелевший офицерский контур, стреляет плазмой с дистанции и вызывает подкрепление одним нажатием. Подчинённые его не любят; он считает это дисциплиной.',
+		name: 'Оверсир',
+		hp: 210,
+		speed: 1.35,
+		size: 14,
+		armor: 2,
+		team: 'enemy',
+		experience: 65,
+		appearance: {
+			shape: 'circle',
+			size: 14,
+			color: '#a78bfa',
+			outline: '#4c1d95',
+			showHpBar: true,
+		},
+		ai: {
+			kind: 'enemy',
+			behavior: 'kiter',
+			aggroRange: 700,
+			fireRange: 520,
+			repathInterval: 45,
+			leashRange: 1400,
+			wanderRadius: 140,
+		},
+		loadout: {
+			weapon: () => new PlasmaRifleWeapon(),
+			modifiers: () => [new MarkModifier(), new ShockModifier()],
+		},
 	},
 
 	/** Часовой кристальных залов: методичный лучник-дистанционщик. */

@@ -191,6 +191,8 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 		spawns: [
 			{ defId: 'rust_grunt', weight: 4 },
 			{ defId: 'rust_sniper', weight: 2 },
+			{ defId: 'rust_bulwark', weight: 2 },
+			{ defId: 'rust_overseer', weight: 1 },
 		],
 		loot: [
 			() => new LaserGunWeapon(),

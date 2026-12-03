@@ -75,11 +75,15 @@ export class EnemySpawnerSystem implements ISystem {
 		if (region.safe) return;
 		if (this.activeEnemyCount() >= EnemySpawnerSystem.MAX_ACTIVE) return;
 
-		// Бункер без питания: пока идёт тревога — двойной спавн, потом тишина.
+		// Бункер: тревога (от камер или отключения питания) удваивает поток;
+		// после отключения питания и затухания тревоги охрана уходит.
 		let spawnCount = 1;
-		if (region.id === 'bunker' && this.bunkerPower && !this.bunkerPower.powered) {
-			if (!this.bunkerPower.isAlarmActive()) return;
-			spawnCount = 2;
+		if (region.id === 'bunker' && this.bunkerPower) {
+			if (this.bunkerPower.isAlarmActive()) {
+				spawnCount = 2;
+			} else if (!this.bunkerPower.powered) {
+				return;
+			}
 		}
 
 		for (let i = 0; i < spawnCount; i++) {

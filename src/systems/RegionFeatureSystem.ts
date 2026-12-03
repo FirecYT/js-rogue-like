@@ -29,6 +29,7 @@ import {
 } from '../map/structures/houses';
 import { regionCenterTile } from '../map/generation/structures';
 import { PowerTerminal } from '../entities/PowerTerminal';
+import { SecurityCamera } from '../entities/SecurityCamera';
 import type { BunkerPowerService } from '../services/BunkerPowerService';
 
 /** Радиус безопасной зоны дома (спавн врагов запрещён). */
@@ -61,6 +62,7 @@ export class RegionFeatureSystem implements ISystem {
 		scavengers: 0,
 		campfires: 0,
 		terminals: 0,
+		cameras: 0,
 	};
 	private readonly safeZones: SafeZone[] = [];
 	private journalScanCooldown = 0;
@@ -185,7 +187,8 @@ export class RegionFeatureSystem implements ISystem {
 			this.processCityCell(chunkX, chunkY, rng, region.loot);
 		}
 
-		if (region.bossDefId && region.rect) {			const center = regionCenterTile(region.rect);
+		if (region.bossDefId && region.rect) {
+			const center = regionCenterTile(region.rect);
 			const ccx = Math.floor(center.x / 16);
 			const ccy = Math.floor(center.y / 16);
 			if (
@@ -227,6 +230,29 @@ export class RegionFeatureSystem implements ISystem {
 					)
 				);
 				this.debugStats.terminals++;
+			}
+		}
+
+		// Камеры охраны: по одной в центре чанка бункера, пока есть питание.
+		if (
+			region.id === 'bunker' &&
+			region.rect &&
+			this.bunkerPower?.isCameraActive()
+		) {
+			const x = chunkX * 16 * 32 + 8 * 32 + 16;
+			const y = chunkY * 16 * 32 + 8 * 32 + 16;
+			if (this.worldService.isPassable(x, y)) {
+				this.entityWorld.spawn(
+					new SecurityCamera(
+						x,
+						y,
+						rng.next() * Math.PI * 2,
+						this.bunkerPower,
+						this.worldService,
+						this.getControlled
+					)
+				);
+				this.debugStats.cameras++;
 			}
 		}
 

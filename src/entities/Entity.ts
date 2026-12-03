@@ -57,6 +57,8 @@ export default abstract class Entity extends GameObject {
 	public invulnerable = false;
 	/** Участвует ли сущность в расталкивании с другими сущностями. */
 	public solid = true;
+	/** Плоская броня: вычитается из каждого попадания (не ниже 1 урона). */
+	public armor = 0;
 	/** Точка спавна (для «поводка» ИИ и возврата домой). */
 	public spawnX: number;
 	/** Точка спавна (для «поводка» ИИ и возврата домой). */
@@ -89,7 +91,10 @@ export default abstract class Entity extends GameObject {
 			this.statuses.delete('freeze');
 		}
 		const scaled = damage * statusDamageTakenFactor(this.statuses);
-		this.hp -= scaled;
+		// Броня гасит каждое попадание, но не может свести урон к нулю.
+		const mitigated =
+			damage > 0 ? Math.max(1, scaled - this.armor) : scaled;
+		this.hp -= mitigated;
 		if (this.hp <= 0) {
 			if (attacker) {
 				eventBus.emit('entityKilled', {
