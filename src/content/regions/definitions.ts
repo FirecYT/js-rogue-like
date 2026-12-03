@@ -33,6 +33,12 @@ import {
 	KillHealModifier,
 	ChipHealModifier,
 	HitShockModifier,
+	KillExplosionModifier,
+	KillHasteModifier,
+	ChipNovaModifier,
+	HitBurnModifier,
+	HitCorrosionModifier,
+	FifthShotNovaModifier,
 } from '../../items/modifiers/catalog';
 import { HealChip } from '../../items/chips/HealChip';
 import { ShieldChip } from '../../items/chips/ShieldChip';
@@ -209,6 +215,12 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 			() => new ThirdShotNovaModifier(),
 			() => new GrenadeChip(),
 			() => new ShieldChip(),
+			() => new KillExplosionModifier(),
+			() => new KillHasteModifier(),
+			() => new ChipNovaModifier(),
+			() => new HitBurnModifier(),
+			() => new HitCorrosionModifier(),
+			() => new FifthShotNovaModifier(),
 		],
 	},
 
@@ -395,6 +407,8 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 			() => new SinusoidalModifier(),
 			() => new CorrosionModifier(),
 			() => new HealChip(),
+			() => new KillHasteModifier(),
+			() => new HitBurnModifier(),
 		],
 		bossDefId: 'rust_worm',
 		imageTiles: true,

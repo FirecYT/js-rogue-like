@@ -121,6 +121,11 @@ export class TriggerSystem implements ISystem {
 					target.applyStatus(trigger.status, entity);
 				}
 				break;
+			case 'selfStatus':
+				if (trigger.status) {
+					entity.applyStatus(trigger.status, entity);
+				}
+				break;
 		}
 	}
 

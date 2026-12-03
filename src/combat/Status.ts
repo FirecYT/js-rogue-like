@@ -8,7 +8,8 @@ export type StatusId =
 	| 'corrosion'
 	| 'stun'
 	| 'slow'
-	| 'mark';
+	| 'mark'
+	| 'haste';
 
 /** Заявка на наложение статуса (от снаряда, модификатора или чипа). */
 export interface StatusApplication {
@@ -119,6 +120,16 @@ export const STATUS_DEFINITIONS: Record<StatusId, StatusDefinition> = {
 		speedFactor: 1,
 		damageTakenBonus: 0.08,
 		color: '#f472b6',
+	},
+	haste: {
+		name: 'Разгон',
+		maxStacks: 3,
+		defaultDuration: 120,
+		tickInterval: 0,
+		damagePerTick: 0,
+		speedFactor: 1.18,
+		damageTakenBonus: 0,
+		color: '#4ade80',
 	},
 };
 

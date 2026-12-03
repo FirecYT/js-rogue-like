@@ -263,7 +263,7 @@ stats, createPauseWindow, createResultsWindow`.
 | `CollisionSystem` | Collision | Отталкивание solid-сущностей при пересечении хитбоксов (сущность↔сущность; тайлы — в `WorldService.tryMove`) |
 | `RebirthSystem` | Combat | Подписка на `entityDied`: при наличии чипа Rebirth у умершего управление переходит **ближайшему живому врагу** |
 | `StatusEffectSystem` | Combat | Тикает статусы: длительности, горение, цепной шок; замедление/метка/коррозия работают через геттеры `Entity` |
-| `TriggerSystem` | Combat | Слушает `entityHit/entityKilled/chipUsed/weaponFired` и исполняет `TriggerSpec` модификаторов (лечение, взрыв, статус) |
+| `TriggerSystem` | Combat | Слушает `entityHit/entityKilled/chipUsed/weaponFired` и исполняет `TriggerSpec` модификаторов (лечение, взрыв, статус на цель или на себя) |
 | `EffectSystem` | Effects | Контейнер эффектов: `add(effect)`, обновление по списку сущностей, создание снарядов из `weaponFired` (ProjectileSpec), `explodeOnHit`, детонация ракет (onDeath → ExplosionEffect) |
 | `FloatingTextSystem` | Effects | Всплывающие тексты (урон, опыт, названия регионов): жизненный цикл + рендер |
 | `PickupSystem` | Pickup | Подбор пикапов на E; при занятых слотах — PickupWindow; эмитит `itemPicked` |
@@ -644,6 +644,12 @@ Shift → чип `dash` (если экипирован и готов); 1–5/Q �
 | KillHealModifier | `mod_kill_heal` | триггер `onKill`: +8 HP |
 | ChipHealModifier | `mod_chip_heal` | триггер `onChipUse`: +4 HP |
 | HitShockModifier | `mod_hit_shock` | триггер `onHit`: накладывает шок |
+| KillExplosionModifier | `mod_kill_explosion` | триггер `onKill`: взрыв 28 урона, радиус 100 |
+| KillHasteModifier | `mod_kill_haste` | триггер `onKill`: самоналожение `haste` на 180 тиков |
+| ChipNovaModifier | `mod_chip_nova` | триггер `onChipUse`: взрыв 30 урона, радиус 120 |
+| HitBurnModifier | `mod_hit_burn` | триггер `onHit`: поджигает цель |
+| HitCorrosionModifier | `mod_hit_corrosion` | триггер `onHit`: накладывает коррозию |
+| FifthShotNovaModifier | `mod_fifth_shot_nova` | триггер `everyNthShot(5)`: взрыв 35 урона, радиус 140 |
 
 ### Боевые статусы (`combat/Status.ts`)
 
@@ -656,6 +662,7 @@ Shift → чип `dash` (если экипирован и готов); 1–5/Q �
 | `stun` | обездвиживает (контроллер не обновляется) | 1 |
 | `slow` | скорость ×0.75 за стак | 3 |
 | `mark` | +8% получаемого урона за стак | 5 |
+| `haste` | скорость ×1.18 за стак (бафф от триггеров) | 3 |
 
 `Entity.statuses`, `applyStatus/removeStatus/hasStatus/isStunned`; `StatusEffectSystem`
 тикает длительности, горение и цепной шок. `TriggerSystem` слушает `entityHit`,
@@ -1102,7 +1109,7 @@ Teleport/Dash/Rebirth-чипы. При загрузке играет вступ�
 | `tests/admin.test.ts` | Настраиваемость предметов админ-панелью: дефолты и применение полей чипов (рывок ×3 → свой множитель, объём лечения, урон/радиус импульса, длительность щита, дальность прыжка) и модификаторов (прибавка/множитель урона, копии/разброс, волна); привязка F9 → `InputAction.Admin` |
 | `tests/content.test.ts` | **Достижимость каждого предмета** через стартовый набор + лут-пулы регионов; валидность ссылок лута на реестр; `lootChance > 0` у регионов с пулом; **каждый враг встречается в спавн-таблице**; **каждый босс доступен** (алтарь региона или спавн); непересечение прямоугольников регионов; описания у всех регионов и журнальных сущностей |
 | `tests/status.test.ts` | Боевые статусы: метка/коррозия усиливают урон, заморозка замедляет и снимается попаданием, предел стаков, горение и цепной шок |
-| `tests/triggers.test.ts` | Триггеры модификаторов: каждый третий выстрел, лечение за убийство, шок за попадание |
+| `tests/triggers.test.ts` | Триггеры модификаторов: третий/пятый выстрел, лечение и разгон за убийство, детонация за убийство, импульс от чипа, шок/коррозия за попадание |
 | `tests/upgrades.test.ts` | Прогрессия 1 из 4: уникальность вариантов, trade-off «стеклянной пушки» и «разгона» |
 | `tests/camera.test.ts` | Тряска камеры: смещение, затухание, нулевая сила |
 | `tests/chips.test.ts` | Чипы: граната к прицелу, разгон с парным снятием множителей, фазовый прыжок с импульсом |

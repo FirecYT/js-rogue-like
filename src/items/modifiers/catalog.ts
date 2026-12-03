@@ -146,6 +146,89 @@ export class HitShockModifier extends TriggerModifier {
 	};
 }
 
+/** Убийство поджигает всех рядом. */
+export class KillExplosionModifier extends TriggerModifier {
+	id = 'mod_kill_explosion';
+	name = 'Погребальный залп';
+	description =
+		'Убитый враг детонирует: осколки достают всех, кто стоял слишком близко к своему товарищу.';
+	trigger: TriggerSpec = {
+		kind: 'onKill',
+		effect: 'explosion',
+		amount: 28,
+		radius: 100,
+		cooldown: 20,
+	};
+}
+
+/** Убийство даёт короткий разгон. */
+export class KillHasteModifier extends TriggerModifier {
+	id = 'mod_kill_haste';
+	name = 'Импульс охоты';
+	description =
+		'Каждое убийство разгоняет носителя на несколько секунд. Чем быстрее сеешь, тем быстрее бежишь.';
+	trigger: TriggerSpec = {
+		kind: 'onKill',
+		effect: 'selfStatus',
+		status: { id: 'haste', duration: 180, power: 1 },
+	};
+}
+
+/** Использование чипа оставляет импульс. */
+export class ChipNovaModifier extends TriggerModifier {
+	id = 'mod_chip_nova';
+	name = 'Эхо чипа';
+	description =
+		'Каждый чип оставляет после себя импульс. Инженер, проектировавший это, считал побочный эффект функцией.';
+	trigger: TriggerSpec = {
+		kind: 'onChipUse',
+		effect: 'explosion',
+		amount: 30,
+		radius: 120,
+	};
+}
+
+/** Попадание поджигает. */
+export class HitBurnModifier extends TriggerModifier {
+	id = 'mod_hit_burn';
+	name = 'Тлеющий контакт';
+	description =
+		'Любое попадание оставляет на цели тлеющий след: огонь догоняет убегающих.';
+	trigger: TriggerSpec = {
+		kind: 'onHit',
+		effect: 'applyStatus',
+		status: { id: 'burn', duration: 150, power: 1 },
+	};
+}
+
+/** Попадание разъедает броню. */
+export class HitCorrosionModifier extends TriggerModifier {
+	id = 'mod_hit_corrosion';
+	name = 'Кислотный след';
+	description =
+		'Попадание покрывает цель кислотой: чем дольше она живёт, тем хуже держится её броня.';
+	trigger: TriggerSpec = {
+		kind: 'onHit',
+		effect: 'applyStatus',
+		status: { id: 'corrosion', duration: 200, power: 1 },
+	};
+}
+
+/** Каждый пятый выстрел — импульс. */
+export class FifthShotNovaModifier extends TriggerModifier {
+	id = 'mod_fifth_shot_nova';
+	name = 'Пятый удар';
+	description =
+		'Каждый пятый выстрел срывается в импульс вокруг стрелка. Считайте сами — или не считайте.';
+	trigger: TriggerSpec = {
+		kind: 'everyNthShot',
+		every: 5,
+		effect: 'explosion',
+		amount: 35,
+		radius: 140,
+	};
+}
+
 /**
  * Каталог карт модификаторов. Каждая карта изменяет поведение собственного
  * снаряда оружия; сам снаряд заменить нельзя.

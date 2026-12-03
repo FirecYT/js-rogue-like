@@ -12,7 +12,9 @@ export type TriggerKind =
 export type TriggerEffectKind =
 	| 'heal'
 	| 'explosion'
-	| 'applyStatus';
+	| 'applyStatus'
+	/** Наложить статус на самого носителя (бафф). */
+	| 'selfStatus';
 
 /**
  * Декларация триггера предмета: условие + эффект.

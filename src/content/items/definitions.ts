@@ -27,6 +27,12 @@ import {
 	KillHealModifier,
 	ChipHealModifier,
 	HitShockModifier,
+	KillExplosionModifier,
+	KillHasteModifier,
+	ChipNovaModifier,
+	HitBurnModifier,
+	HitCorrosionModifier,
+	FifthShotNovaModifier,
 } from '../../items/modifiers/catalog';
 import { DashChip } from '../../items/chips/DashChip';
 import { TeleportChip } from '../../items/chips/TeleportChip';
@@ -273,6 +279,54 @@ export const ITEM_DEFINITIONS: Record<string, ItemJournalDefinition> = {
 		description:
 			'Попадание замыкает цель на контур: короткий шок и цепь по соседям.',
 		factory: () => new HitShockModifier(),
+	},
+	mod_kill_explosion: {
+		id: 'mod_kill_explosion',
+		kind: 'modifier',
+		name: 'Погребальный залп',
+		description:
+			'Убитый враг детонирует: осколки достают всех, кто стоял слишком близко к своему товарищу.',
+		factory: () => new KillExplosionModifier(),
+	},
+	mod_kill_haste: {
+		id: 'mod_kill_haste',
+		kind: 'modifier',
+		name: 'Импульс охоты',
+		description:
+			'Каждое убийство разгоняет носителя на несколько секунд. Чем быстрее сеешь, тем быстрее бежишь.',
+		factory: () => new KillHasteModifier(),
+	},
+	mod_chip_nova: {
+		id: 'mod_chip_nova',
+		kind: 'modifier',
+		name: 'Эхо чипа',
+		description:
+			'Каждый чип оставляет после себя импульс. Инженер, проектировавший это, считал побочный эффект функцией.',
+		factory: () => new ChipNovaModifier(),
+	},
+	mod_hit_burn: {
+		id: 'mod_hit_burn',
+		kind: 'modifier',
+		name: 'Тлеющий контакт',
+		description:
+			'Любое попадание оставляет на цели тлеющий след: огонь догоняет убегающих.',
+		factory: () => new HitBurnModifier(),
+	},
+	mod_hit_corrosion: {
+		id: 'mod_hit_corrosion',
+		kind: 'modifier',
+		name: 'Кислотный след',
+		description:
+			'Попадание покрывает цель кислотой: чем дольше она живёт, тем хуже держится её броня.',
+		factory: () => new HitCorrosionModifier(),
+	},
+	mod_fifth_shot_nova: {
+		id: 'mod_fifth_shot_nova',
+		kind: 'modifier',
+		name: 'Пятый удар',
+		description:
+			'Каждый пятый выстрел срывается в импульс вокруг стрелка. Считайте сами — или не считайте.',
+		factory: () => new FifthShotNovaModifier(),
 	},
 	dash: {
 		id: 'dash',

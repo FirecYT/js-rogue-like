@@ -5,6 +5,11 @@ import {
 	ThirdShotNovaModifier,
 	KillHealModifier,
 	HitShockModifier,
+	KillHasteModifier,
+	KillExplosionModifier,
+	ChipNovaModifier,
+	HitCorrosionModifier,
+	FifthShotNovaModifier,
 } from '../src/items/modifiers/catalog';
 import { TriggerSystem } from '../src/systems/TriggerSystem';
 import type { Modifier } from '../src/items/modifiers/Modifier';
@@ -66,5 +71,65 @@ describe('Триггеры модификаторов', () => {
 		eventBus.emit('entityHit', { source: player, target, damage: 5 });
 
 		expect(target.hasStatus('shock')).toBe(true);
+	});
+
+	it('убийство разгоняет носителя', () => {
+		system = new TriggerSystem(() => {});
+		const player = withWeapon(new KillHasteModifier());
+		const victim = new Player(100, 0);
+
+		eventBus.emit('entityKilled', { killer: player, victim });
+
+		expect(player.hasStatus('haste')).toBe(true);
+		expect(player.speed).toBeGreaterThan(2);
+	});
+
+	it('убийство детонирует', () => {
+		const explosions: number[] = [];
+		system = new TriggerSystem((_x, _y, _source, damage) => {
+			explosions.push(damage);
+		});
+		const player = withWeapon(new KillExplosionModifier());
+		const victim = new Player(100, 0);
+
+		eventBus.emit('entityKilled', { killer: player, victim });
+
+		expect(explosions).toEqual([28]);
+	});
+
+	it('чип оставляет импульс', () => {
+		const explosions: number[] = [];
+		system = new TriggerSystem((_x, _y, _source, damage) => {
+			explosions.push(damage);
+		});
+		const player = withWeapon(new ChipNovaModifier());
+
+		eventBus.emit('chipUsed', { entity: player, chipId: 'dash' });
+
+		expect(explosions).toEqual([30]);
+	});
+
+	it('попадание разъедает броню', () => {
+		system = new TriggerSystem(() => {});
+		const player = withWeapon(new HitCorrosionModifier());
+		const target = new Player(100, 0);
+
+		eventBus.emit('entityHit', { source: player, target, damage: 5 });
+
+		expect(target.hasStatus('corrosion')).toBe(true);
+	});
+
+	it('каждый пятый выстрел вызывает импульс', () => {
+		const explosions: number[] = [];
+		system = new TriggerSystem((_x, _y, _source, damage) => {
+			explosions.push(damage);
+		});
+		const player = withWeapon(new FifthShotNovaModifier());
+
+		for (let i = 0; i < 10; i++) {
+			eventBus.emit('weaponFired', { source: player, specs: [] });
+		}
+
+		expect(explosions).toEqual([35, 35]);
 	});
 });
