@@ -40,6 +40,7 @@ import {
 	type SavedInventory,
 } from '../services/SaveService';
 import { WorldStateService } from '../services/WorldStateService';
+import { AudioService } from '../services/AudioService';
 import { loadMeta, saveMeta } from '../services/MetaStorage';
 import { settingsState } from '../services/SettingsService';
 import { ITEM_DEFINITIONS } from '../content/items/definitions';
@@ -166,6 +167,7 @@ export class GameFactory {
 		}
 		const camera = new Camera(canvas);
 		camera.setMinZoom(settings.minZoom);
+		const audio = new AudioService();
 
 		// 2. Загрузка изображений (пути относительные — работают и локально, и на GitHub Pages)
 		await engine.loadImages([
@@ -302,7 +304,10 @@ export class GameFactory {
 		const effectSystem = new EffectSystem(
 			entityWorld,
 			worldService,
-			(radius) => camera.shake(Math.min(1, radius / 120), 10)
+			(radius) => {
+				camera.shake(Math.min(1, radius / 120), 10);
+				audio.explosion(radius);
+			}
 		);
 		systemManager.register(effectSystem);
 		systemManager.register(
@@ -618,6 +623,7 @@ export class GameFactory {
 		const ctx: GameContext = {
 			engine,
 			camera,
+			audio,
 			mouse,
 			input,
 			entityWorld,

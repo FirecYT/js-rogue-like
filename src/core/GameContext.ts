@@ -15,6 +15,7 @@ import type { GameFlow } from './GameFlow';
 import type { JournalService } from '../services/JournalService';
 import type { StatsService } from '../services/StatsService';
 import type { Window } from '../ui/Window';
+import type { AudioService } from '../services/AudioService';
 
 /**
  * Набор ключевых сервисов игры.
@@ -28,6 +29,8 @@ export interface GameContext {
 	readonly engine: Engine;
 	/** Камера, следующая за управляемой сущностью. */
 	readonly camera: Camera;
+	/** Процедурный звук на WebAudio. */
+	readonly audio: AudioService;
 	/** Состояние мыши. */
 	readonly mouse: MouseInput;
 	/** Маппер абстрактных действий на клавиши. */

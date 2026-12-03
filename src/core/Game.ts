@@ -55,6 +55,7 @@ export class Game {
 	 */
 	dispose(): void {
 		this.stop();
+		this.ctx.audio.dispose();
 		this.ctx.systemManager.dispose();
 		this.ctx.engine.dispose();
 	}
