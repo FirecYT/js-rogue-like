@@ -972,6 +972,10 @@ totalDeaths, bestRunTicks, totalTrades, totalPickups, bossesKilled }`.
   урон по союзникам невозможен (в т.ч. взрыв камикадзе не задевает врагов).
 - `Entity.takeDamage(damage, attacker?)` → при смерти `entityKilled` (если
   attacker) + `entityDied`; фиксирует `lastAttacker` (аггро FSM по урону).
+- Враги используют те же статусы, что и игрок: `ice_shard` морозит, `ash_crawler`
+  и `scrap_tyrant` поджигают, `rust_sniper` метит, `glass_wisp`/`crystal_sentinel`
+  бьют шоком, `rust_worm` разъедает коррозией. Статусы накладываются через
+  `loadout.modifiers` и наследуются взрывами ракет.
 - Флаги: `invulnerable` (debug), `persistent` (не удаляется Cleanup).
 
 ---

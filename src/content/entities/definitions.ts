@@ -5,7 +5,15 @@ import type { Modifier } from '../../items/modifiers/Modifier';
 import { ShotgunWeapon } from '../../items/weapons/ShotgunWeapon';
 import { LaserGunWeapon } from '../../items/weapons/LaserGunWeapon';
 import { PistolWeapon } from '../../items/weapons/PistolWeapon';
-import { DamageMultModifier, MulticastModifier } from '../../items/modifiers/catalog';
+import {
+	DamageMultModifier,
+	MulticastModifier,
+	FrostModifier,
+	ShockModifier,
+	BurnModifier,
+	MarkModifier,
+	CorrosionModifier,
+} from '../../items/modifiers/catalog';
 import { BossCannonWeapon } from '../../items/weapons/BossCannonWeapon';
 import { RocketLauncherWeapon } from '../../items/weapons/RocketLauncherWeapon';
 import { RailgunWeapon } from '../../items/weapons/RailgunWeapon';
@@ -230,6 +238,11 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		},
 		loadout: {
 			weapon: () => new BossCannonWeapon(),
+			modifiers: () => [
+				new DamageMultModifier(),
+				new MulticastModifier(3, 0.5),
+				new CorrosionModifier(),
+			],
 		},
 		boss: {
 			title: 'РЖАВЫЙ ЧЕРВЬ',
@@ -260,7 +273,7 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 			wanderRadius: 200,
 			fleeBelow: 0.4,
 		},
-		loadout: { weapon: () => new LaserGunWeapon() },
+		loadout: { weapon: () => new LaserGunWeapon(), modifiers: () => [new MarkModifier()] },
 	},
 
 	/** Ближний моб равнины: очень быстрый, слабый, с пистолетом. */
@@ -284,7 +297,7 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 			leashRange: 1600,
 			wanderRadius: 240,
 		},
-		loadout: { weapon: () => new PistolWeapon() },
+		loadout: { weapon: () => new PistolWeapon(), modifiers: () => [new ShockModifier()] },
 	},
 
 	/** Поселенец: дружелюбный NPC восстановленных домов и города. */
@@ -326,7 +339,7 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 			explodeDamage: 18,
 			chargeSpeedMult: 1.8,
 		},
-		loadout: { weapon: () => new LaserGunWeapon() },
+		loadout: { weapon: () => new LaserGunWeapon(), modifiers: () => [new FrostModifier()] },
 	},
 
 	/**
@@ -369,7 +382,7 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		},
 		loadout: {
 			weapon: () => new LaserGunWeapon(),
-			modifiers: () => [new DamageMultModifier(), new MulticastModifier(2, 0.4)],
+			modifiers: () => [new DamageMultModifier(), new MulticastModifier(2, 0.4), new ShockModifier()],
 		},
 		boss: { title: 'СТЕКЛЯННЫЙ СТРАЖ', segments: 0 },
 	},
@@ -431,7 +444,7 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 			leashRange: 1400,
 			wanderRadius: 160,
 		},
-		loadout: { weapon: () => new ShotgunWeapon() },
+		loadout: { weapon: () => new ShotgunWeapon(), modifiers: () => [new BurnModifier()] },
 	},
 
 	/** Искра-камикадзе: маленькая, быстрая, очень горячая. */
@@ -481,7 +494,7 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 			leashRange: 1800,
 			wanderRadius: 120,
 		},
-		loadout: { weapon: () => new RailgunWeapon() },
+		loadout: { weapon: () => new RailgunWeapon(), modifiers: () => [new MarkModifier()] },
 	},
 
 	/** Часовой кристальных залов: методичный лучник-дистанционщик. */
@@ -505,7 +518,7 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 			leashRange: 1600,
 			wanderRadius: 180,
 		},
-		loadout: { weapon: () => new LaserGunWeapon() },
+		loadout: { weapon: () => new LaserGunWeapon(), modifiers: () => [new ShockModifier()] },
 	},
 
 	/**
@@ -548,6 +561,7 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		},
 		loadout: {
 			weapon: () => new RocketLauncherWeapon(),
+			modifiers: () => [new BurnModifier()],
 		},
 		boss: {
 			title: 'СКРЕПНЫЙ ТИРАН',
@@ -591,6 +605,7 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		},
 		loadout: {
 			weapon: () => new PlasmaRifleWeapon(),
+			modifiers: () => [new FrostModifier()],
 		},
 		boss: {
 			title: 'КРИСТАЛЬНЫЙ ЗМЕЙ',
