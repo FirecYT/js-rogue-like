@@ -7,7 +7,7 @@ import type { SpatialHash } from '../world/SpatialHash';
  * Взрыв: в середине длительности наносит урон всем сущностям в радиусе, визуально сжимается.
  */
 export class ExplosionEffect extends Effect {
-	private radius = 40;
+	public readonly radius: number;
 	private duration = 12;
 
 	/**

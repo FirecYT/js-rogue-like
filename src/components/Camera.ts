@@ -3,6 +3,9 @@ import Entity from '../entities/Entity';
 /** Максимальный масштаб мира на экране. */
 const MAX_ZOOM = 4;
 
+/** Максимальное смещение тряски в пикселях. */
+const MAX_SHAKE = 14;
+
 /**
  * Камера: плавное следование за сущностью, масштаб (зум) и преобразования
  * координат экран<->мир. Единственный владелец view-трансформации:
@@ -18,6 +21,13 @@ export class Camera {
 	private zoomLevel = 1;
 	/** Минимальный масштаб мира на экране (настройка конкретной камеры). */
 	private minZoom = 0.2;
+
+	/** Остаток силы тряски и её длительность в кадрах. */
+	private shakePower = 0;
+	private shakeFrames = 0;
+	private shakeTotalFrames = 0;
+	private shakeX = 0;
+	private shakeY = 0;
 
 	/**
 	 * @param canvas - Канвас (размеры нужны для преобразований координат)
@@ -83,11 +93,43 @@ export class Camera {
 	}
 
 	/**
+	 * Запускает тряску камеры (взрывы, тяжёлые попадания).
+	 * @param power - Сила 0..1 (масштабируется в пиксели)
+	 * @param frames - Длительность в кадрах
+	 */
+	shake(power: number, frames = 12): void {
+		const clamped = Math.max(0, Math.min(1, power));
+		if (clamped <= 0) return;
+		// Новая тряска не ослабляет текущую.
+		this.shakePower = Math.max(this.shakePower, clamped);
+		this.shakeFrames = Math.max(this.shakeFrames, frames);
+		this.shakeTotalFrames = Math.max(this.shakeTotalFrames, frames);
+	}
+
+	/**
 	 * Обновляет позицию камеры (плавное следование за целью).
 	 */
 	update(): void {
 		this.x += (this.targetX - this.x) * this.followSpeed;
 		this.y += (this.targetY - this.y) * this.followSpeed;
+		this.updateShake();
+	}
+
+	/** Затухающая тряска: смещение каждый кадр случайное в пределах силы. */
+	private updateShake(): void {
+		if (this.shakeFrames <= 0) {
+			this.shakePower = 0;
+			this.shakeX = 0;
+			this.shakeY = 0;
+			return;
+		}
+		this.shakeFrames--;
+		const falloff = this.shakeTotalFrames > 0
+			? this.shakeFrames / this.shakeTotalFrames
+			: 0;
+		const amplitude = this.shakePower * falloff * MAX_SHAKE;
+		this.shakeX = (Math.random() * 2 - 1) * amplitude;
+		this.shakeY = (Math.random() * 2 - 1) * amplitude;
 	}
 
 	/**
@@ -96,8 +138,8 @@ export class Camera {
 	 */
 	getOffset(): { offsetX: number; offsetY: number } {
 		return {
-			offsetX: -this.x,
-			offsetY: -this.y,
+			offsetX: -this.x + this.shakeX,
+			offsetY: -this.y + this.shakeY,
 		};
 	}
 

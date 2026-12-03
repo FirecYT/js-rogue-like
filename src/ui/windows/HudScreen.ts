@@ -10,6 +10,7 @@ import { VerticalLayout } from '../containers/VerticalLayout';
 import { Label } from '../components/Label';
 import { PickupItem } from '../../entities/PickupItem';
 import type { Interactable } from '../../types/Interactable';
+import { STATUS_DEFINITIONS } from '../../combat/Status';
 
 /**
  * HUD: полоса опыта сверху, полоса здоровья и чипы справа внизу, оружие и модификаторы слева внизу.
@@ -256,6 +257,47 @@ export class HudScreen extends Component {
 	}
 
 	/**
+	 * Рисует иконки боевых статусов над полосой здоровья: цвет, стаки, остаток.
+	 * @param ctx - Контекст канваса
+	 * @param entity - Носитель статусов
+	 * @param x - Левый край ряда
+	 * @param y - Верхний край ряда
+	 */
+	private renderStatuses(
+		ctx: CanvasRenderingContext2D,
+		entity: Entity,
+		x: number,
+		y: number
+	): void {
+		if (entity.statuses.size === 0) return;
+		const size = 16;
+		const gap = 4;
+		let offset = 0;
+		ctx.textAlign = 'center';
+		ctx.textBaseline = 'middle';
+		for (const [id, instance] of entity.statuses) {
+			const definition = STATUS_DEFINITIONS[id];
+			ctx.fillStyle = definition.color;
+			ctx.globalAlpha = 0.85;
+			ctx.fillRect(x + offset, y, size, size);
+			ctx.globalAlpha = 1;
+			ctx.strokeStyle = '#111827';
+			ctx.lineWidth = 1;
+			ctx.strokeRect(x + offset + 0.5, y + 0.5, size - 1, size - 1);
+			ctx.fillStyle = '#111827';
+			ctx.font = 'bold 10px Arial';
+			ctx.fillText(
+				`${instance.stacks}`,
+				x + offset + size / 2,
+				y + size / 2 + 0.5
+			);
+			offset += size + gap;
+		}
+		ctx.textAlign = 'left';
+		ctx.textBaseline = 'top';
+	}
+
+	/**
 	 * Рисует полосу опыта вверху экрана.
 	 * @param ctx - Контекст канваса
 	 */
@@ -342,6 +384,7 @@ export class HudScreen extends Component {
 		);
 
 		this.chipsBar.render(ctx, x, y);
+		this.renderStatuses(ctx, entity, x - barWidth - 15, y - 24);
 
 		if (settingsState.current.debugOverlay && this.debugGetter) {
 			ctx.fillStyle = '#0f0';

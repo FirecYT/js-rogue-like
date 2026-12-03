@@ -48,7 +48,9 @@ export class EffectSystem implements ISystem, IRenderable {
 	 */
 	constructor(
 		private readonly entityWorld: EntityWorld,
-		private readonly world: WorldService
+		private readonly world: WorldService,
+		/** Колбэк «сок»: взрыв сообщает камере о тряске. */
+		private readonly onExplosion?: (radius: number) => void
 	) {
 		this.setupEventListeners();
 		this.registerDefaultFactories();
@@ -238,6 +240,9 @@ export class EffectSystem implements ISystem, IRenderable {
 			this.effects.shift();
 		}
 		this.effects.push(effect);
+		if (effect instanceof ExplosionEffect) {
+			this.onExplosion?.(effect.radius);
+		}
 	}
 
 	/**

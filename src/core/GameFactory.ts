@@ -299,7 +299,11 @@ export class GameFactory {
 		systemManager.register(new RebirthSystem(entityWorld, controlSwitch));
 		systemManager.register(new StatusEffectSystem(entityWorld));
 		systemManager.register(floatingTextSystem);
-		const effectSystem = new EffectSystem(entityWorld, worldService);
+		const effectSystem = new EffectSystem(
+			entityWorld,
+			worldService,
+			(radius) => camera.shake(Math.min(1, radius / 120), 10)
+		);
 		systemManager.register(effectSystem);
 		systemManager.register(
 			new TriggerSystem((x, y, source, damage, radius) => {
