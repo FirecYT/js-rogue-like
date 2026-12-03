@@ -1,4 +1,5 @@
 import { Weapon } from '../Weapon';
+import type { StatusApplication } from '../../combat/Status';
 
 /**
  * Ракетница: собственный снаряд — ракета с взрывом по площади.
@@ -11,4 +12,8 @@ export class RocketLauncherWeapon extends Weapon {
 	projectileId = 'rocket';
 	projectileName = 'Ракета';
 	baseDamage = 15;
+	/** Топливо ракеты поджигает всё, что пережило взрыв. */
+	innateStatuses: StatusApplication[] = [
+		{ id: 'burn', duration: 180, power: 1 },
+	];
 }

@@ -1,4 +1,5 @@
 import { Weapon } from '../Weapon';
+import type { StatusApplication } from '../../combat/Status';
 
 /**
  * Плазменная винтовка: тяжёлые светящиеся шары, летящие медленно,
@@ -12,4 +13,8 @@ export class PlasmaRifleWeapon extends Weapon {
 	projectileId = 'plasma';
 	projectileName = 'Плазменный шар';
 	baseDamage = 30;
+	/** Плазма замыкает контур: шок и цепь по соседям. */
+	innateStatuses: StatusApplication[] = [
+		{ id: 'shock', duration: 90, power: 1 },
+	];
 }

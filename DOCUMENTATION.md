@@ -595,7 +595,8 @@ Shift → чип `dash` (если экипирован и готов); 1–5/Q �
 ### Модель: оружие-оболочка + очередь модификаторов
 
 - **Weapon** — «оболочка»: `fireRate`, `baseDamage`, `projectileId`, `shots`,
-  `shotSpread`, `damageMultiplier`, `modifierSlotsCount = 4`, `cooldown`.
+  `shotSpread`, `damageMultiplier`, `modifierSlotsCount = 4`, `cooldown`,
+  `innateStatuses` (собственные статусы снаряда — идентичность оружия).
 - `Weapon.fire(source, angle)`: `resolveShot()` прогоняет модификаторы слотов
   **по порядку**, накапливая **CastState** (`copies, spread, damageAdd,
   damageMult, pierce, wave, explodeOnHit, destruct, homing, statuses`), и эмитит `weaponFired`
@@ -609,14 +610,14 @@ Shift → чип `dash` (если экипирован и готов); 1–5/Q �
 | Класс | id | fireRate (кадров) | baseDamage | projectileId | Особенность |
 |---|---|---|---|---|---|
 | PistolWeapon | `pistol` | 15 | 5 | bullet | стартовое оружие игрока |
-| LaserGunWeapon | `laser_gun` | 30 | 25 | laser | луч (LaserBeam) |
+| LaserGunWeapon | `laser_gun` | 30 | 25 | laser | луч (LaserBeam); врождённая `mark` |
 | ShotgunWeapon | `shotgun` | 25 | 4 | bullet | 5 дробин, spread 0.8 |
-| FlamethrowerWeapon | `flamethrower` | 20 | 3 | fire_zone | зона огня |
-| RocketLauncherWeapon | `rocket_launcher` | 90 | 15 | rocket | детонация → взрыв |
+| FlamethrowerWeapon | `flamethrower` | 20 | 3 | fire_zone | зона огня (всегда `burn`) |
+| RocketLauncherWeapon | `rocket_launcher` | 90 | 15 | rocket | детонация → взрыв; врождённая `burn` |
 | BossCannonWeapon | `boss_cannon` | 90 | 12 | bullet | корпусная пушка (оружие червя; встречается в бункере) |
 | MinigunWeapon | `minigun` | 4 | 3 | bullet | шквальный темп, собственный разброс 0.12 |
-| RailgunWeapon | `railgun` | 75 | 70 | laser | редкий тяжёлый луч |
-| PlasmaRifleWeapon | `plasma_rifle` | 40 | 30 | plasma | медленный крупный шар (PlasmaBall) |
+| RailgunWeapon | `railgun` | 75 | 70 | laser | редкий тяжёлый луч; врождённая `corrosion` |
+| PlasmaRifleWeapon | `plasma_rifle` | 40 | 30 | plasma | медленный крупный шар; врождённая `shock` |
 
 ### Модификаторы (`items/modifiers/catalog.ts`)
 
@@ -1100,6 +1101,7 @@ Teleport/Dash/Rebirth-чипы. При загрузке играет вступ�
 | `tests/upgrades.test.ts` | Прогрессия 1 из 4: уникальность вариантов, trade-off «стеклянной пушки» и «разгона» |
 | `tests/camera.test.ts` | Тряска камеры: смещение, затухание, нулевая сила |
 | `tests/chips.test.ts` | Чипы: граната к прицелу, разгон с парным снятием множителей, фазовый прыжок с импульсом |
+| `tests/weapons.test.ts` | Идентичность оружия: врождённые статусы лазера, рельсы, плазмы и ракетницы |
 
 ### E2E-смоук (puppeteer, 9 сценариев)
 

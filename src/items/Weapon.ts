@@ -5,6 +5,7 @@ import { eventBus } from '../events/EventBus';
 import type { Modifier } from './modifiers/Modifier';
 import type { ProjectileSpec } from './CastState';
 import { freshCastState } from './CastState';
+import type { StatusApplication } from '../combat/Status';
 
 /**
  * Оружие-оболочка: корпус с характеристиками (fireRate, damageMultiplier),
@@ -39,6 +40,9 @@ export abstract class Weapon implements Item {
 
 	/** Множитель урона корпуса: применяется ко всем снарядам выстрела. */
 	damageMultiplier = 1;
+
+	/** Статусы, которые снаряд оружия накладывает всегда (идентичность оружия). */
+	innateStatuses: StatusApplication[] = [];
 
 	/** Перезарядка между выстрелами; длительность синхронизируется с fireRate при выстреле. */
 	cooldown = new Cooldown(20);
@@ -89,6 +93,7 @@ export abstract class Weapon implements Item {
 	 */
 	private resolveShot(angle: number): ProjectileSpec[] {
 		const state = freshCastState();
+		state.statuses.push(...this.innateStatuses);
 		for (const modifier of this.modifierSlots) {
 			modifier?.applyToCast(state);
 		}

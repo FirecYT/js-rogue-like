@@ -1,4 +1,5 @@
 import { Weapon } from '../Weapon';
+import type { StatusApplication } from '../../combat/Status';
 
 /**
  * Рельсотрон: редкий и очень тяжёлый луч. Награда за терпение —
@@ -12,4 +13,8 @@ export class RailgunWeapon extends Weapon {
 	projectileId = 'laser';
 	projectileName = 'Рельсовый луч';
 	baseDamage = 70;
+	/** Разогнанный снаряд разъедает броню коррозией. */
+	innateStatuses: StatusApplication[] = [
+		{ id: 'corrosion', duration: 240, power: 1 },
+	];
 }
