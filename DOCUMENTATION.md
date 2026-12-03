@@ -313,7 +313,8 @@ A* по тайлам: `findPath({ start, end, maxNodes }): Path` (`Path = WorldC
   статы, внешность, контроллер по `ai.kind`, снаряжение (loadout); открывает
   запись журнала, если спавн в пределах **900 px** от управляемой сущности.
 - `spawnBoss(defId, x, y)` — голова + цепочка сегментов (`BossSpec.segments`,
-  `segmentGap`); сегменты гибнут вместе с головой.
+  `segmentGap`) и/или охрана (`BossSpec.escorts`: id + смещение); сегменты
+  гибнут вместе с головой, пилоны — самостоятельные сущности.
 - Конструктор: `new EntityFactory(entityWorld, pathfinder, getTarget, journal?, effectSystem?)`.
 
 ### ControlSwitchService
@@ -459,7 +460,7 @@ interface EntityDefinition {
   appearance: { shape: 'rect'|'circle'; size; color; outline?; showHpBar? };
   ai?: AiProfile;                                // поведение (§9)
   loadout?: { weapon?(); modifiers?(); chips?[] };
-  boss?: { title; segments; segmentGap?; segmentDef?; summonLines? };
+  boss?: { title; segments; segmentGap?; segmentDef?; summonLines?; escorts? };
   journal?: 'enemy' | 'boss' | 'npc';            // категория журнала
   description?: string;                          // лор для журнала
 }
@@ -482,6 +483,8 @@ interface EntityDefinition {
 | `rust_sniper` | Ржавый снайпер | 10 | 0.9 | 8 | enemy | 8 | enemy/**kiter** (агро 750, огонь 600, репуть 70, поводок 1800, блуждание 120) | Railgun | enemy |
 | `rust_bulwark` | Ржавый щитоносец | 95 | 0.75 | 18 | enemy | 22 | enemy/**chaser** (агро 420, огонь 220, репуть 80, поводок 900, блуждание 90); броня 5 | Shotgun + Corrosion | enemy |
 | `rust_overseer` | Оверсир | 210 | 1.35 | 14 | enemy | 65 | enemy/**kiter** (агро 700, огонь 520, репуть 45, поводок 1400, блуждание 140); броня 2 | PlasmaRifle + Mark + Shock | enemy |
+| `bunker_warden` | Смотритель (БОСС) | 520 | 0 | 28 | enemy | 220 | turret (огонь 560, **фазы** ниже); броня 3; boss: 0 сегментов, 4 пилона | LaserGun + Multicast(3, 0.45) + Mark | boss |
+| `bunker_pylon` | Пилон охраны | 90 | 0 | 14 | enemy | 18 | turret (огонь 480) | LaserGun + Shock | — |
 | `crystal_sentinel` | Кристальный часовой | 18 | 1.1 | 9 | enemy | 8 | enemy/**kiter** (агро 620, огонь 420, репуть 55, поводок 1600, блуждание 180) | LaserGun | enemy |
 | `scrap_tyrant` | Скрепный тиран (БОСС) | 420 | 0 | 24 | enemy | 150 | turret (огонь 520, **фазы** ниже); tank; boss: 0 сегментов | RocketLauncher + RebirthChip | boss |
 | `crystal_serpent` | Кристальный змей (БОСС) | 300 | 2.0 | 20 | enemy | 130 | worm (агро 640, огонь 420, волна 0.7/0.06); boss: 5 сегментов, gap 22; tank | PlasmaRifle + RebirthChip | boss |
@@ -771,7 +774,7 @@ factory() }` — источник для сохранений (id), журнал
 |---|---|---|---|---|---|---|---|---|---|
 | `void_core` | Пустота | `{-8,-8,16,16}` (центр) | void | ✅ | — | — | — | — | Точка спавна игрока |
 | `city` | Город | `{-20,-70,40,40}` | city | ✅ | — | — | Shotgun, DamagePlus, Dash, Heal | 0.05 | Здания-ячейки, жители, торговцы, медики |
-| `bunker` | Бункер | `{80,-70,40,40}` | bunker | — | rust_grunt (4), rust_sniper (2), rust_bulwark (2), rust_overseer (1) | — | LaserGun, Multicast(2,0.3), ExplosiveEnd, Shotgun, Flamethrower, RocketLauncher, BossCannon, Destruct, Minigun, Homing, Shield | 0.12 | Комнаты/коридоры, самый богатый лут; терминал питания и камеры |
+| `bunker` | Бункер | `{80,-70,40,40}` | bunker | bunker_warden | rust_grunt (4), rust_sniper (2), rust_bulwark (2), rust_overseer (1) | — | LaserGun, Multicast(2,0.3), ExplosiveEnd, Shotgun, Flamethrower, RocketLauncher, BossCannon, Destruct, Minigun, Homing, Shield | 0.12 | Комнаты/коридоры, богатый лут; терминал питания, камеры, Смотритель с пилонами |
 | `crystal_halls` | Кристальные залы | `{80,30,40,40}` | crystal | — | crystal_sentinel (3), glass_wisp (1) | `crystal_serpent` | Railgun, PlasmaRifle, Minigun, Homing, DamageMult, Teleport | 0.12 | Комнаты кристалла, арена змея в центре |
 | `worm_altar` | Алтарь червя | `{-106,-56,12,12}` | altar | — | rust_grunt (2) | `rust_worm` | Pierce, Shotgun, Rebirth, Nova | 0.10 | Алтарь в центре региона, костры 0.06 |
 | `iced_fields` | Ледяные поля | `{-230,-30,60,60}` | iced | — | ice_shard (3) | — | LaserGun, Pierce, Teleport, DamageMult | 0.08 | Открытое поле, обломки |
@@ -1116,6 +1119,7 @@ Teleport/Dash/Rebirth-чипы. При загрузке играет вступ�
 | `tests/camera.test.ts` | Тряска камеры: смещение, затухание, нулевая сила |
 | `tests/chips.test.ts` | Чипы: граната к прицелу, разгон с парным снятием множителей, фазовый прыжок с импульсом |
 | `tests/weapons.test.ts` | Идентичность оружия: врождённые статусы лазера, рельсы, плазмы и ракетницы |
+| `tests/boss.test.ts` | Сборка боссов: Смотритель с четырьмя пилонами, червь с сегментами |
 | `tests/hitstop.test.ts` | Hit-stop: заморозка за убийство врага, игнор союзника, тяжёлое попадание и предел суммы |
 | `tests/armor.test.ts` | Броня: плоское вычитание, минимум 1 урона |
 | `tests/bunker.test.ts` | Питание бункера: одноразовое отключение, истечение тревоги, камеры (конус, стены, обесточивание) |
@@ -1176,7 +1180,7 @@ seed (`?…&seed=777001`) — раскладка мира детерминиро
 | Опыт с камикадзе | Самоподрыв идёт без attacker → `entityKilled` не эмитится → опыт не начисляется (осознанное поведение) |
 | Аудио | Нет |
 | Мобильное управление | Нет (клавиатура + мышь) |
-| Новые враги/боссы | Запись в `ENTITY_DEFINITIONS` (+ при необходимости контроллер и `AiKind`); боссы — `BossSpec` (сегменты) или `AiProfile.phases` (турель) |
+| Новые враги/боссы | Запись в `ENTITY_DEFINITIONS` (+ при необходимости контроллер и `AiKind`); боссы — `BossSpec` (сегменты, пилоны-escorts) или `AiProfile.phases` (турель) |
 | Новые предметы | Класс в `items/` + запись в `ITEM_DEFINITIONS` + добавление в лут-пулы регионов (тест `content.test.ts` проследит достижимость) |
 | Новые регионы | Запись в `REGION_DEFINITIONS` (+ генератор в `map/generation/` при необходимости), порядок в `REGION_ORDER` |
 

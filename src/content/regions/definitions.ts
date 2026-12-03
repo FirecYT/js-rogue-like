@@ -194,6 +194,7 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 		rect: { x: 80, y: -70, w: 40, h: 40 },
 		lootChance: 0.12,
 		generator: 'bunker',
+		bossDefId: 'bunker_warden',
 		spawns: [
 			{ defId: 'rust_grunt', weight: 4 },
 			{ defId: 'rust_sniper', weight: 2 },

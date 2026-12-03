@@ -72,7 +72,15 @@ export class EntityFactory {
 		const head = this.spawn(defId, x, y);
 
 		const boss = definition.boss;
-		if (!boss || boss.segments <= 0) return head;
+		if (!boss) return head;
+
+		// Пилоны/охрана босса: отдельные сущности со своими контроллерами,
+		// которые не тянутся за головой, а стоят на своих позициях.
+		for (const escort of boss.escorts ?? []) {
+			this.spawn(escort.id, x + escort.dx, y + escort.dy);
+		}
+
+		if (boss.segments <= 0) return head;
 
 		const segmentDefId = boss.segmentDef ?? `${defId}_segment`;
 		const gap = boss.segmentGap ?? 24;

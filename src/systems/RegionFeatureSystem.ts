@@ -222,12 +222,15 @@ export class RegionFeatureSystem implements ISystem {
 			const ccy = Math.floor(center.y / 16);
 			if (ccx === chunkX && ccy === chunkY) {
 				this.bunkerTerminals.add(region.id);
+				const baseX = center.x * 32 + 16;
+				const baseY = center.y * 32 + 16;
+				// Отодвигаем терминал от алтаря босса, если рядом есть проход.
+				const offsetX = baseX + 96;
+				const x = this.worldService.isPassable(offsetX, baseY)
+					? offsetX
+					: baseX;
 				this.entityWorld.spawn(
-					new PowerTerminal(
-						center.x * 32 + 16,
-						center.y * 32 + 16,
-						this.bunkerPower
-					)
+					new PowerTerminal(x, baseY, this.bunkerPower)
 				);
 				this.debugStats.terminals++;
 			}

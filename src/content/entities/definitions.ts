@@ -145,6 +145,8 @@ export interface BossSpec {
 	segmentDef?: string;
 	/** Строки катсцены при призыве (по умолчанию — стандартные). */
 	summonLines?: string[];
+	/** Охрана/пилоны босса: определения и смещения от головы. */
+	escorts?: { id: string; dx: number; dy: number }[];
 }
 
 /** Полное декларативное описание сущности для конвейера. */
@@ -564,6 +566,99 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		loadout: {
 			weapon: () => new PlasmaRifleWeapon(),
 			modifiers: () => [new MarkModifier(), new ShockModifier()],
+		},
+	},
+
+	/**
+	 * БОСС бункера «Смотритель»: неподвижная турель на лафете, окружённая
+	 * четырьмя пилонами. Пилоны — отдельные турели, и именно они делают
+	 * арену опасной; сам Смотритель переходит в ярость по фазам HP.
+	 */
+	bunker_warden: {
+		id: 'bunker_warden',
+		journal: 'boss',
+		description:
+			'Смотритель бункера: последняя автоматическая турель комплекса, всё ещё исполняющая приказ, которого больше нет. Пилоны по углам зала стреляют сами, а сам Смотритель считает секунды до конца смены. Смена не кончается.',
+		name: 'Смотритель',
+		hp: 520,
+		speed: 0,
+		size: 28,
+		armor: 3,
+		team: 'enemy',
+		experience: 220,
+		appearance: {
+			shape: 'circle',
+			size: 28,
+			color: '#64748b',
+			outline: '#f59e0b',
+			showHpBar: true,
+		},
+		ai: {
+			kind: 'turret',
+			fireRange: 560,
+			phases: [
+				{
+					hpBelow: 0.66,
+					shots: 4,
+					spread: 0.7,
+					fireRateMult: 0.7,
+					damageMult: 1.3,
+					color: '#78716c',
+				},
+				{
+					hpBelow: 0.33,
+					shots: 6,
+					spread: 1.0,
+					fireRateMult: 0.5,
+					damageMult: 1.6,
+					color: '#b91c1c',
+				},
+			],
+		},
+		loadout: {
+			weapon: () => new LaserGunWeapon(),
+			modifiers: () => [new MulticastModifier(3, 0.45), new MarkModifier()],
+		},
+		boss: {
+			title: 'СМОТРИТЕЛЬ',
+			segments: 0,
+			escorts: [
+				{ id: 'bunker_pylon', dx: -140, dy: -140 },
+				{ id: 'bunker_pylon', dx: 140, dy: -140 },
+				{ id: 'bunker_pylon', dx: -140, dy: 140 },
+				{ id: 'bunker_pylon', dx: 140, dy: 140 },
+			],
+			summonLines: [
+				'Смотритель бункера просыпается от шагов в пустом зале.',
+				'Четыре пилона поднимают стволы: приказ всё ещё в силе.',
+				'Смена не кончается. Отключите питание — или закончите её сами.',
+			],
+		},
+	},
+
+	/** Пилон Смотрителя: неподвижная турель, бьющая шоком по площади. */
+	bunker_pylon: {
+		id: 'bunker_pylon',
+		name: 'Пилон охраны',
+		hp: 90,
+		speed: 0,
+		size: 14,
+		team: 'enemy',
+		experience: 18,
+		appearance: {
+			shape: 'rect',
+			size: 14,
+			color: '#475569',
+			outline: '#38bdf8',
+			showHpBar: true,
+		},
+		ai: {
+			kind: 'turret',
+			fireRange: 480,
+		},
+		loadout: {
+			weapon: () => new LaserGunWeapon(),
+			modifiers: () => [new ShockModifier()],
 		},
 	},
 
