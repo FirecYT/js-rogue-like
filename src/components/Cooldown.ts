@@ -48,7 +48,7 @@ export default class Cooldown {
 	 * @returns true, если currentFrames === 0
 	 */
 	isReady(): boolean {
-		return this.currentFrames === 0;
+		return this.currentFrames <= 0;
 	}
 
 	/**
@@ -64,7 +64,10 @@ export default class Cooldown {
 	 */
 	update(): void {
 		if (this.currentFrames > 0) {
-			this.currentFrames--;
+			// Длительность может быть дробной (раскрутка минигана), поэтому
+			// счётчик ограничиваем нулём: иначе он уходит в минус и isReady
+			// с проверкой === 0 никогда не сработает.
+			this.currentFrames = Math.max(0, this.currentFrames - 1);
 			this.onUpdateCallbacks.forEach((callback) =>
 				callback(this.progress())
 			);

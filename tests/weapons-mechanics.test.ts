@@ -51,6 +51,23 @@ describe('Механики оружия', () => {
 		expect(minigun.effectiveFireRate()).toBeLessThan(base);
 	});
 
+	it('миниган стреляет очередью, а не один раз', () => {
+		const player = new Player(0, 0);
+		const minigun = new MinigunWeapon();
+		player.inventory.setWeapon(minigun);
+		let shots = 0;
+		eventBus.on('weaponFired', () => shots++);
+
+		for (let tick = 0; tick < 180; tick++) {
+			player.inventory.fire(0);
+			player.inventory.update();
+		}
+
+		// Дробная перезарядка после раскрутки не должна «застревать».
+		expect(minigun.spin).toBeGreaterThan(0.5);
+		expect(shots).toBeGreaterThan(20);
+	});
+
 	it('рельса бьёт сильнее после простоя', () => {
 		const railgun = new RailgunWeapon();
 		const immediate = shotDamage(railgun);

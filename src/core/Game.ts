@@ -101,6 +101,8 @@ export class Game {
 		}
 
 		const controlled = controlSwitch.getCurrentControlled();
+		// Слушатель звука — управляемое тело: громкость и панорама зависят от него.
+		this.ctx.audio.setListener(controlled.x, controlled.y);
 		const frozen = this.ctx.hitStop.isFrozen();
 		this.ctx.hitStop.tick();
 

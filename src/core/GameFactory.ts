@@ -313,9 +313,9 @@ export class GameFactory {
 		const effectSystem = new EffectSystem(
 			entityWorld,
 			worldService,
-			(radius) => {
+			(radius, x, y) => {
 				camera.shake(Math.min(1, radius / 120), 10);
-				audio.explosion(radius);
+				audio.explosion(radius, x, y);
 			}
 		);
 		systemManager.register(effectSystem);
