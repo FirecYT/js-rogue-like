@@ -1,0 +1,44 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npm run package
+
+      - name: Упаковать архив
+        run: |
+          cd release
+          zip -r "../js-rogue-like-${GITHUB_REF_NAME}.zip" js-rogue-like
+
+      - name: Опубликовать релиз
+        uses: softprops/action-gh-release@v2
+        with:
+          files: js-rogue-like-${{ github.ref_name }}.zip
+          generate_release_notes: true
+          body: |
+            ## Как играть
+
+            1. Скачайте `js-rogue-like-${{ github.ref_name }}.zip` ниже.
+            2. Распакуйте архив.
+            3. Откройте `index.html` в браузере.
+
+            Или играйте прямо в браузере: https://firecyt.github.io/js-rogue-like/

@@ -8,6 +8,7 @@
     "build": "webpack --mode production",
     "build:dev": "webpack --mode development",
     "build:prod": "webpack --mode production",
+    "package": "node scripts/package-release.js",
     "watch": "webpack --watch --progress",
     "serve": "node serve.js",
     "lint": "eslint \"src/**/*.ts\"",

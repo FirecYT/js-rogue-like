@@ -3,6 +3,12 @@
 Тайловый roguelike на TypeScript + Canvas 2D. Карта (чанки, LOD, генераторы, рендер) —
 внешний модуль [`@firec/map-module`](https://github.com/FirecYT/map-module).
 
+## Играть
+
+- **В браузере:** <https://firecyt.github.io/js-rogue-like/>
+- **Скачать:** <https://github.com/FirecYT/js-rogue-like/releases> — распакуйте
+  архив и откройте `index.html`.
+
 ## Разработка
 
 ```bash
@@ -21,6 +27,7 @@ npm run serve        # статический сервер на http://localhost
 |---|---|
 | `build` / `build:prod` | production-сборка webpack |
 | `build:dev` | development-сборка (source maps) |
+| `package` | собрать папку `release/js-rogue-like` для архива |
 | `watch` | пересборка при изменениях |
 | `serve` | локальный статический сервер |
 | `lint` | ESLint (strict + stylistic) |

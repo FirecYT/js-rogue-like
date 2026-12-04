@@ -1150,6 +1150,26 @@ Teleport/Dash/Rebirth-чипы. При загрузке играет вступ�
 | `tests/armor.test.ts` | Броня: плоское вычитание, минимум 1 урона |
 | `tests/bunker.test.ts` | Питание бункера: одноразовое отключение, истечение тревоги, камеры (конус, стены, обесточивание) |
 
+### Публикация
+
+- `.github/workflows/pages.yml` — при пуше в `master` собирает игру и публикует
+  её на GitHub Pages.
+- `.github/workflows/release.yml` — по тегу `v*` собирает zip и прикрепляет его
+  к GitHub Release.
+
+Порядок выпуска версии:
+
+```bash
+npm run build
+npm run package        # проверка локальной папки release/
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+После пуша тега откройте вкладку **Releases** репозитория: workflow сам
+соберёт архив и создаст релиз. Для GitHub Pages один раз включите
+**Settings → Pages → Build and deployment → Source: GitHub Actions**.
+
 ### E2E-смоук (puppeteer, 9 сценариев)
 
 Прогоняется против статик-сервера с игрой. Сценарии стартуют с фиксированным
