@@ -46,6 +46,12 @@ import { NovaChip } from '../../items/chips/NovaChip';
 import { GrenadeChip } from '../../items/chips/GrenadeChip';
 import { OverdriveChip } from '../../items/chips/OverdriveChip';
 import { PhaseNovaChip } from '../../items/chips/PhaseNovaChip';
+import { PurgeChip } from '../../items/chips/PurgeChip';
+import { FortifyChip } from '../../items/chips/FortifyChip';
+import { AdrenalineChip } from '../../items/chips/AdrenalineChip';
+import { VolleyChip } from '../../items/chips/VolleyChip';
+import { MinefieldChip } from '../../items/chips/MinefieldChip';
+import { EmergencyRepairChip } from '../../items/chips/EmergencyRepairChip';
 
 /** Запись таблицы спавна региона: определение конвейера + вес. */
 export interface RegionSpawnEntry {
@@ -176,6 +182,8 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 			() => new HealChip(),
 			() => new KillHealModifier(),
 			() => new OverdriveChip(),
+			() => new PurgeChip(),
+			() => new EmergencyRepairChip(),
 		],
 	},
 
@@ -222,6 +230,9 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 			() => new HitBurnModifier(),
 			() => new HitCorrosionModifier(),
 			() => new FifthShotNovaModifier(),
+			() => new FortifyChip(),
+			() => new VolleyChip(),
+			() => new MinefieldChip(),
 		],
 	},
 
@@ -254,6 +265,7 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 			() => new ShockModifier(),
 			() => new TeleportChip(),
 			() => new PhaseNovaChip(),
+			() => new AdrenalineChip(),
 		],
 	},
 

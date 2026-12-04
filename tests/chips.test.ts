@@ -4,6 +4,12 @@ import { PistolWeapon } from '../src/items/weapons/PistolWeapon';
 import { GrenadeChip } from '../src/items/chips/GrenadeChip';
 import { OverdriveChip } from '../src/items/chips/OverdriveChip';
 import { PhaseNovaChip } from '../src/items/chips/PhaseNovaChip';
+import { PurgeChip } from '../src/items/chips/PurgeChip';
+import { FortifyChip } from '../src/items/chips/FortifyChip';
+import { AdrenalineChip } from '../src/items/chips/AdrenalineChip';
+import { VolleyChip } from '../src/items/chips/VolleyChip';
+import { MinefieldChip } from '../src/items/chips/MinefieldChip';
+import { EmergencyRepairChip } from '../src/items/chips/EmergencyRepairChip';
 import { eventBus } from '../src/events/EventBus';
 import type { ProjectileSpec } from '../src/items/CastState';
 
@@ -57,5 +63,76 @@ describe('Чипы', () => {
 		expect(player.x).toBeCloseTo(100, 5);
 		expect(player.y).toBeCloseTo(0, 5);
 		expect(specs[0]?.projectileId).toBe('explosion');
+	});
+
+	it('очистка снимает дебаффы и лечит', () => {
+		const player = new Player(0, 0);
+		player.setHP(10);
+		player.applyStatus({ id: 'burn', duration: 100, power: 1 }, player);
+		player.applyStatus({ id: 'mark', duration: 100, power: 1 }, player);
+		const chip = new PurgeChip();
+
+		chip.use(player);
+
+		expect(player.hasStatus('burn')).toBe(false);
+		expect(player.hasStatus('mark')).toBe(false);
+		expect(player.getHP()).toBe(10 + chip.healAmount);
+	});
+
+	it('укрепление выдаёт и снимает броню', () => {
+		const player = new Player(0, 0);
+		const base = player.armor;
+		const chip = new FortifyChip();
+
+		chip.use(player);
+		expect(player.armor).toBe(base + chip.armorBonus);
+		for (let i = 0; i <= chip.activeCooldown.getMaximum(); i++) {
+			chip.onUpdate();
+		}
+		expect(player.armor).toBe(base);
+	});
+
+	it('адреналин разгоняет и снимает замедление', () => {
+		const player = new Player(0, 0);
+		player.applyStatus({ id: 'slow', duration: 100, power: 1 }, player);
+		new AdrenalineChip().use(player);
+
+		expect(player.hasStatus('slow')).toBe(false);
+		expect(player.hasStatus('haste')).toBe(true);
+	});
+
+	it('веер стреляет во все стороны', () => {
+		const player = new Player(0, 0);
+		player.inventory.setWeapon(new PistolWeapon());
+		const specs: ProjectileSpec[] = [];
+		eventBus.on('weaponFired', ({ specs: fired }) => specs.push(...fired));
+
+		new VolleyChip().use(player);
+
+		expect(specs).toHaveLength(8);
+		expect(specs[0].projectileId).toBe('bullet');
+		expect(specs[4].angle).toBeCloseTo(Math.PI, 5);
+	});
+
+	it('минное поле разбрасывает заряды вокруг', () => {
+		const player = new Player(0, 0);
+		const specs: ProjectileSpec[] = [];
+		eventBus.on('weaponFired', ({ specs: fired }) => specs.push(...fired));
+
+		new MinefieldChip().use(player);
+
+		expect(specs).toHaveLength(4);
+		expect(specs.every((s) => s.projectileId === 'rocket')).toBe(true);
+	});
+
+	it('аварийный ремонт лечит и поджигает', () => {
+		const player = new Player(0, 0);
+		player.setHP(10);
+		const chip = new EmergencyRepairChip();
+
+		chip.use(player);
+
+		expect(player.getHP()).toBe(10 + chip.healAmount);
+		expect(player.hasStatus('burn')).toBe(true);
 	});
 });

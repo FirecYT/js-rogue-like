@@ -43,6 +43,12 @@ import { NovaChip } from '../../items/chips/NovaChip';
 import { GrenadeChip } from '../../items/chips/GrenadeChip';
 import { OverdriveChip } from '../../items/chips/OverdriveChip';
 import { PhaseNovaChip } from '../../items/chips/PhaseNovaChip';
+import { PurgeChip } from '../../items/chips/PurgeChip';
+import { FortifyChip } from '../../items/chips/FortifyChip';
+import { AdrenalineChip } from '../../items/chips/AdrenalineChip';
+import { VolleyChip } from '../../items/chips/VolleyChip';
+import { MinefieldChip } from '../../items/chips/MinefieldChip';
+import { EmergencyRepairChip } from '../../items/chips/EmergencyRepairChip';
 
 /** Вид предмета для вкладок журнала и слотов инвентаря. */
 export type ItemKind = 'weapon' | 'modifier' | 'chip';
@@ -399,6 +405,54 @@ export const ITEM_DEFINITIONS: Record<string, ItemJournalDefinition> = {
 		description:
 			'Фазовый разрыв: переносит носителя к прицелу и оставляет в точке выхода импульс. Входить в толпу стало проще; выходить — по-прежнему проблема.',
 		factory: () => new PhaseNovaChip(),
+	},
+	purge: {
+		id: 'purge',
+		kind: 'chip',
+		name: 'Purge',
+		description:
+			'Очиститель контура: снимает с носителя огонь, лёд, разряд, кислоту и чужую метку. Всё, что осталось, заливает нанитной пастой. Не лечит раны, которых ещё нет.',
+		factory: () => new PurgeChip(),
+	},
+	fortify: {
+		id: 'fortify',
+		kind: 'chip',
+		name: 'Fortify',
+		description:
+			'Укрепитель брони: на несколько секунд наращивает корпус дополнительными пластинами. Пластины отваливаются по таймеру — вместе с иллюзией безопасности.',
+		factory: () => new FortifyChip(),
+	},
+	adrenaline: {
+		id: 'adrenaline',
+		kind: 'chip',
+		name: 'Adrenaline',
+		description:
+			'Адреналиновый насос: разгоняет носителя и сбрасывает замедление. Сердце потом напоминает о себе всю оставшуюся перезарядку.',
+		factory: () => new AdrenalineChip(),
+	},
+	volley: {
+		id: 'volley',
+		kind: 'chip',
+		name: 'Volley',
+		description:
+			'Веерный разъём: выпускает восемь снарядов текущего оружия по кругу. Модификаторы остаются на обычном выстреле — экономика должна страдать.',
+		factory: () => new VolleyChip(),
+	},
+	minefield: {
+		id: 'minefield',
+		kind: 'chip',
+		name: 'Minefield',
+		description:
+			'Разбрасыватель мин: четыре заряда по диагоналям. Те, кто бросится за вами, узнают о них первыми — и последними.',
+		factory: () => new MinefieldChip(),
+	},
+	emergency_repair: {
+		id: 'emergency_repair',
+		kind: 'chip',
+		name: 'Emergency Repair',
+		description:
+			'Аварийный ремонт: латает серьёзные повреждения, прожигая контур. Лечение с ценой: носитель загорается сразу после того, как перестаёт умирать.',
+		factory: () => new EmergencyRepairChip(),
 	},
 };
 
