@@ -266,6 +266,7 @@ stats, createPauseWindow, createResultsWindow`.
 | `TriggerSystem` | Combat | Слушает `entityHit/entityKilled/chipUsed/weaponFired` и исполняет `TriggerSpec` модификаторов (лечение, взрыв, статус на цель или на себя) |
 | `EffectSystem` | Effects | Контейнер эффектов: `add(effect)`, обновление по списку сущностей, создание снарядов из `weaponFired` (ProjectileSpec), `explodeOnHit`, детонация ракет (onDeath → ExplosionEffect) |
 | `FloatingTextSystem` | Effects | Всплывающие тексты (урон, опыт, названия регионов): жизненный цикл + рендер |
+| `CombatFeedbackSystem` | Effects | Искры выстрелов/попаданий (лимит 240), следы смертей (лимит 120), телеграфы атак из `attackTelegraph`; рендер в мировых координатах |
 | `PickupSystem` | Pickup | Подбор пикапов на E; при занятых слотах — PickupWindow; эмитит `itemPicked` |
 | `InteractSystem` | Pickup | Ближайший `Interactable` в радиусе → подсказка `[E] <interactLabel>` в HUD; вызов `interact()` по E |
 | `EnemySpawnerSystem` | Spawner | Периодический спавн мобов вокруг игрока: интервал **180 кадров**, кольцо **300–500 px**, 6 попыток; фильтры: регион не `safe`, тайл проходим, вне безопасных зон (+**240 px** отступа для FSM-врагов — блуждающий патруль не заходит в дома); выбор `defId` по весам таблицы региона; в бункере учитывает питание: после отключения — двойной спавн на время тревоги, затем тишина |
@@ -605,6 +606,13 @@ Shift → чип `dash` (если экипирован и готов); 1–5/Q �
 - **Weapon** — «оболочка»: `fireRate`, `baseDamage`, `projectileId`, `shots`,
   `shotSpread`, `damageMultiplier`, `modifierSlotsCount = 4`, `cooldown`,
   `innateStatuses` (собственные статусы снаряда — идентичность оружия).
+- Механики идентичности (все поля в `Weapon`, тикают через `Inventory.update`):
+  `heatPerShot/maxHeat/coolRate/overheatPenalty` — перегрев и штрафная
+  перезарядка; `spinUpTime/spinBonus/spinDecayDelay` — раскрутка темпа;
+  `chargeBonus/chargeTime` — бонус урона после простоя; `recoil` — отдача
+  стрелка; `fuelPerShot/maxFuel/fuelRegen/fuelRefillThreshold` — бак топлива.
+  `Inventory.isWeaponReady()` учитывает `mechanicReady()`, HUD показывает
+  полосу соответствующей механики.
 - `Weapon.fire(source, angle)`: `resolveShot()` прогоняет модификаторы слотов
   **по порядку**, накапливая **CastState** (`copies, spread, damageAdd,
   damageMult, pierce, wave, explodeOnHit, destruct, homing, statuses`), и эмитит `weaponFired`
@@ -618,14 +626,14 @@ Shift → чип `dash` (если экипирован и готов); 1–5/Q �
 | Класс | id | fireRate (кадров) | baseDamage | projectileId | Особенность |
 |---|---|---|---|---|---|
 | PistolWeapon | `pistol` | 15 | 5 | bullet | стартовое оружие игрока |
-| LaserGunWeapon | `laser_gun` | 30 | 25 | laser | луч (LaserBeam); врождённая `mark` |
-| ShotgunWeapon | `shotgun` | 25 | 4 | bullet | 5 дробин, spread 0.8 |
-| FlamethrowerWeapon | `flamethrower` | 20 | 3 | fire_zone | зона огня (всегда `burn`) |
-| RocketLauncherWeapon | `rocket_launcher` | 90 | 15 | rocket | детонация → взрыв; врождённая `burn` |
+| LaserGunWeapon | `laser_gun` | 30 | 25 | laser | луч (LaserBeam); врождённая `mark`; нагрев 8/выстрел, перегрев 75 тиков |
+| ShotgunWeapon | `shotgun` | 25 | 4 | bullet | 5 дробин, spread 0.8; отдача 6 px |
+| FlamethrowerWeapon | `flamethrower` | 20 | 3 | fire_zone | зона огня (всегда `burn`); бак 100, расход 4, реген 1.1 |
+| RocketLauncherWeapon | `rocket_launcher` | 90 | 15 | rocket | детонация → взрыв; врождённая `burn`; отдача 12 px |
 | BossCannonWeapon | `boss_cannon` | 90 | 12 | bullet | корпусная пушка (оружие червя; встречается в бункере) |
-| MinigunWeapon | `minigun` | 4 | 3 | bullet | шквальный темп, собственный разброс 0.12 |
-| RailgunWeapon | `railgun` | 75 | 70 | laser | редкий тяжёлый луч; врождённая `corrosion` |
-| PlasmaRifleWeapon | `plasma_rifle` | 40 | 30 | plasma | медленный крупный шар; врождённая `shock` |
+| MinigunWeapon | `minigun` | 6 | 3 | bullet | раскрутка до +50% за 40 выстрелов, спад через 35 тиков; разброс 0.12 |
+| RailgunWeapon | `railgun` | 75 | 70 | laser | редкий тяжёлый луч; врождённая `corrosion`; заряд до +60% за 150 тиков |
+| PlasmaRifleWeapon | `plasma_rifle` | 40 | 30 | plasma | медленный крупный шар; врождённая `shock`; нагрев 12, остывание 2 |
 
 ### Модификаторы (`items/modifiers/catalog.ts`)
 
@@ -686,6 +694,12 @@ Shift → чип `dash` (если экипирован и готов); 1–5/Q �
 | GrenadeChip | `grenade` | 300 кадров | Снаряд-граната к прицелу; взрыв 60 урона, радиус 90 |
 | OverdriveChip | `overdrive` | 900 кадров | 5 секунд: скорость ×1.6, урон оружия ×1.3; множители снимаются по таймеру |
 | PhaseNovaChip | `phase_nova` | 480 кадров | Прыжок к прицелу (до 190 px) + импульс 35 урона, радиус 80 в точке выхода |
+| PurgeChip | `purge` | 600 кадров | Снимает burn/freeze/shock/corrosion/stun/slow/mark и лечит на 8 HP |
+| FortifyChip | `fortify` | 900 кадров | +8 брони на 300 кадров; бонус снимается по таймеру и при снятии чипа |
+| AdrenalineChip | `adrenaline` | 700 кадров | Снимает slow/freeze и накладывает `haste` на 300 кадров |
+| VolleyChip | `volley` | 500 кадров | Круговой залп 8 снарядов текущего оружия (урон ×1.5); модификаторы не участвуют |
+| MinefieldChip | `minefield` | 600 кадров | 4 мины-ракеты по диагоналям; урон 25, радиус 70 |
+| EmergencyRepairChip | `emergency_repair` | 1000 кадров | +45 HP и само-поджог на 120 кадров |
 
 ### ITEM_DEFINITIONS
 
@@ -720,6 +734,12 @@ factory() }` — источник для сохранений (id), журнал
 | heal | руины, город |
 | shield | бункер, пепельные пустоши |
 | nova | алтарь червя, пепельные пустоши |
+| grenade | бункер, пепельные пустоши |
+| overdrive | город |
+| phase_nova | кристальные залы |
+| purge, emergency_repair | город |
+| fortify, volley, minefield | бункер |
+| adrenaline | кристальные залы |
 
 ### Улучшения уровня (`content/upgrades.ts`)
 
@@ -970,9 +990,10 @@ totalDeaths, bestRunTicks, totalTrades, totalPickups, bossesKilled }`.
 | Событие | Payload | Эмитент | Подписчики |
 |---|---|---|---|
 | `entityKilled` | `{ killer, victim }` | `Entity.takeDamage` (только при attacker) | ProgressionSystem, JournalService, StatsService, TriggerSystem |
-| `entityDied` | `{ entity }` | `Entity.takeDamage` (всегда при смерти) | RebirthSystem |
-| `weaponFired` | `{ source, specs: ProjectileSpec[] }` | `Weapon.fire` | EffectSystem, TriggerSystem |
-| `entityHit` | `{ source, target, damage }` | `Effect.applyStatuses` | TriggerSystem |
+| `weaponFired` | `{ source, specs: ProjectileSpec[] }` | `Weapon.fire` | EffectSystem, TriggerSystem, CombatFeedbackSystem |
+| `entityHit` | `{ source, target, damage }` | `Effect.applyStatuses` | TriggerSystem, CombatFeedbackSystem |
+| `entityDied` | `{ entity }` | `Entity.takeDamage` (всегда при смерти) | RebirthSystem, CombatFeedbackSystem |
+| `attackTelegraph` | `{ x, y, angle, ticks, color? }` | TurretController (замах турели/босса) | CombatFeedbackSystem |
 | `chipUsed` | `{ entity, chipId }` | `Inventory.useChip` | TriggerSystem |
 | `cutsceneStart` | `{ lines: string[] }` | Altar | CutsceneSystem |
 | `itemPicked` | `{ item, by }` | PickupSystem | JournalService, StatsService |
@@ -1117,8 +1138,10 @@ Teleport/Dash/Rebirth-чипы. При загрузке играет вступ�
 | `tests/triggers.test.ts` | Триггеры модификаторов: третий/пятый выстрел, лечение и разгон за убийство, детонация за убийство, импульс от чипа, шок/коррозия за попадание |
 | `tests/upgrades.test.ts` | Прогрессия 1 из 4: уникальность вариантов, trade-off «стеклянной пушки» и «разгона» |
 | `tests/camera.test.ts` | Тряска камеры: смещение, затухание, нулевая сила |
-| `tests/chips.test.ts` | Чипы: граната к прицелу, разгон с парным снятием множителей, фазовый прыжок с импульсом |
+| `tests/chips.test.ts` | Чипы: граната к прицелу, разгон с парным снятием множителей, фазовый прыжок с импульсом, очистка/укрепление/адреналин/веер/мины/аварийный ремонт |
 | `tests/weapons.test.ts` | Идентичность оружия: врождённые статусы лазера, рельсы, плазмы и ракетницы |
+| `tests/weapons-mechanics.test.ts` | Нагрев/перегрев, раскрутка, заряд после простоя, топливо, отдача |
+| `tests/feedback.test.ts` | Искры выстрелов/попаданий, следы смерти, затухание телеграфа, лимиты частиц |
 | `tests/boss.test.ts` | Сборка боссов: Смотритель с четырьмя пилонами, червь с сегментами |
 | `tests/hitstop.test.ts` | Hit-stop: заморозка за убийство врага, игнор союзника, тяжёлое попадание и предел суммы |
 | `tests/armor.test.ts` | Броня: плоское вычитание, минимум 1 урона |
