@@ -3,9 +3,13 @@ import type Entity from '../entities/Entity';
 import type { WorldService } from '../services/WorldService';
 import type { AiProfile, AiPhase } from '../content/entities/definitions';
 import type { DeclarativeEntity } from '../entities/DeclarativeEntity';
+import { eventBus } from '../events/EventBus';
 
 /** Скорость поворота ствола, радиан за кадр. */
 const TURN_RATE = 0.03;
+
+/** Сколько тиков длится телеграф перед выстрелом турели или босса. */
+const TELEGRAPH_TICKS = 18;
 
 /**
  * Контроллер турели: не движется, поворачивает ствол к цели в аггро-радиусе
@@ -16,6 +20,10 @@ export class TurretController implements IController {
 	private heading = 0;
 	/** Индекс текущей фазы босса (0 — базовая; для отладки и смоука). */
 	public phaseIndex = 0;
+	/** Остаток телеграфа: пока > 0, ствол зафиксирован и выстрела ещё нет. */
+	private telegraphTicks = 0;
+	/** Угол, в котором прогреется выстрел. */
+	private telegraphAngle = 0;
 	/** Базовые характеристики оружия, захваченные до первых модификаций фаз. */
 	private baseWeapon: {
 		fireRate: number;
@@ -39,6 +47,17 @@ export class TurretController implements IController {
 	 */
 	update(entity: Entity, world: WorldService): void {
 		this.updatePhase(entity);
+
+		// Телеграф: ствол уже наведён, выстрел случится в конце замаха.
+		if (this.telegraphTicks > 0) {
+			this.telegraphTicks--;
+			if (this.telegraphTicks === 0) {
+				if (entity.inventory.weapon && entity.inventory.isWeaponReady()) {
+					entity.inventory.fire(this.telegraphAngle);
+				}
+			}
+			return;
+		}
 
 		const target = this.getTarget();
 		const dx = target.x - entity.x;
@@ -64,7 +83,14 @@ export class TurretController implements IController {
 		if (!canSee) return;
 
 		if (entity.inventory.weapon && entity.inventory.isWeaponReady()) {
-			entity.inventory.fire(this.heading);
+			this.telegraphAngle = this.heading;
+			this.telegraphTicks = TELEGRAPH_TICKS;
+			eventBus.emit('attackTelegraph', {
+				x: entity.x,
+				y: entity.y,
+				angle: this.heading,
+				ticks: TELEGRAPH_TICKS,
+			});
 		}
 	}
 

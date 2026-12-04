@@ -9,6 +9,7 @@ import { SystemManager } from '../services/SystemManager';
 import { MovementSystem } from '../systems/MovementSystem';
 import { CollisionSystem } from '../systems/CollisionSystem';
 import { FloatingTextSystem } from '../systems/FloatingTextSystem';
+import { CombatFeedbackSystem } from '../systems/CombatFeedbackSystem';
 import { CleanupSystem } from '../systems/CleanupSystem';
 import { EffectSystem } from '../systems/EffectSystem';
 import { PickupSystem } from '../systems/PickupSystem';
@@ -308,6 +309,7 @@ export class GameFactory {
 		systemManager.register(new RebirthSystem(entityWorld, controlSwitch));
 		systemManager.register(new StatusEffectSystem(entityWorld));
 		systemManager.register(floatingTextSystem);
+		systemManager.register(new CombatFeedbackSystem());
 		const effectSystem = new EffectSystem(
 			entityWorld,
 			worldService,

@@ -1,0 +1,232 @@
+import type { ISystem, IRenderable } from '../core/interfaces';
+import { UpdatePhase } from '../core/interfaces';
+import { eventBus } from '../events/EventBus';
+import type { Unsubscribe } from '../events/EventBus';
+
+/** Искра: короткоживущая частица от выстрела или попадания. */
+interface Spark {
+	x: number;
+	y: number;
+	vx: number;
+	vy: number;
+	life: number;
+	maxLife: number;
+	color: string;
+	size: number;
+}
+
+/** След: осевшее пятно от смерти или взрыва. */
+interface Decal {
+	x: number;
+	y: number;
+	radius: number;
+	color: string;
+	alpha: number;
+}
+
+/** Телеграф атаки: предупреждение о выстреле, который ещё не случился. */
+interface Telegraph {
+	x: number;
+	y: number;
+	angle: number;
+	ticks: number;
+	maxTicks: number;
+	color: string;
+}
+
+/**
+ * Боевая обратная связь: искры выстрелов и попаданий, следы смертей и
+ * телеграфы вражеских атак. Система ничего не решает — только показывает
+ * то, что уже произошло (или вот-вот произойдёт), чтобы бой читался глазами,
+ * а не по цифрам в логе.
+ */
+export class CombatFeedbackSystem implements ISystem, IRenderable {
+	public readonly phase = UpdatePhase.Effects;
+	public enabled = true;
+
+	private sparks: Spark[] = [];
+	private decals: Decal[] = [];
+	private telegraphs: Telegraph[] = [];
+	private unsubscribes: Unsubscribe[] = [];
+
+	/** Пределы, чтобы шквальный огонь не съел кадры. */
+	private static readonly MAX_SPARKS = 240;
+	private static readonly MAX_DECALS = 120;
+
+	constructor() {
+		this.unsubscribes.push(
+			eventBus.on('weaponFired', ({ source, specs }) => {
+				this.muzzleSparks(source.x, source.y, specs[0]?.angle ?? 0);
+			}),
+			eventBus.on('entityHit', ({ target, damage }) => {
+				this.hitSparks(target.x, target.y, damage);
+			}),
+			eventBus.on('entityDied', ({ entity }) => {
+				this.addDecal(entity.x, entity.y, entity.maxHP > 200 ? 26 : 14);
+			}),
+			eventBus.on('attackTelegraph', (data) => {
+				this.telegraphs.push({
+					x: data.x,
+					y: data.y,
+					angle: data.angle,
+					ticks: data.ticks,
+					maxTicks: data.ticks,
+					color: data.color ?? '#f59e0b',
+				});
+			})
+		);
+	}
+
+	/** Искры из ствола вдоль направления выстрела. */
+	private muzzleSparks(x: number, y: number, angle: number): void {
+		for (let i = 0; i < 3; i++) {
+			const spread = angle + (Math.random() - 0.5) * 0.7;
+			const speed = 1.2 + Math.random() * 2.2;
+			this.addSpark({
+				x,
+				y,
+				vx: Math.cos(spread) * speed,
+				vy: Math.sin(spread) * speed,
+				life: 8 + Math.floor(Math.random() * 6),
+				maxLife: 14,
+				color: '#fde68a',
+				size: 1.5 + Math.random() * 1.5,
+			});
+		}
+	}
+
+	/** Искры от попадания: чем больнее, тем ярче и больше. */
+	private hitSparks(x: number, y: number, damage: number): void {
+		const count = damage >= 25 ? 8 : 4;
+		const color = damage >= 25 ? '#fca5a5' : '#fef3c7';
+		for (let i = 0; i < count; i++) {
+			const angle = Math.random() * Math.PI * 2;
+			const speed = 0.8 + Math.random() * 2.4;
+			this.addSpark({
+				x,
+				y,
+				vx: Math.cos(angle) * speed,
+				vy: Math.sin(angle) * speed,
+				life: 6 + Math.floor(Math.random() * 8),
+				maxLife: 14,
+				color,
+				size: 1 + Math.random() * 1.8,
+			});
+		}
+	}
+
+	/** Добавляет искру, отбрасывая самую старую под нагрузкой. */
+	private addSpark(spark: Spark): void {
+		if (this.sparks.length >= CombatFeedbackSystem.MAX_SPARKS) {
+			this.sparks.shift();
+		}
+		this.sparks.push(spark);
+	}
+
+	/** Оставляет тёмный след на месте смерти. */
+	private addDecal(x: number, y: number, radius: number): void {
+		if (this.decals.length >= CombatFeedbackSystem.MAX_DECALS) {
+			this.decals.shift();
+		}
+		this.decals.push({
+			x,
+			y,
+			radius,
+			color: '#1c1917',
+			alpha: 0.32,
+		});
+	}
+
+	/** Тик частиц, телеграфов и затухания следов. */
+	update(): void {
+		for (let i = this.sparks.length - 1; i >= 0; i--) {
+			const spark = this.sparks[i];
+			spark.x += spark.vx;
+			spark.y += spark.vy;
+			spark.vx *= 0.92;
+			spark.vy *= 0.92;
+			spark.life--;
+			if (spark.life <= 0) this.sparks.splice(i, 1);
+		}
+		for (let i = this.telegraphs.length - 1; i >= 0; i--) {
+			this.telegraphs[i].ticks--;
+			if (this.telegraphs[i].ticks <= 0) this.telegraphs.splice(i, 1);
+		}
+		for (const decal of this.decals) {
+			decal.alpha = Math.max(0.12, decal.alpha - 0.0004);
+		}
+	}
+
+	/** Рисует следы, телеграфы и искры в мировых координатах. */
+	render(ctx: CanvasRenderingContext2D): void {
+		for (const decal of this.decals) {
+			ctx.globalAlpha = decal.alpha;
+			ctx.fillStyle = decal.color;
+			ctx.beginPath();
+			ctx.arc(decal.x, decal.y, decal.radius, 0, Math.PI * 2);
+			ctx.fill();
+		}
+		ctx.globalAlpha = 1;
+
+		for (const warn of this.telegraphs) {
+			const progress = 1 - warn.ticks / Math.max(1, warn.maxTicks);
+			ctx.save();
+			ctx.translate(warn.x, warn.y);
+			ctx.rotate(warn.angle);
+			ctx.strokeStyle = warn.color;
+			ctx.globalAlpha = 0.25 + progress * 0.55;
+			ctx.lineWidth = 2;
+			ctx.beginPath();
+			ctx.moveTo(0, 0);
+			ctx.lineTo(110, 0);
+			ctx.stroke();
+			ctx.globalAlpha = 0.12 + progress * 0.2;
+			ctx.fillStyle = warn.color;
+			ctx.beginPath();
+			ctx.moveTo(0, -6);
+			ctx.lineTo(110, -18);
+			ctx.lineTo(110, 18);
+			ctx.lineTo(0, 6);
+			ctx.closePath();
+			ctx.fill();
+			ctx.restore();
+		}
+		ctx.globalAlpha = 1;
+
+		for (const spark of this.sparks) {
+			ctx.globalAlpha = Math.max(0, spark.life / spark.maxLife);
+			ctx.fillStyle = spark.color;
+			ctx.fillRect(
+				spark.x - spark.size / 2,
+				spark.y - spark.size / 2,
+				spark.size,
+				spark.size
+			);
+		}
+		ctx.globalAlpha = 1;
+	}
+
+	/** Количество искр (для тестов и отладки). */
+	get sparkCount(): number {
+		return this.sparks.length;
+	}
+
+	/** Количество следов (для тестов и отладки). */
+	get decalCount(): number {
+		return this.decals.length;
+	}
+
+	/** Количество телеграфов (для тестов и отладки). */
+	get telegraphCount(): number {
+		return this.telegraphs.length;
+	}
+
+	/** Отписка от событий и очистка частиц. */
+	dispose(): void {
+		for (const unsubscribe of this.unsubscribes) unsubscribe();
+		this.unsubscribes = [];
+		this.sparks = [];
+		this.decals = [];
+		this.telegraphs = [];
+	}
+}

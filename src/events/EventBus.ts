@@ -22,6 +22,14 @@ export interface EventMap {
 	entityHit: { source: Entity; target: Entity; damage: number };
 	/** Чип использован (для триггеров onChipUse). */
 	chipUsed: { entity: Entity; chipId: string };
+	/** Враг начинает замах: телеграф атаки до выстрела. */
+	attackTelegraph: {
+		x: number;
+		y: number;
+		angle: number;
+		ticks: number;
+		color?: string;
+	};
 }
 
 /** Функция отписки, возвращаемая EventBus.on(). */
