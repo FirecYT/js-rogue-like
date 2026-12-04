@@ -16,6 +16,9 @@ fs.mkdirSync(path.join(appDir, 'build'), { recursive: true });
 
 fs.copyFileSync(path.join(root, 'index.html'), path.join(appDir, 'index.html'));
 fs.copyFileSync(buildFile, path.join(appDir, 'build', 'index.js'));
+fs.cpSync(path.join(root, 'images'), path.join(appDir, 'images'), {
+	recursive: true,
+});
 
 for (const name of ['LICENSE', 'README.md']) {
 	const source = path.join(root, name);
