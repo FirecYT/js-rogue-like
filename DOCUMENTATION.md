@@ -484,6 +484,8 @@ interface EntityDefinition {
 | `rust_sniper` | Ржавый снайпер | 10 | 0.9 | 8 | enemy | 8 | enemy/**kiter** (агро 750, огонь 600, репуть 70, поводок 1800, блуждание 120) | Railgun | enemy |
 | `rust_bulwark` | Ржавый щитоносец | 95 | 0.75 | 18 | enemy | 22 | enemy/**chaser** (агро 420, огонь 220, репуть 80, поводок 900, блуждание 90); броня 5 | Shotgun + Corrosion | enemy |
 | `rust_overseer` | Оверсир | 210 | 1.35 | 14 | enemy | 65 | enemy/**kiter** (агро 700, огонь 520, репуть 45, поводок 1400, блуждание 140); броня 2 | PlasmaRifle + Mark + Shock | enemy |
+| `rust_deployer` | Ржавый деплойер | 70 | 1.15 | 13 | enemy | 30 | enemy/**kiter** + `deploy` (турель каждые 260 тиков, максимум 2, радиус 55); броня 1 | Pistol + Shock | enemy |
+| `rust_deployer_turret` | Выносная турель | 32 | 0 | 10 | enemy | 8 | turret (огонь 380) | Pistol + Shock | — |
 | `bunker_warden` | Смотритель (БОСС) | 520 | 0 | 28 | enemy | 220 | turret (огонь 560, **фазы** ниже); броня 3; boss: 0 сегментов, 4 пилона | LaserGun + Multicast(3, 0.45) + Mark | boss |
 | `bunker_pylon` | Пилон охраны | 90 | 0 | 14 | enemy | 18 | turret (огонь 480) | LaserGun + Shock | — |
 | `crystal_sentinel` | Кристальный часовой | 18 | 1.1 | 9 | enemy | 8 | enemy/**kiter** (агро 620, огонь 420, репуть 55, поводок 1600, блуждание 180) | LaserGun | enemy |
@@ -794,7 +796,7 @@ factory() }` — источник для сохранений (id), журнал
 |---|---|---|---|---|---|---|---|---|---|
 | `void_core` | Пустота | `{-8,-8,16,16}` (центр) | void | ✅ | — | — | — | — | Точка спавна игрока |
 | `city` | Город | `{-20,-70,40,40}` | city | ✅ | — | — | Shotgun, DamagePlus, Dash, Heal | 0.05 | Здания-ячейки, жители, торговцы, медики |
-| `bunker` | Бункер | `{80,-70,40,40}` | bunker | bunker_warden | rust_grunt (4), rust_sniper (2), rust_bulwark (2), rust_overseer (1) | — | LaserGun, Multicast(2,0.3), ExplosiveEnd, Shotgun, Flamethrower, RocketLauncher, BossCannon, Destruct, Minigun, Homing, Shield | 0.12 | Комнаты/коридоры, богатый лут; терминал питания, камеры, Смотритель с пилонами |
+| `bunker` | Бункер | `{80,-70,40,40}` | bunker | bunker_warden | rust_grunt (4), rust_sniper (2), rust_bulwark (2), rust_overseer (1), rust_deployer (1) | — | LaserGun, Multicast(2,0.3), ExplosiveEnd, Shotgun, Flamethrower, RocketLauncher, BossCannon, Destruct, Minigun, Homing, Grenade, Shield, Fortify, Volley, Minefield, KillExplosion, KillHaste, ChipNova, HitBurn, HitCorrosion, FifthShotNova | 0.12 | Комнаты/коридоры, богатый лут; терминал питания, камеры, деплойеры, Смотритель с пилонами |
 | `crystal_halls` | Кристальные залы | `{80,30,40,40}` | crystal | — | crystal_sentinel (3), glass_wisp (1) | `crystal_serpent` | Railgun, PlasmaRifle, Minigun, Homing, DamageMult, Teleport | 0.12 | Комнаты кристалла, арена змея в центре |
 | `worm_altar` | Алтарь червя | `{-106,-56,12,12}` | altar | — | rust_grunt (2) | `rust_worm` | Pierce, Shotgun, Rebirth, Nova | 0.10 | Алтарь в центре региона, костры 0.06 |
 | `iced_fields` | Ледяные поля | `{-230,-30,60,60}` | iced | — | ice_shard (3) | — | LaserGun, Pierce, Teleport, DamageMult | 0.08 | Открытое поле, обломки |
@@ -1142,6 +1144,7 @@ Teleport/Dash/Rebirth-чипы. При загрузке играет вступ�
 | `tests/weapons.test.ts` | Идентичность оружия: врождённые статусы лазера, рельсы, плазмы и ракетницы |
 | `tests/weapons-mechanics.test.ts` | Нагрев/перегрев, раскрутка, заряд после простоя, топливо, отдача |
 | `tests/feedback.test.ts` | Искры выстрелов/попаданий, следы смерти, затухание телеграфа, лимиты частиц |
+| `tests/deployer.test.ts` | Деплойер ставит выносную турель, увидев цель |
 | `tests/boss.test.ts` | Сборка боссов: Смотритель с четырьмя пилонами, червь с сегментами |
 | `tests/hitstop.test.ts` | Hit-stop: заморозка за убийство врага, игнор союзника, тяжёлое попадание и предел суммы |
 | `tests/armor.test.ts` | Броня: плоское вычитание, минимум 1 урона |

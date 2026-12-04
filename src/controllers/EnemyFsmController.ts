@@ -43,18 +43,24 @@ export class EnemyFsmController implements IController {
 	private prevHP: number | null = null;
 	private damageMemory = 0;
 	private healTick = 0;
+	/** Таймер следующей установки деплойера, кадров. */
+	private deployTimer = 0;
+	/** Живые установки деплойера (для лимита). */
+	private deployed: Entity[] = [];
 
 	/**
 	 * @param getTarget - Функция получения текущей цели (управляемая сущность)
 	 * @param pathfinder - Поиск пути для погони и возврата
 	 * @param profile - Декларативный профиль поведения из определения
 	 * @param effectSystem - Система эффектов (взрыв камикадзе)
+	 * @param deploy - Фабрика размещаемой сущности (деплойер)
 	 */
 	constructor(
 		private readonly getTarget: () => Entity,
 		private readonly pathfinder: Pathfinder,
 		public readonly profile: AiProfile,
-		private readonly effectSystem?: EffectSystem
+		private readonly effectSystem?: EffectSystem,
+		private readonly deploy?: (defId: string, x: number, y: number) => Entity | null
 	) {}
 
 	update(entity: Entity, world: WorldService): void {
@@ -174,6 +180,7 @@ export class EnemyFsmController implements IController {
 		}
 
 		const behavior = this.profile.behavior ?? 'chaser';
+		this.updateDeploy(entity, canSee);
 
 		// Камикадзе: разгон и самоподрыв рядом с целью
 		if (behavior === 'kamikaze') {
@@ -223,6 +230,34 @@ export class EnemyFsmController implements IController {
 		const goal = canSee || !this.lastKnown ? { x: target.x, y: target.y } : this.lastKnown;
 		this.moveAlong(entity, world, goal.x, goal.y, 1, canSee);
 		this.tryShoot(entity, world, target, dist, fireRange, canSee);
+	}
+
+	/** Установка вспомогательных турелей деплойером. */
+	private updateDeploy(entity: Entity, canSee: boolean): void {
+		const spec = this.profile.deploy;
+		if (!spec || !this.deploy || !canSee) return;
+
+		this.deployed = this.deployed.filter((e) => !e.isDead());
+		if (this.deployTimer > 0) {
+			this.deployTimer--;
+			return;
+		}
+		if (this.deployed.length >= spec.max) {
+			this.deployTimer = 30;
+			return;
+		}
+
+		const angle = Math.random() * Math.PI * 2;
+		const radius = spec.radius ?? 60;
+		const spawned = this.deploy(
+			spec.defId,
+			entity.x + Math.cos(angle) * radius,
+			entity.y + Math.sin(angle) * radius
+		);
+		if (spawned) {
+			this.deployed.push(spawned);
+			this.deployTimer = spec.interval;
+		}
 	}
 
 	/** Обыск последней известной позиции, затем — возврат домой. */

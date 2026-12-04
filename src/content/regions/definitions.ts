@@ -208,6 +208,7 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 			{ defId: 'rust_sniper', weight: 2 },
 			{ defId: 'rust_bulwark', weight: 2 },
 			{ defId: 'rust_overseer', weight: 1 },
+			{ defId: 'rust_deployer', weight: 1 },
 		],
 		loot: [
 			() => new LaserGunWeapon(),

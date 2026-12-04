@@ -78,6 +78,17 @@ export interface AiProfile {
 	chargeSpeedMult?: number;
 	/** Фазы босса: переключаются по порогу доли HP (turret). */
 	phases?: AiPhase[];
+	/** Деплойер: периодически ставит рядом с собой вспомогательную сущность. */
+	deploy?: {
+		/** id определения размещаемой сущности. */
+		defId: string;
+		/** Интервал между установками, кадров. */
+		interval: number;
+		/** Одновременно живых установок не больше. */
+		max: number;
+		/** Разброс точки установки от носителя, px. */
+		radius?: number;
+	};
 }
 
 /**
@@ -566,6 +577,73 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		loadout: {
 			weapon: () => new PlasmaRifleWeapon(),
 			modifiers: () => [new MarkModifier(), new ShockModifier()],
+		},
+	},
+
+	/**
+	 * Деплойер бункера: держит дистанцию и ставит рядом вспомогательные
+	 * турели, пока его не заставят замолчать.
+	 */
+	rust_deployer: {
+		id: 'rust_deployer',
+		journal: 'enemy',
+		description:
+			'Ржавый деплойер: инженерный корпус с гнездом установки на спине. Не любит подходить близко и не видит смысла воевать лично, пока можно поставить ещё одну турель и уйти за угол.',
+		name: 'Ржавый деплойер',
+		hp: 70,
+		speed: 1.15,
+		size: 13,
+		armor: 1,
+		team: 'enemy',
+		experience: 30,
+		appearance: {
+			shape: 'rect',
+			size: 13,
+			color: '#a8a29e',
+			outline: '#44403c',
+			showHpBar: true,
+		},
+		ai: {
+			kind: 'enemy',
+			behavior: 'kiter',
+			aggroRange: 650,
+			fireRange: 420,
+			repathInterval: 50,
+			leashRange: 1300,
+			wanderRadius: 120,
+			deploy: {
+				defId: 'rust_deployer_turret',
+				interval: 260,
+				max: 2,
+				radius: 55,
+			},
+		},
+		loadout: {
+			weapon: () => new PistolWeapon(),
+			modifiers: () => [new ShockModifier()],
+		},
+	},
+
+	/** Турель, которую ставит деплойер: дешёвая, но не безобидная. */
+	rust_deployer_turret: {
+		id: 'rust_deployer_turret',
+		name: 'Выносная турель',
+		hp: 32,
+		speed: 0,
+		size: 10,
+		team: 'enemy',
+		experience: 8,
+		appearance: {
+			shape: 'rect',
+			size: 10,
+			color: '#78716c',
+			outline: '#f59e0b',
+			showHpBar: true,
+		},
+		ai: { kind: 'turret', fireRange: 380 },
+		loadout: {
+			weapon: () => new PistolWeapon(),
+			modifiers: () => [new ShockModifier()],
 		},
 	},
 
