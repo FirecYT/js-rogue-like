@@ -216,6 +216,58 @@ export class HudScreen extends Component {
 	}
 
 	/**
+	 * Показывает состояние механик оружия: тепло, топливо, раскрутку, заряд.
+	 * @param ctx - Контекст канваса
+	 * @param entity - Управляемая сущность
+	 */
+	private renderWeaponState(
+		ctx: CanvasRenderingContext2D,
+		entity: Entity
+	): void {
+		const weapon = entity.inventory.weapon;
+		if (!weapon) return;
+
+		let label = '';
+		let fraction = 0;
+		let color = '#94a3b8';
+		if (weapon.maxHeat > 0) {
+			label = weapon.overheated ? 'ПЕРЕГРЕВ' : 'ТЕПЛО';
+			fraction = weapon.heat / weapon.maxHeat;
+			color = weapon.overheated
+				? '#ef4444'
+				: fraction > 0.7
+					? '#f97316'
+					: '#facc15';
+		} else if (weapon.maxFuel > 0) {
+			label = 'ТОПЛИВО';
+			fraction = weapon.fuel / weapon.maxFuel;
+			color = fraction < 0.25 ? '#ef4444' : '#38bdf8';
+		} else if (weapon.spinUpTime > 0) {
+			label = 'РАСКРУТКА';
+			fraction = weapon.spin;
+			color = '#f472b6';
+		} else if (weapon.chargeTime > 0) {
+			label = 'ЗАРЯД';
+			fraction = weapon.chargeFraction();
+			color = '#a78bfa';
+		}
+
+		if (!label) return;
+		const x = 10;
+		const y = this.engine.canvas.height - 92;
+		const width = 150;
+		ctx.font = '10px Arial';
+		ctx.textAlign = 'left';
+		ctx.textBaseline = 'bottom';
+		ctx.fillStyle = color;
+		ctx.fillText(label, x, y - 2);
+		ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+		ctx.fillRect(x, y, width, 4);
+		ctx.fillStyle = color;
+		ctx.fillRect(x, y, width * Math.max(0, Math.min(1, fraction)), 4);
+	}
+
+	/**
 	 * Отрисовывает полосу опыта, полосу здоровья с чипами и панель оружия/модификаторов.
 	 * @param ctx - Контекст канваса
 	 */
@@ -234,6 +286,7 @@ export class HudScreen extends Component {
 
 		this.renderExperienceBar(ctx);
 		this.renderHealthBar(ctx, entity);
+		this.renderWeaponState(ctx, entity);
 		this.weaponBar.render(ctx, 0, 0);
 
 		const pickup = this.getPickupInRange?.();

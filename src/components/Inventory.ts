@@ -164,9 +164,10 @@ export class Inventory {
 		if (this.weapon.cooldown) {
 			// fireRate задаётся подклассом после super() и может меняться апгрейдами,
 			// поэтому длительность перезарядки синхронизируется при каждом выстреле
-			this.weapon.cooldown.setDuration(this.weapon.fireRate);
+			this.weapon.cooldown.setDuration(this.weapon.effectiveFireRate());
 			this.weapon.cooldown.start();
 		}
+		this.weapon.registerShot();
 		this.weapon.fire(this.entity, angle);
 	}
 
@@ -176,6 +177,7 @@ export class Inventory {
 	 */
 	isWeaponReady(): boolean {
 		if (!this.weapon) return false;
+		if (!this.weapon.mechanicReady()) return false;
 		return !this.weapon.cooldown || this.weapon.cooldown.isReady();
 	}
 
@@ -217,6 +219,7 @@ export class Inventory {
 		this.chips.forEach((chip) => {
 			if (chip?.onUpdate) chip.onUpdate(this.entity);
 		});
+		this.weapon?.tick();
 		this.weapon?.cooldown?.update();
 	}
 }

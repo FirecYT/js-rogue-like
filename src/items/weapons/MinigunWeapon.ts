@@ -7,10 +7,14 @@ import { Weapon } from '../Weapon';
 export class MinigunWeapon extends Weapon {
 	id = 'minigun';
 	name = 'Minigun';
-	fireRate = 4;
+	fireRate = 6;
 	modifierSlotsCount = 4;
 	projectileId = 'bullet';
 	projectileName = 'Поток пуль';
 	baseDamage = 3;
 	shotSpread = 0.12;
+	/** Раскрутка: первые выстрелы медленные, поток разгоняется до +50%. */
+	spinUpTime = 40;
+	spinBonus = 0.5;
+	spinDecayDelay = 35;
 }

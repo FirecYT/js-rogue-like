@@ -12,6 +12,8 @@ export class RocketLauncherWeapon extends Weapon {
 	projectileId = 'rocket';
 	projectileName = 'Ракета';
 	baseDamage = 15;
+	/** Ракетница бьёт отдачей. */
+	recoil = 12;
 	/** Топливо ракеты поджигает всё, что пережило взрыв. */
 	innateStatuses: StatusApplication[] = [
 		{ id: 'burn', duration: 180, power: 1 },

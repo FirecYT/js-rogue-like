@@ -13,6 +13,11 @@ export class PlasmaRifleWeapon extends Weapon {
 	projectileId = 'plasma';
 	projectileName = 'Плазменный шар';
 	baseDamage = 30;
+	/** Плазменный контур греется сильнее лазера, но и остывает быстрее. */
+	heatPerShot = 12;
+	maxHeat = 100;
+	coolRate = 2;
+	overheatPenalty = 60;
 	/** Плазма замыкает контур: шок и цепь по соседям. */
 	innateStatuses: StatusApplication[] = [
 		{ id: 'shock', duration: 90, power: 1 },

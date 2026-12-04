@@ -13,4 +13,6 @@ export class ShotgunWeapon extends Weapon {
 	baseDamage = 4;
 	shots = 5;
 	shotSpread = 0.8;
+	/** Отдача: дробовик толкает стрелка назад. */
+	recoil = 6;
 }

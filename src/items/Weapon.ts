@@ -44,6 +44,50 @@ export abstract class Weapon implements Item {
 	/** Статусы, которые снаряд оружия накладывает всегда (идентичность оружия). */
 	innateStatuses: StatusApplication[] = [];
 
+	/** Тепло за выстрел (0 — оружие не греется). */
+	heatPerShot = 0;
+	/** Предел тепла: дальше — перегрев и длинная перезарядка. */
+	maxHeat = 100;
+	/** Остывание за тик. */
+	coolRate = 0;
+	/** Штраф перезарядки при перегреве, тики. */
+	overheatPenalty = 90;
+	/** Текущее тепло (для HUD и тестов). */
+	heat = 0;
+	/** Оружие перегрето и ждёт остывания. */
+	overheated = false;
+
+	/** Сколько тиков нужно для полной раскрутки (0 — без раскрутки). */
+	spinUpTime = 0;
+	/** Прибавка темпа на полной раскрутке (0.5 = +50%). */
+	spinBonus = 0;
+	/** Тики без выстрела, после которых раскрутка спадает. */
+	spinDecayDelay = 30;
+	/** Текущая раскрутка 0..1. */
+	spin = 0;
+	private idleTicks = 0;
+
+	/** Заряд после простоя: прибавка урона на полном заряде. */
+	chargeBonus = 0;
+	/** Тики простоя до полного заряда. */
+	chargeTime = 0;
+	private lastShotTicks = 0;
+
+	/** Отдача: сдвиг стрелка назад при выстреле, px. */
+	recoil = 0;
+
+	/** Топливо: расход за выстрел (0 — без топлива). */
+	fuelPerShot = 0;
+	/** Максимум и регенерация топлива за тик. */
+	maxFuel = 0;
+	fuelRegen = 0;
+	/** Порог, ниже которого оружие не стреляет, пока не наберёт топливо. */
+	fuelRefillThreshold = 0;
+	/** Текущее топливо. */
+	fuel = 0;
+	private fuelLocked = false;
+	private fuelInitialized = false;
+
 	/** Перезарядка между выстрелами; длительность синхронизируется с fireRate при выстреле. */
 	cooldown = new Cooldown(20);
 
@@ -83,6 +127,101 @@ export abstract class Weapon implements Item {
 		if (specs.length > 0) {
 			eventBus.emit('weaponFired', { source, specs });
 		}
+		// Отдача толкает стрелка от направления выстрела.
+		if (this.recoil > 0) {
+			source.x -= Math.cos(angle) * this.recoil;
+			source.y -= Math.sin(angle) * this.recoil;
+		}
+	}
+
+	/**
+	 * Эффективный интервал между выстрелами с учётом раскрутки.
+	 * @returns Тики перезарядки
+	 */
+	effectiveFireRate(): number {
+		if (this.spinUpTime <= 0 || this.spinBonus <= 0) return this.fireRate;
+		return this.fireRate * (1 - this.spinBonus * this.spin);
+	}
+
+	/**
+	 * Учитывает выстрел: тепло, топливо, раскрутка, сброс заряда.
+	 * Вызывается инвентарём сразу после запуска перезарядки.
+	 */
+	registerShot(): void {
+		this.lastShotTicks = 0;
+		this.idleTicks = 0;
+
+		if (this.spinUpTime > 0) {
+			this.spin = Math.min(1, this.spin + 1 / this.spinUpTime);
+		}
+
+		if (this.fuelPerShot > 0) {
+			this.fuel = Math.max(0, this.fuel - this.fuelPerShot);
+			if (this.fuel <= 0) this.fuelLocked = true;
+		}
+
+		if (this.heatPerShot > 0) {
+			this.heat += this.heatPerShot;
+			if (this.heat >= this.maxHeat && !this.overheated) {
+				this.overheated = true;
+				this.heat = this.maxHeat;
+				// Перегрев перебивает обычную перезарядку длинным штрафом.
+				this.cooldown.setDuration(this.overheatPenalty);
+				this.cooldown.start();
+			}
+		}
+	}
+
+	/** Тик механик оружия: остывание, регенерация топлива, спад раскрутки. */
+	tick(): void {
+		this.lastShotTicks++;
+		this.idleTicks++;
+
+		if (this.maxFuel > 0 && !this.fuelInitialized) {
+			this.fuel = this.maxFuel;
+			this.fuelInitialized = true;
+		}
+
+		if (this.coolRate > 0 && this.heat > 0 && !this.overheated) {
+			this.heat = Math.max(0, this.heat - this.coolRate);
+		}
+		if (this.overheated && this.cooldown.isReady()) {
+			this.overheated = false;
+			this.heat = 0;
+		}
+
+		if (this.fuelRegen > 0 && this.fuel < this.maxFuel) {
+			this.fuel = Math.min(this.maxFuel, this.fuel + this.fuelRegen);
+		}
+		if (this.fuelLocked && this.fuel >= this.fuelRefillThreshold) {
+			this.fuelLocked = false;
+		}
+
+		if (this.spin > 0 && this.idleTicks > this.spinDecayDelay) {
+			this.spin = Math.max(0, this.spin - 1 / Math.max(1, this.spinUpTime));
+		}
+	}
+
+	/**
+	 * Может ли оружие выстрелить с учётом механик (перегрев, топливо).
+	 * @returns true, если механики не блокируют выстрел
+	 */
+	mechanicReady(): boolean {
+		if (this.overheated) return false;
+		if (this.fuelPerShot > 0 && this.fuelLocked) return false;
+		return true;
+	}
+
+	/** Множитель урона от заряда после простоя. */
+	private chargeMultiplier(): number {
+		if (this.chargeTime <= 0 || this.chargeBonus <= 0) return 1;
+		return 1 + this.chargeBonus * this.chargeFraction();
+	}
+
+	/** Доля заряда 0..1 после простоя (для HUD). */
+	chargeFraction(): number {
+		if (this.chargeTime <= 0) return 0;
+		return Math.min(1, this.lastShotTicks / this.chargeTime);
 	}
 
 	/**
@@ -103,7 +242,8 @@ export abstract class Weapon implements Item {
 		const damage =
 			(this.baseDamage + state.damageAdd) *
 			state.damageMult *
-			this.damageMultiplier;
+			this.damageMultiplier *
+			this.chargeMultiplier();
 
 		const specs: ProjectileSpec[] = [];
 		for (let i = 0; i < copies; i++) {

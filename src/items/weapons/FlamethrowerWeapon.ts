@@ -11,4 +11,9 @@ export class FlamethrowerWeapon extends Weapon {
 	projectileId = 'fire_zone';
 	projectileName = 'Огненная зона';
 	baseDamage = 3;
+	/** Бак топлива: длинная струя, затем пауза на дозаправку. */
+	fuelPerShot = 4;
+	maxFuel = 100;
+	fuelRegen = 1.1;
+	fuelRefillThreshold = 20;
 }
