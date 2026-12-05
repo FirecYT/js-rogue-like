@@ -4,6 +4,7 @@ import { Button } from '../components/Button';
 import { VerticalLayout } from '../containers/VerticalLayout';
 import { HorizontalLayout } from '../containers/HorizontalLayout';
 import type { JournalService, JournalEntry } from '../../services/JournalService';
+import { ScrollContainer } from '../containers/ScrollContainer';
 
 /** Категории журнала с заголовками вкладок. */
 const CATEGORIES: {
@@ -24,6 +25,9 @@ const CATEGORIES: {
 export class JournalWindow extends Window {
 	private category: 'enemy' | 'boss' | 'npc' | 'item' | 'region' = 'enemy';
 	private selected: JournalEntry | null = null;
+
+	private listScrollY = 0;
+	private scrollArea: ScrollContainer | null = null;
 
 	/**
 	 * @param journal - Сервис журнала
@@ -62,6 +66,7 @@ export class JournalWindow extends Window {
 			button.setOnClick(() => {
 				this.category = category.id;
 				this.selected = null;
+				this.listScrollY = 0;
 				this.rebuild();
 			});
 			tabs.addChild(button);
@@ -90,7 +95,12 @@ export class JournalWindow extends Window {
 			}
 			list.addChild(button);
 		}
-		body.addChild(list);
+		const listViewportHeight = Math.min(400, this.lastCanvasHeight - 160);
+		const scrollArea = new ScrollContainer(230, listViewportHeight);
+		scrollArea.scrollY = this.listScrollY
+		scrollArea.addChild(list);
+		body.addChild(scrollArea);
+		this.scrollArea = scrollArea;
 
 		const detail = new VerticalLayout();
 		detail.spacing = 8;
@@ -117,6 +127,9 @@ export class JournalWindow extends Window {
 	}
 
 	private rebuild(): void {
+		if (this.scrollArea) {
+			this.listScrollY = this.scrollArea.scrollY;
+		}
 		this.createUI();
 	}
 }

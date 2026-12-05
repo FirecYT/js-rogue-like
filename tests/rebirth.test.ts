@@ -48,6 +48,9 @@ describe('Перерождение', () => {
 		const body = new Player(40, 0);
 		body.team = 'enemy';
 		body.controller = dummyController;
+		// Неуязвимость прежнего хозяина (например, босс в закрытой фазе)
+		// не должна переезжать к игроку.
+		body.invulnerable = true;
 		world.spawn(body);
 
 		player.takeDamage(999999);
@@ -55,6 +58,7 @@ describe('Перерождение', () => {
 		expect(switchService.getCurrentControlled()).toBe(body);
 		expect(body.team).toBe('player');
 		expect(body.controller).not.toBeNull();
+		expect(body.invulnerable).toBe(false);
 		// Чип израсходован телом, из которого ушли
 		expect(player.inventory.chips[0]).toBeNull();
 	});

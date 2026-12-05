@@ -6,6 +6,7 @@ import {
 import type { Chunk, BuildContext } from '@firec/map-module';
 import { TILES } from '../Types';
 import type { RegionMap } from '../../services/RegionMap';
+import { bunkerArenaTerrain, regionCenterTile } from './structures';
 
 /** Шаг сетки комнат бункера в тайлах. */
 const ROOM_TILES = 32;
@@ -37,11 +38,29 @@ export class BunkerGenerator extends BaseGenerator {
 
 	protected buildChunk(chunk: Chunk, ctx: BuildContext): void {
 		chunk.fill(TILES.FLOOR);
+		// Зал Смотрителя: вырубаем арену с колоннами, иначе алтарь босса
+		// оказывается на стыке комнатных стен и турель бьёт в стену.
+		const region = this.regionMap.regionAtChunk(ctx.chunkX, ctx.chunkY);
+		const arena =
+			region.bossDefId === 'bunker_warden' && region.rect
+				? regionCenterTile(region.rect)
+				: null;
 		for (let ly = 0; ly < chunk.size; ly++) {
 			for (let lx = 0; lx < chunk.size; lx++) {
 				const gx = ctx.chunkX * chunk.size + lx;
 				const gy = ctx.chunkY * chunk.size + ly;
-				if (this.bunkerWallAt(gx, gy)) {
+				let wall = this.bunkerWallAt(gx, gy);
+				if (arena) {
+					const terrain = bunkerArenaTerrain(
+						gx,
+						gy,
+						arena.x,
+						arena.y
+					);
+					if (terrain === 'floor') wall = false;
+					else if (terrain === 'pillar') wall = true;
+				}
+				if (wall) {
 					chunk.setTile(lx, ly, TILES.WALL);
 				}
 			}

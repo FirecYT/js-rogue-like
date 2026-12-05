@@ -34,6 +34,15 @@ interface Telegraph {
 	color: string;
 }
 
+/** Кольцо вокруг босса: предупреждение о скором окне или само окно уязвимости. */
+interface BossRing {
+	x: number;
+	y: number;
+	ticks: number;
+	maxTicks: number;
+	color: string;
+}
+
 /**
  * Боевая обратная связь: искры выстрелов и попаданий, следы смертей и
  * телеграфы вражеских атак. Система ничего не решает — только показывает
@@ -47,11 +56,13 @@ export class CombatFeedbackSystem implements ISystem, IRenderable {
 	private sparks: Spark[] = [];
 	private decals: Decal[] = [];
 	private telegraphs: Telegraph[] = [];
+	private rings: BossRing[] = [];
 	private unsubscribes: Unsubscribe[] = [];
 
 	/** Пределы, чтобы шквальный огонь не съел кадры. */
 	private static readonly MAX_SPARKS = 240;
 	private static readonly MAX_DECALS = 120;
+	private static readonly MAX_RINGS = 8;
 
 	constructor() {
 		this.unsubscribes.push(
@@ -73,6 +84,15 @@ export class CombatFeedbackSystem implements ISystem, IRenderable {
 					maxTicks: data.ticks,
 					color: data.color ?? '#f59e0b',
 				});
+			}),
+			eventBus.on('bossWindow', ({ x, y, stage, ticks }) => {
+				if (stage === 'closed') return;
+				this.addRing(
+					x,
+					y,
+					ticks,
+					stage === 'open' ? '#fbbf24' : '#ef4444'
+				);
 			})
 		);
 	}
@@ -137,6 +157,14 @@ export class CombatFeedbackSystem implements ISystem, IRenderable {
 		});
 	}
 
+	/** Добавляет кольцо окна уязвимости вокруг босса. */
+	private addRing(x: number, y: number, ticks: number, color: string): void {
+		if (this.rings.length >= CombatFeedbackSystem.MAX_RINGS) {
+			this.rings.shift();
+		}
+		this.rings.push({ x, y, ticks, maxTicks: ticks, color });
+	}
+
 	/** Тик частиц, телеграфов и затухания следов. */
 	update(): void {
 		for (let i = this.sparks.length - 1; i >= 0; i--) {
@@ -151,6 +179,10 @@ export class CombatFeedbackSystem implements ISystem, IRenderable {
 		for (let i = this.telegraphs.length - 1; i >= 0; i--) {
 			this.telegraphs[i].ticks--;
 			if (this.telegraphs[i].ticks <= 0) this.telegraphs.splice(i, 1);
+		}
+		for (let i = this.rings.length - 1; i >= 0; i--) {
+			this.rings[i].ticks--;
+			if (this.rings[i].ticks <= 0) this.rings.splice(i, 1);
 		}
 		for (const decal of this.decals) {
 			decal.alpha = Math.max(0.12, decal.alpha - 0.0004);
@@ -193,6 +225,18 @@ export class CombatFeedbackSystem implements ISystem, IRenderable {
 		}
 		ctx.globalAlpha = 1;
 
+		for (const ring of this.rings) {
+			const progress = 1 - ring.ticks / Math.max(1, ring.maxTicks);
+			const pulse = 0.5 + 0.5 * Math.sin(progress * Math.PI * 8);
+			ctx.globalAlpha = 0.2 + 0.45 * pulse;
+			ctx.strokeStyle = ring.color;
+			ctx.lineWidth = 2;
+			ctx.beginPath();
+			ctx.arc(ring.x, ring.y, 34 + pulse * 8, 0, Math.PI * 2);
+			ctx.stroke();
+		}
+		ctx.globalAlpha = 1;
+
 		for (const spark of this.sparks) {
 			ctx.globalAlpha = Math.max(0, spark.life / spark.maxLife);
 			ctx.fillStyle = spark.color;
@@ -221,6 +265,11 @@ export class CombatFeedbackSystem implements ISystem, IRenderable {
 		return this.telegraphs.length;
 	}
 
+	/** Количество колец окна уязвимости (для тестов и отладки). */
+	get ringCount(): number {
+		return this.rings.length;
+	}
+
 	/** Отписка от событий и очистка частиц. */
 	dispose(): void {
 		for (const unsubscribe of this.unsubscribes) unsubscribe();
@@ -228,5 +277,6 @@ export class CombatFeedbackSystem implements ISystem, IRenderable {
 		this.sparks = [];
 		this.decals = [];
 		this.telegraphs = [];
+		this.rings = [];
 	}
 }

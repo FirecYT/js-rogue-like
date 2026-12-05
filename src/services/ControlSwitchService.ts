@@ -60,6 +60,9 @@ export class ControlSwitchService {
 			this.originalTeams.set(entity, entity.team);
 		}
 		entity.team = 'player';
+		// Снимаем боевые флаги прежнего хозяина: иначе вселение в босса
+		// в закрытой фазе оставляет игрока навсегда неуязвимым.
+		entity.invulnerable = false;
 
 		previous.controller = null;
 		this.currentControlled = entity;

@@ -31,6 +31,13 @@ export class TurretController implements IController {
 		shotSpread: number;
 	} | null = null;
 
+	/** Стадия окна уязвимости; null — у босса нет такого окна. */
+	private windowStage: 'closed' | 'telegraph' | 'open' | null = null;
+	/** Остаток текущей стадии окна, тиков. */
+	private windowTicks = 0;
+	/** Цвет текущей фазы — возвращается после закрытия окна. */
+	private phaseColor: string | null = null;
+
 	/**
 	 * @param getTarget - Функция получения текущей цели
 	 * @param profile - Профиль поведения из определения сущности
@@ -38,7 +45,13 @@ export class TurretController implements IController {
 	constructor(
 		private readonly getTarget: () => Entity,
 		public readonly profile: AiProfile
-	) {}
+	) {
+		const window = profile.vulnerabilityWindow;
+		if (window) {
+			this.windowStage = 'closed';
+			this.windowTicks = window.closedTicks;
+		}
+	}
 
 	/**
 	 * Поворот к цели и залп при линии видимости.
@@ -47,6 +60,13 @@ export class TurretController implements IController {
 	 */
 	update(entity: Entity, world: WorldService): void {
 		this.updatePhase(entity);
+		this.updateVulnerability(entity);
+
+		// В телеграфе и открытом окне босс молчит: окно — время игрока.
+		if (this.windowStage === 'open' || this.windowStage === 'telegraph') {
+			this.telegraphTicks = 0;
+			return;
+		}
 
 		// Телеграф: ствол уже наведён, выстрел случится в конце замаха.
 		if (this.telegraphTicks > 0) {
@@ -135,6 +155,52 @@ export class TurretController implements IController {
 		weapon.shotSpread = phase.spread ?? this.baseWeapon.shotSpread;
 		weapon.damageMultiplier = phase.damageMult ?? 1;
 		const decl = entity as DeclarativeEntity;
-		if ('colorOverride' in decl) decl.colorOverride = phase.color ?? null;
+		if ('colorOverride' in decl) {
+			this.phaseColor = phase.color ?? null;
+			decl.colorOverride = this.phaseColor;
+		}
+	}
+
+	/**
+	 * Ведёт цикл окна уязвимости: закрыт → телеграф → открыт → закрыт.
+	 * В открытом окне босс теряет неуязвимость и молчит.
+	 * @param entity - Сущность босса
+	 */
+	private updateVulnerability(entity: Entity): void {
+		const window = this.profile.vulnerabilityWindow;
+		if (!window || !this.windowStage) return;
+
+		if (this.windowTicks > 0) this.windowTicks--;
+		if (this.windowTicks <= 0) {
+			if (this.windowStage === 'closed') {
+				this.windowStage = 'telegraph';
+				this.windowTicks = window.telegraphTicks;
+				this.telegraphTicks = 0;
+			} else if (this.windowStage === 'telegraph') {
+				this.windowStage = 'open';
+				this.windowTicks = window.openTicks;
+			} else {
+				this.windowStage = 'closed';
+				this.windowTicks = window.closedTicks;
+			}
+			eventBus.emit('bossWindow', {
+				x: entity.x,
+				y: entity.y,
+				stage: this.windowStage,
+				ticks: this.windowTicks,
+			});
+		}
+
+		const open = this.windowStage === 'open';
+		entity.invulnerable = !open;
+		const decl = entity as DeclarativeEntity;
+		if ('colorOverride' in decl) {
+			decl.colorOverride = open ? '#fbbf24' : this.phaseColor;
+		}
+	}
+
+	/** Открыто ли окно уязвимости (для тестов и отладки). */
+	get isVulnerable(): boolean {
+		return this.windowStage === 'open';
 	}
 }

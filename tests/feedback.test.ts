@@ -57,6 +57,36 @@ describe('Боевая обратная связь', () => {
 		system.dispose();
 	});
 
+	it('окно уязвимости рисует кольцо и гаснет', () => {
+		const system = new CombatFeedbackSystem();
+
+		eventBus.emit('bossWindow', {
+			x: 0,
+			y: 0,
+			stage: 'telegraph',
+			ticks: 2,
+		});
+		eventBus.emit('bossWindow', {
+			x: 0,
+			y: 0,
+			stage: 'open',
+			ticks: 2,
+		});
+		// Закрытая стадия кольца не создаёт.
+		eventBus.emit('bossWindow', {
+			x: 0,
+			y: 0,
+			stage: 'closed',
+			ticks: 2,
+		});
+		expect(system.ringCount).toBe(2);
+
+		system.update();
+		system.update();
+		expect(system.ringCount).toBe(0);
+		system.dispose();
+	});
+
 	it('искры истекают и не копятся бесконечно', () => {
 		const system = new CombatFeedbackSystem();
 		const player = new Player(0, 0);

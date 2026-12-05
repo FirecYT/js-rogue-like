@@ -1,11 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { EntityWorld } from '../src/core/EntityWorld';
 import { EntityFactory } from '../src/services/EntityFactory';
 import type { Pathfinder } from '../src/services/Pathfinder';
+import type { WorldService } from '../src/services/WorldService';
+import { TurretController } from '../src/controllers/TurretController';
+import { eventBus } from '../src/events/EventBus';
 import Player from '../src/Player';
 
 /** Сборка боссов конвейером: тело, сегменты и пилоны охраны. */
 describe('Сборка боссов', () => {
+	afterEach(() => eventBus.clear());
+
 	function makeFactory(): { factory: EntityFactory; world: EntityWorld } {
 		const world = new EntityWorld();
 		const target = new Player(0, 0);
@@ -39,5 +44,41 @@ describe('Сборка боссов', () => {
 
 		expect(boss.definition.boss?.segments).toBe(6);
 		expect(world.count).toBe(7);
+	});
+
+	it('Смотритель открывает окно уязвимости по циклу', () => {
+		const { factory } = makeFactory();
+		const boss = factory.spawnBoss('bunker_warden', 0, 0);
+		const controller = boss.controller as TurretController;
+		const window = boss.definition.ai?.vulnerabilityWindow;
+		expect(window).toBeDefined();
+		const world = {
+			hasLineOfSight: () => false,
+		} as unknown as WorldService;
+		const stages: string[] = [];
+		eventBus.on('bossWindow', ({ stage }) => stages.push(stage));
+
+		// Закрытая фаза: неуязвим и молчит.
+		for (let i = 0; i < window!.closedTicks; i++) {
+			controller.update(boss, world);
+		}
+		expect(stages).toEqual(['telegraph']);
+		expect(controller.isVulnerable).toBe(false);
+
+		// Телеграф: всё ещё неуязвим, но уже не стреляет.
+		for (let i = 0; i < window!.telegraphTicks; i++) {
+			controller.update(boss, world);
+		}
+		expect(stages).toEqual(['telegraph', 'open']);
+		expect(controller.isVulnerable).toBe(true);
+		expect(boss.invulnerable).toBe(false);
+
+		// Открытое окно закрывается обратно.
+		for (let i = 0; i < window!.openTicks; i++) {
+			controller.update(boss, world);
+		}
+		expect(stages).toEqual(['telegraph', 'open', 'closed']);
+		expect(controller.isVulnerable).toBe(false);
+		expect(boss.invulnerable).toBe(true);
 	});
 });

@@ -94,8 +94,8 @@ export class Game {
 			camera.setFollowPoint(Math.cos(angle) * 6200, Math.sin(angle) * 6200);
 			camera.update();
 			worldService.update(camera.x, camera.y);
-			mouse.update();
 			screenManager.update();
+			mouse.update();
 			Keyboard.getInstance().update();
 			return;
 		}
@@ -114,7 +114,6 @@ export class Game {
 		if (mouse.wheelDelta !== 0) {
 			camera.zoomBySteps(mouse.wheelDelta);
 		}
-		mouse.update();
 
 		if (screenManager.isGamePaused()) {
 			systemManager.updateWhilePaused();
@@ -149,6 +148,7 @@ export class Game {
 			screenManager.openWindow(this.ctx.createResultsWindow());
 		}
 
+		mouse.update();
 		keyboard.update();
 	}
 

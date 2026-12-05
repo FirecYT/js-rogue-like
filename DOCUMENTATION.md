@@ -266,7 +266,7 @@ stats, createPauseWindow, createResultsWindow`.
 | `TriggerSystem` | Combat | Слушает `entityHit/entityKilled/chipUsed/weaponFired` и исполняет `TriggerSpec` модификаторов (лечение, взрыв, статус на цель или на себя) |
 | `EffectSystem` | Effects | Контейнер эффектов: `add(effect)`, обновление по списку сущностей, создание снарядов из `weaponFired` (ProjectileSpec), `explodeOnHit`, детонация ракет (onDeath → ExplosionEffect) |
 | `FloatingTextSystem` | Effects | Всплывающие тексты (урон, опыт, названия регионов): жизненный цикл + рендер |
-| `CombatFeedbackSystem` | Effects | Искры выстрелов/попаданий (лимит 240), следы смертей (лимит 120), телеграфы атак из `attackTelegraph`; рендер в мировых координатах |
+| `CombatFeedbackSystem` | Effects | Искры выстрелов/попаданий (лимит 240), следы смертей (лимит 120), телеграфы атак из `attackTelegraph`, кольца окна уязвимости из `bossWindow`; рендер в мировых координатах |
 | `PickupSystem` | Pickup | Подбор пикапов на E; при занятых слотах — PickupWindow; эмитит `itemPicked` |
 | `InteractSystem` | Pickup | Ближайший `Interactable` в радиусе → подсказка `[E] <interactLabel>` в HUD; вызов `interact()` по E |
 | `EnemySpawnerSystem` | Spawner | Периодический спавн мобов вокруг игрока: интервал **180 кадров**, кольцо **300–500 px**, 6 попыток; фильтры: регион не `safe`, тайл проходим, вне безопасных зон (+**240 px** отступа для FSM-врагов — блуждающий патруль не заходит в дома); выбор `defId` по весам таблицы региона; в бункере учитывает питание: после отключения — двойной спавн на время тревоги, затем тишина |
@@ -488,7 +488,7 @@ interface EntityDefinition {
 | `rust_overseer` | Оверсир | 210 | 1.35 | 14 | enemy | 65 | enemy/**kiter** (агро 700, огонь 520, репуть 45, поводок 1400, блуждание 140); броня 2 | PlasmaRifle + Mark + Shock | enemy |
 | `rust_deployer` | Ржавый деплойер | 70 | 1.15 | 13 | enemy | 30 | enemy/**kiter** + `deploy` (турель каждые 260 тиков, максимум 2, радиус 55); броня 1 | Pistol + Shock | enemy |
 | `rust_deployer_turret` | Выносная турель | 32 | 0 | 10 | enemy | 8 | turret (огонь 380) | Pistol + Shock | — |
-| `bunker_warden` | Смотритель (БОСС) | 520 | 0 | 28 | enemy | 220 | turret (огонь 560, **фазы** ниже); броня 3; boss: 0 сегментов, 4 пилона | LaserGun + Multicast(3, 0.45) + Mark | boss |
+| `bunker_warden` | Смотритель (БОСС) | 520 | 0 | 28 | enemy | 220 | turret (огонь 560, **фазы** ниже, **окно уязвимости**); броня 3; boss: 0 сегментов, 4 пилона | LaserGun + Multicast(3, 0.45) + Mark | boss |
 | `bunker_pylon` | Пилон охраны | 90 | 0 | 14 | enemy | 18 | turret (огонь 480) | LaserGun + Shock | — |
 | `crystal_sentinel` | Кристальный часовой | 18 | 1.1 | 9 | enemy | 8 | enemy/**kiter** (агро 620, огонь 420, репуть 55, поводок 1600, блуждание 180) | LaserGun | enemy |
 | `scrap_tyrant` | Скрепный тиран (БОСС) | 420 | 0 | 24 | enemy | 150 | turret (огонь 520, **фазы** ниже); tank; boss: 0 сегментов | RocketLauncher + RebirthChip | boss |
@@ -520,6 +520,29 @@ interface EntityDefinition {
 `weapon.fireRate/shots/shotSpread/damageMultiplier` от захваченных базовых
 значений + `colorOverride` тела. `phaseIndex` публичен.
 
+### Окно уязвимости Смотрителя
+
+`AiProfile.vulnerabilityWindow` задаёт цикл босса-турели:
+`closed` (220 тиков) → `telegraph` (45) → `open` (120) → снова `closed`.
+
+- В `closed` и `telegraph` босс неуязвим (`invulnerable = true`) и не стреляет
+  в телеграфе; в `closed` атакует как обычная турель.
+- В `open` босс теряет неуязвимость, молчит и подсвечивается золотым
+  `colorOverride` — это окно игрока на полный урон.
+- Переходы эмитят `bossWindow { x, y, stage, ticks }`; `CombatFeedbackSystem`
+  рисует красное кольцо-предупреждение и золотое кольцо открытого окна.
+- Вселение в босса (`RebirthChip`) снимает `invulnerable`, иначе игрок
+  унаследовал бы неуязвимость закрытой фазы.
+
+### Арена Смотрителя
+
+Генератор бункера при `bossDefId: 'bunker_warden'` вырубает в центре региона
+открытый зал радиусом 10 тайлов и ставит четыре колонны 2×2 тайла по
+диагоналям (5–6 тайлов от центра). Колонны — укрытия: они блокируют пули
+и линию видимости пилонов, но не перекрывают осевые проходы к боссу.
+Алтарь и пилоны при этом гарантированно стоят на полу, а не в стыке
+комнатных стен.
+
 ---
 
 ## 9. Искусственный интеллект и контроллеры
@@ -531,7 +554,7 @@ interface EntityDefinition {
 |---|---|---|
 | `enemy` | **EnemyFsmController** | все рядовые враги (4 архетипа) |
 | `worm` | WormController | головы rust_worm, crystal_serpent |
-| `turret` | TurretController (+фазы) | glass_warden, scrap_tyrant |
+| `turret` | TurretController (+фазы, +окно уязвимости) | glass_warden, scrap_tyrant, bunker_warden |
 | `follower` | FollowerController | сегменты червя и змея |
 | `settler` | SettlerController | поселенцы, мусорщики |
 | `stationary` | — (null) | неподвижные |
@@ -998,6 +1021,7 @@ totalDeaths, bestRunTicks, totalTrades, totalPickups, bossesKilled }`.
 | `entityHit` | `{ source, target, damage }` | `Effect.applyStatuses` | TriggerSystem, CombatFeedbackSystem |
 | `entityDied` | `{ entity }` | `Entity.takeDamage` (всегда при смерти) | RebirthSystem, CombatFeedbackSystem |
 | `attackTelegraph` | `{ x, y, angle, ticks, color? }` | TurretController (замах турели/босса) | CombatFeedbackSystem |
+| `bossWindow` | `{ x, y, stage, ticks }` | TurretController (окно уязвимости босса) | CombatFeedbackSystem |
 | `chipUsed` | `{ entity, chipId }` | `Inventory.useChip` | TriggerSystem |
 | `cutsceneStart` | `{ lines: string[] }` | Altar | CutsceneSystem |
 | `itemPicked` | `{ item, by }` | PickupSystem | JournalService, StatsService |
@@ -1146,9 +1170,10 @@ Teleport/Dash/Rebirth-чипы. При загрузке играет вступ�
 | `tests/weapons.test.ts` | Идентичность оружия: врождённые статусы лазера, рельсы, плазмы и ракетницы |
 | `tests/weapons-mechanics.test.ts` | Нагрев/перегрев, раскрутка и очередь минигана, заряд после простоя, топливо, отдача |
 | `tests/audio-spatial.test.ts` | Затухание и панорама звука по расстоянию и направлению |
-| `tests/feedback.test.ts` | Искры выстрелов/попаданий, следы смерти, затухание телеграфа, лимиты частиц |
+| `tests/feedback.test.ts` | Искры выстрелов/попаданий, следы смерти, затухание телеграфа и кольца окна, лимиты частиц |
 | `tests/deployer.test.ts` | Деплойер ставит выносную турель, увидев цель |
-| `tests/boss.test.ts` | Сборка боссов: Смотритель с четырьмя пилонами, червь с сегментами |
+| `tests/boss.test.ts` | Сборка боссов: Смотритель с четырьмя пилонами и циклом окна уязвимости, червь с сегментами |
+| `tests/bunker-arena.test.ts` | Арена Смотрителя: расчищенный зал, четыре колонны, свободные проходы |
 | `tests/hitstop.test.ts` | Hit-stop: заморозка за убийство врага, игнор союзника, тяжёлое попадание и предел суммы |
 | `tests/armor.test.ts` | Броня: плоское вычитание, минимум 1 урона |
 | `tests/bunker.test.ts` | Питание бункера: одноразовое отключение, истечение тревоги, камеры (конус, стены, обесточивание) |
