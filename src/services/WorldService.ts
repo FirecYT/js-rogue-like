@@ -64,6 +64,18 @@ export class WorldService {
 	}
 
 	/**
+	 * Ставит тайл в мировых координатах (двери, шлюзы и прочие обратимые
+	 * изменения). Возвращает false, если чанк не загружен.
+	 * @param worldX - Мировая координата X
+	 * @param worldY - Мировая координата Y
+	 * @param tile - Идентификатор тайла из `TILES`
+	 * @returns true, если тайл изменён
+	 */
+	setTileAt(worldX: number, worldY: number, tile: number): boolean {
+		return this.world.setTileAt(worldX, worldY, tile);
+	}
+
+	/**
 	 * Проверяет, может ли прямоугольник (width, height) находиться в позиции (centerX, centerY)
 	 * без пересечения с непроходимыми тайлами.
 	 * Проверяет 4 угла хитбокса (позиция — центр прямоугольника).

@@ -106,6 +106,7 @@ export interface GameDebugHooks {
 import { RebirthSystem } from '../systems/RebirthSystem';
 import { StatusEffectSystem } from '../systems/StatusEffectSystem';
 import { MutationSystem } from '../systems/MutationSystem';
+import { BunkerDoorSystem } from '../systems/BunkerDoorSystem';
 import { TriggerSystem } from '../systems/TriggerSystem';
 import { ExplosionEffect } from '../effects/ExplosionEffect';
 import { PlayerProgression } from '../systems/PlayerProgression';
@@ -310,6 +311,15 @@ export class GameFactory {
 		systemManager.register(new RebirthSystem(entityWorld, controlSwitch));
 		systemManager.register(new StatusEffectSystem(entityWorld));
 		systemManager.register(new MutationSystem(entityWorld, getControlled));
+		systemManager.register(
+			new BunkerDoorSystem(
+				worldService,
+				regionMap,
+				bunkerPower,
+				entityWorld,
+				getControlled
+			)
+		);
 		systemManager.register(floatingTextSystem);
 		systemManager.register(new CombatFeedbackSystem());
 

@@ -9,11 +9,28 @@ import type { RegionMap } from '../../services/RegionMap';
 import { bunkerArenaTerrain, regionCenterTile } from './structures';
 
 /** Шаг сетки комнат бункера в тайлах. */
-const ROOM_TILES = 32;
+export const BUNKER_ROOM_TILES = 32;
 /** Ширина дверного проёма. */
-const DOOR_WIDTH = 4;
+export const BUNKER_DOOR_WIDTH = 4;
 /** Полуширина ворот во внешней стене. */
 const GATE_HALF = 4;
+
+/**
+ * Детерминированный проём комнаты: смещение двери от северной и западной
+ * стены ячейки. Один и тот же для генератора и систем, закрывающих двери.
+ * @param cellX - Индекс ячейки комнатной сетки X
+ * @param cellY - Индекс ячейки комнатной сетки Y
+ */
+export function bunkerDoorGap(
+	cellX: number,
+	cellY: number
+): { gapX: number; gapY: number } {
+	const rng = new SeededRandom(createSeedFromCoords(cellX, cellY, 0xb0b1));
+	return {
+		gapX: rng.nextInt(6, BUNKER_ROOM_TILES - 10),
+		gapY: rng.nextInt(6, BUNKER_ROOM_TILES - 10),
+	};
+}
 
 /**
  * Генератор бункера: замкнутый контур внешних стен с воротами по центрам
@@ -92,15 +109,13 @@ export class BunkerGenerator extends BaseGenerator {
 		if (gx < x0 || gx > x1 || gy < y0 || gy > y1) return false;
 
 		// Внутренняя сетка комнат с проёмами
-		const cellX = Math.floor(gx / ROOM_TILES);
-		const cellY = Math.floor(gy / ROOM_TILES);
-		const rng = new SeededRandom(createSeedFromCoords(cellX, cellY, 0xb0b1));
-		const gapX = rng.nextInt(6, ROOM_TILES - 10);
-		const gapY = rng.nextInt(6, ROOM_TILES - 10);
-		const ox = gx - cellX * ROOM_TILES;
-		const oy = gy - cellY * ROOM_TILES;
-		if (oy === 0) return !(ox >= gapX && ox < gapX + DOOR_WIDTH);
-		if (ox === 0) return !(oy >= gapY && oy < gapY + DOOR_WIDTH);
+		const cellX = Math.floor(gx / BUNKER_ROOM_TILES);
+		const cellY = Math.floor(gy / BUNKER_ROOM_TILES);
+		const { gapX, gapY } = bunkerDoorGap(cellX, cellY);
+		const ox = gx - cellX * BUNKER_ROOM_TILES;
+		const oy = gy - cellY * BUNKER_ROOM_TILES;
+		if (oy === 0) return !(ox >= gapX && ox < gapX + BUNKER_DOOR_WIDTH);
+		if (ox === 0) return !(oy >= gapY && oy < gapY + BUNKER_DOOR_WIDTH);
 		return false;
 	}
 }
