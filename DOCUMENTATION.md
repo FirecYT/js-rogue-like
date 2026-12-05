@@ -1225,26 +1225,26 @@ Teleport/Dash/Rebirth-чипы. При загрузке играет вступ�
 
 - `.github/workflows/pages.yml` — при пуше в `master` собирает игру и публикует
   её на GitHub Pages.
-- `.github/workflows/release.yml` — по тегу `v*` собирает zip и прикрепляет его
-  к GitHub Release. Тег с суффиксом (`v1.1.0-rc.1`) или флаг `prerelease`
-  в ручном запуске помечает релиз как pre-release.
-- `.github/workflows/preview.yml` — на каждый пуш в `master` собирает и
-  обновляет «плавающий» pre-release `preview` с последним zip (без новых тегов).
+- `.github/workflows/release.yml` — по тегам `v*` и `p*` собирает zip и
+  прикрепляет его к GitHub Release:
+  - `v*` — полноценный играбельный релиз (стабильная версия);
+  - `p*` — снапшот любых правок, помечается как pre-release.
 
 Порядок выпуска версии:
 
 ```bash
 npm run build
 npm run package        # проверка локальной папки release/
-git tag v1.0.0
+git tag v1.0.0         # стабильный релиз
+# или
+git tag p2026.12.05    # снапшот правок
 git push origin v1.0.0
 ```
 
 После пуша тега откройте вкладку **Releases** репозитория: workflow сам
-соберёт архив и создаст релиз. Pre-release удобно выпускать тегом с суффиксом
-(`v1.1.0-rc.1`) или ручным запуском с флагом `prerelease`; свежая сборка master
-всегда доступна в релизе `preview`. Для GitHub Pages один раз включите
-**Settings → Pages → Build and deployment → Source: GitHub Actions**.
+соберёт архив и создаст релиз. Плавающего `preview` больше нет: снапшоты —
+это отдельные теги `p*`, как снимки разработки. Для GitHub Pages один раз
+включите **Settings → Pages → Build and deployment → Source: GitHub Actions**.
 
 ### E2E-смоук (puppeteer, 9 сценариев)
 

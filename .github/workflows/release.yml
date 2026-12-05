@@ -1,30 +1,29 @@
 name: Release
 
+# v* — полноценный играбельный релиз (стабильная версия).
+# p* — снапшот любых правок: та же сборка, но помечена как pre-release.
 on:
   push:
-    tags: ['v*']
+    tags: ['v*', 'p*']
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Тег для релиза (например, v1.0.0)'
+        description: 'Тег: v1.0.0 для релиза или p1.0.0-snapshot для снапшота'
         required: true
-        default: 'v1.0.0'
-      prerelease:
-        description: 'Пометить как pre-release'
-        type: boolean
-        required: false
-        default: false
+        default: 'p0.0.0-snapshot'
 
 permissions:
   contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   release:
     runs-on: ubuntu-latest
     env:
       RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
-      # Тег с дефисом (v1.1.0-rc.1) или явный флаг делает релиз pre-release.
-      PRERELEASE: ${{ inputs.prerelease || contains(inputs.tag || github.ref_name, '-') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,6 +39,17 @@ jobs:
       - run: npm run build
       - run: npm run package
 
+      - name: Параметры релиза
+        id: meta
+        run: |
+          if [[ "$RELEASE_TAG" == p* ]]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+            echo "title=js-rogue-like ${RELEASE_TAG} (snapshot)" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+            echo "title=js-rogue-like ${RELEASE_TAG}" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Упаковать архив
         run: |
           cd release
@@ -49,9 +59,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.RELEASE_TAG }}
-          name: js-rogue-like ${{ env.RELEASE_TAG }}
+          name: ${{ steps.meta.outputs.title }}
           files: js-rogue-like-${{ env.RELEASE_TAG }}.zip
-          prerelease: ${{ env.PRERELEASE == 'true' }}
+          prerelease: ${{ steps.meta.outputs.prerelease == 'true' }}
           generate_release_notes: true
           body: |
             ## Как играть
