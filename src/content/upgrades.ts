@@ -1,4 +1,5 @@
 import type Entity from '../entities/Entity';
+import { applyMutation, type MutationId } from './mutations';
 
 /**
  * Вариант улучшения, предлагаемый при повышении уровня.
@@ -9,6 +10,8 @@ export interface UpgradeOption {
 	id: string;
 	/** Текст кнопки в окне повышения уровня. */
 	label: string;
+	/** Если улучшение выдаёт мутацию — её id (для защиты от повторов). */
+	mutation?: MutationId;
 	/** Применяет улучшение к сущности. */
 	apply(entity: Entity): void;
 }
@@ -92,18 +95,40 @@ export const LEVEL_UP_UPGRADES: readonly UpgradeOption[] = [
 			scaleDamage(entity, 0.9);
 		},
 	},
+	{
+		id: 'mutation_acid_blood',
+		label: 'Кислотная кровь: HP −15%, кислота в ответ',
+		mutation: 'acid_blood',
+		apply: (entity) => applyMutation(entity, 'acid_blood'),
+	},
+	{
+		id: 'mutation_regeneration',
+		label: 'Регенерация: HP −20%, лечение вне боя',
+		mutation: 'regeneration',
+		apply: (entity) => applyMutation(entity, 'regeneration'),
+	},
+	{
+		id: 'mutation_chitin',
+		label: 'Хитин: +5 брони, скорость −12%',
+		mutation: 'chitin',
+		apply: (entity) => applyMutation(entity, 'chitin'),
+	},
 ];
 
 /**
  * Выбирает до `count` уникальных улучшений из пула.
  * @param count - Сколько вариантов предложить
  * @param rng - Источник случайности (для тестов)
+ * @param exclude - id уже полученных улучшений (мутации не предлагаются дважды)
  */
 export function pickLevelUpOptions(
 	count = 4,
-	rng: () => number = Math.random
+	rng: () => number = Math.random,
+	exclude: ReadonlySet<string> = new Set()
 ): UpgradeOption[] {
-	const pool = [...LEVEL_UP_UPGRADES];
+	const pool = LEVEL_UP_UPGRADES.filter(
+		(option) => !exclude.has(option.id)
+	);
 	const picked: UpgradeOption[] = [];
 	while (picked.length < Math.min(count, pool.length)) {
 		const index = Math.floor(rng() * pool.length);

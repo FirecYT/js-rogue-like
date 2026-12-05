@@ -28,6 +28,9 @@ export default abstract class Entity extends GameObject {
 	/** Боевые статусы сущности: горение, заморозка, шок и т.д. */
 	public readonly statuses = new Map<StatusId, StatusInstance>();
 
+	/** Мутации тела, полученные при повышении уровня (id из content/mutations). */
+	public readonly mutations = new Set<string>();
+
 	/** Эффективная скорость = базовая × множитель × статусы. */
 	get speed(): number {
 		return (
@@ -95,6 +98,13 @@ export default abstract class Entity extends GameObject {
 		const mitigated =
 			damage > 0 ? Math.max(1, scaled - this.armor) : scaled;
 		this.hp -= mitigated;
+		if (damage > 0) {
+			eventBus.emit('entityDamaged', {
+				entity: this,
+				damage: mitigated,
+				attacker,
+			});
+		}
 		if (this.hp <= 0) {
 			if (attacker) {
 				eventBus.emit('entityKilled', {
@@ -134,6 +144,11 @@ export default abstract class Entity extends GameObject {
 	/** @param id - Идентификатор статуса */
 	hasStatus(id: StatusId): boolean {
 		return this.statuses.has(id);
+	}
+
+	/** @param id - Идентификатор мутации тела */
+	hasMutation(id: string): boolean {
+		return this.mutations.has(id);
 	}
 
 	/** Оглушённая сущность не действует, но перезарядки идут. */

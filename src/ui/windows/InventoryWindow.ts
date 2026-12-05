@@ -11,6 +11,7 @@ import type { PickupItem } from '../../entities/PickupItem';
 import { createPickupFromItem } from '../../utils';
 import type MouseInput from '../../components/MouseInput';
 import { StatusStrip } from '../components/StatusStrip';
+import { MUTATIONS, type MutationId } from '../../content/mutations';
 
 /** Слот окна вместе со ссылкой на слот инвентаря. */
 interface BoundSlot {
@@ -136,6 +137,17 @@ export class InventoryWindow extends Window {
 		this.statusHint.setColor('#94a3b8');
 		statusRow.addChild(this.statusHint);
 		layout.addChild(statusRow);
+
+		const mutationRow = new HorizontalLayout();
+		mutationRow.spacing = 8;
+		mutationRow.addChild(new Label('Мутации:'));
+		const mutationNames = [...this.entity.mutations]
+			.map((id) => MUTATIONS[id as MutationId]?.name ?? id)
+			.join(', ');
+		const mutationLabel = new Label(mutationNames || 'нет');
+		mutationLabel.setColor(mutationNames ? '#c4b5fd' : '#94a3b8');
+		mutationRow.addChild(mutationLabel);
+		layout.addChild(mutationRow);
 
 		const closeButton = new Button(
 			'Закрыть',

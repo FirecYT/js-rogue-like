@@ -49,6 +49,8 @@ import { AdrenalineChip } from '../../items/chips/AdrenalineChip';
 import { VolleyChip } from '../../items/chips/VolleyChip';
 import { MinefieldChip } from '../../items/chips/MinefieldChip';
 import { EmergencyRepairChip } from '../../items/chips/EmergencyRepairChip';
+import { SiphonChip } from '../../items/chips/SiphonChip';
+import { BloodCircuitChip } from '../../items/chips/BloodCircuitChip';
 
 /** Вид предмета для вкладок журнала и слотов инвентаря. */
 export type ItemKind = 'weapon' | 'modifier' | 'chip';
@@ -453,6 +455,22 @@ export const ITEM_DEFINITIONS: Record<string, ItemJournalDefinition> = {
 		description:
 			'Аварийный ремонт: латает серьёзные повреждения, прожигая контур. Лечение с ценой: носитель загорается сразу после того, как перестаёт умирать.',
 		factory: () => new EmergencyRepairChip(),
+	},
+	siphon: {
+		id: 'siphon',
+		kind: 'chip',
+		name: 'Siphon',
+		description:
+			'Перегонка: снимает с носителя огонь, лёд, разряд, кислоту, замедление и метку, обменивая каждый стак на здоровье и короткий разгон. Чем хуже дела — тем больше топлива.',
+		factory: () => new SiphonChip(),
+	},
+	blood_circuit: {
+		id: 'blood_circuit',
+		kind: 'chip',
+		name: 'Blood Circuit',
+		description:
+			'Кровавый контур: перекачивает часть крови в усилитель урона. Платить приходится собственным здоровьем, но контур не убивает носителя — оставляет ему ровно один вдох.',
+		factory: () => new BloodCircuitChip(),
 	},
 };
 

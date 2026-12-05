@@ -66,7 +66,10 @@ export class ProgressionSystem implements ISystem {
 	 */
 	private addExperience(amount: number, controlled: Entity): void {
 		if (this.playerProgression.add(amount)) {
-			const options = pickLevelUpOptions(4);
+			const acquired = new Set(
+				[...controlled.mutations].map((id) => `mutation_${id}`)
+			);
+			const options = pickLevelUpOptions(4, Math.random, acquired);
 			const lvlUpWin = new LevelUpWindow(
 				options.map((upgrade) => upgrade.label),
 				this.engine.canvas.width,

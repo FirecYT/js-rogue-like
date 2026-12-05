@@ -26,6 +26,8 @@ import { AdrenalineChip } from './chips/AdrenalineChip';
 import { VolleyChip } from './chips/VolleyChip';
 import { MinefieldChip } from './chips/MinefieldChip';
 import { EmergencyRepairChip } from './chips/EmergencyRepairChip';
+import { SiphonChip } from './chips/SiphonChip';
+import { BloodCircuitChip } from './chips/BloodCircuitChip';
 
 /** Технические строки предмета и статусы, которые он накладывает. */
 export interface ItemStatInfo {
@@ -328,6 +330,21 @@ function chipStats(chip: Chip): ItemStatInfo {
 	} else if (chip instanceof EmergencyRepairChip) {
 		lines.push(`Лечение: ${num(chip.healAmount)} HP`);
 		lines.push(`Затем горение ${ticksToSeconds(chip.burnDuration)}`);
+	} else if (chip instanceof SiphonChip) {
+		lines.push(`Лечение: ${num(chip.healPerStack)} HP за снятый стак`);
+		lines.push(
+			`Разгон: ${ticksToSeconds(
+				chip.hastePerStack
+			)} за стак, максимум ${ticksToSeconds(chip.maxHaste)}`
+		);
+		lines.push('Снимает горение, заморозку, шок, кислоту, замедление и метку');
+	} else if (chip instanceof BloodCircuitChip) {
+		lines.push(`Цена: ${percent(chip.healthCost)} максимального HP`);
+		lines.push(`Урон: ×${num(chip.damageMultiplier)}`);
+		lines.push(
+			`Длительность: ${ticksToSeconds(chip.activeCooldown.getMaximum())}`
+		);
+		lines.push('Не убивает носителя: оставляет минимум 1 HP');
 	}
 
 	if (lines.length === 0) {

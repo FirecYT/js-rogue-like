@@ -29,6 +29,12 @@ export interface EventMap {
 	lootPicked: { key: string };
 	/** Эффект попал по сущности (для триггеров onHit). */
 	entityHit: { source: Entity; target: Entity; damage: number };
+	/** Сущность получила урон (для мутаций и защитных реакций). */
+	entityDamaged: {
+		entity: Entity;
+		damage: number;
+		attacker?: Entity;
+	};
 	/** Чип использован (для триггеров onChipUse). */
 	chipUsed: { entity: Entity; chipId: string };
 	/** Враг начинает замах: телеграф атаки до выстрела. */

@@ -10,6 +10,8 @@ import { AdrenalineChip } from '../src/items/chips/AdrenalineChip';
 import { VolleyChip } from '../src/items/chips/VolleyChip';
 import { MinefieldChip } from '../src/items/chips/MinefieldChip';
 import { EmergencyRepairChip } from '../src/items/chips/EmergencyRepairChip';
+import { SiphonChip } from '../src/items/chips/SiphonChip';
+import { BloodCircuitChip } from '../src/items/chips/BloodCircuitChip';
 import { eventBus } from '../src/events/EventBus';
 import type { ProjectileSpec } from '../src/items/CastState';
 
@@ -134,5 +136,56 @@ describe('Чипы', () => {
 
 		expect(player.getHP()).toBe(10 + chip.healAmount);
 		expect(player.hasStatus('burn')).toBe(true);
+	});
+
+	it('перегонка обменивает дебаффы на лечение и разгон', () => {
+		const player = new Player(0, 0);
+		player.setHP(10);
+		player.applyStatus({ id: 'burn', duration: 100, power: 1 }, player);
+		player.applyStatus({ id: 'slow', duration: 100, power: 1 }, player);
+		const stacks =
+			(player.statuses.get('burn')?.stacks ?? 0) +
+			(player.statuses.get('slow')?.stacks ?? 0);
+		const chip = new SiphonChip();
+
+		chip.use(player);
+
+		expect(player.hasStatus('burn')).toBe(false);
+		expect(player.hasStatus('slow')).toBe(false);
+		expect(player.getHP()).toBe(10 + stacks * chip.healPerStack);
+		expect(player.hasStatus('haste')).toBe(true);
+	});
+
+	it('кровавый контур платит здоровьем и усиливает урон', () => {
+		const player = new Player(0, 0);
+		const weapon = new PistolWeapon();
+		player.inventory.setWeapon(weapon);
+		player.setHP(player.maxHP);
+		const damage = weapon.damageMultiplier;
+		const hp = player.getHP();
+		const chip = new BloodCircuitChip();
+
+		chip.use(player);
+
+		expect(player.getHP()).toBeLessThan(hp);
+		expect(player.getHP()).toBeGreaterThan(0);
+		expect(weapon.damageMultiplier).toBeCloseTo(
+			damage * chip.damageMultiplier,
+			5
+		);
+
+		for (let i = 0; i <= chip.activeCooldown.getMaximum(); i++) {
+			chip.onUpdate();
+		}
+		expect(weapon.damageMultiplier).toBeCloseTo(damage, 5);
+	});
+
+	it('кровавый контур не убивает носителя', () => {
+		const player = new Player(0, 0);
+		player.setHP(1);
+
+		new BloodCircuitChip().use(player);
+
+		expect(player.getHP()).toBe(1);
 	});
 });

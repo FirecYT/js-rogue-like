@@ -52,6 +52,8 @@ import { AdrenalineChip } from '../../items/chips/AdrenalineChip';
 import { VolleyChip } from '../../items/chips/VolleyChip';
 import { MinefieldChip } from '../../items/chips/MinefieldChip';
 import { EmergencyRepairChip } from '../../items/chips/EmergencyRepairChip';
+import { SiphonChip } from '../../items/chips/SiphonChip';
+import { BloodCircuitChip } from '../../items/chips/BloodCircuitChip';
 
 /** Запись таблицы спавна региона: определение конвейера + вес. */
 export interface RegionSpawnEntry {
@@ -234,6 +236,7 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 			() => new FortifyChip(),
 			() => new VolleyChip(),
 			() => new MinefieldChip(),
+			() => new BloodCircuitChip(),
 		],
 	},
 
@@ -267,6 +270,7 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 			() => new TeleportChip(),
 			() => new PhaseNovaChip(),
 			() => new AdrenalineChip(),
+			() => new SiphonChip(),
 		],
 	},
 
