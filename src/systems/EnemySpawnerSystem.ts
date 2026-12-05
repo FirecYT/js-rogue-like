@@ -10,6 +10,7 @@ import { getEntityDefinition } from '../content/entities/definitions';
 import { DeclarativeEntity } from '../entities/DeclarativeEntity';
 import { EnemyFsmController } from '../controllers/EnemyFsmController';
 import type { BunkerPowerService } from '../services/BunkerPowerService';
+import { applyRandomEliteAffix, ELITE_CHANCE } from '../content/elites';
 
 /** Точка безопасной зоны (торговца): спавн врагов рядом запрещён. */
 export interface SafeZone {
@@ -119,7 +120,10 @@ export class EnemySpawnerSystem implements ISystem {
 			if (!this.world.isPassable(x, y)) continue;
 			if (this.inSafeZone(x, y, safeMargin)) continue;
 
-			this.entityFactory.spawn(defId, x, y);
+			const spawned = this.entityFactory.spawn(defId, x, y);
+			if (Math.random() < ELITE_CHANCE) {
+				applyRandomEliteAffix(spawned);
+			}
 			return;
 		}
 	}

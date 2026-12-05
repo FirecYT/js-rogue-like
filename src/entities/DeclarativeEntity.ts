@@ -19,6 +19,8 @@ export class DeclarativeEntity
 	public readonly experience: number;
 	/** Временная перекраска тела (фазы боссов); null — цвет из определения. */
 	public colorOverride: string | null = null;
+	/** Элитный аффикс, если враг родился элитой. */
+	public eliteAffix: string | null = null;
 
 	/**
 	 * @param definition - Декларативное описание сущности
