@@ -10,6 +10,7 @@ import type { Item } from '../../items/Item';
 import type { PickupItem } from '../../entities/PickupItem';
 import { createPickupFromItem } from '../../utils';
 import type MouseInput from '../../components/MouseInput';
+import { StatusStrip } from '../components/StatusStrip';
 
 /** Слот окна вместе со ссылкой на слот инвентаря. */
 interface BoundSlot {
@@ -38,6 +39,10 @@ export class InventoryWindow extends Window {
 
 	/** Позиция курсора на последний update (для отрисовки «в руке»). */
 	private lastMousePos = { x: 0, y: 0 };
+
+	/** Ряд статусов с раскрывающимися подсказками. */
+	private readonly statusStrip = new StatusStrip();
+	private statusHint: Label | null = null;
 
 	/**
 	 * @param entity - Сущность, чей инвентарь отображается
@@ -119,6 +124,19 @@ export class InventoryWindow extends Window {
 
 		layout.addChild(columns);
 
+		const statusRow = new HorizontalLayout();
+		statusRow.spacing = 8;
+		statusRow.addChild(new Label('Статусы:'));
+		// Заполняем до раскладки: ширина ряда должна учесть иконки сразу.
+		this.statusStrip.setStatuses(this.entity.statuses);
+		statusRow.addChild(this.statusStrip);
+		this.statusHint = new Label(
+			this.entity.statuses.size > 0 ? '' : 'нет активных'
+		);
+		this.statusHint.setColor('#94a3b8');
+		statusRow.addChild(this.statusHint);
+		layout.addChild(statusRow);
+
 		const closeButton = new Button(
 			'Закрыть',
 			layout.width - layout.padding.left - layout.padding.right,
@@ -144,6 +162,11 @@ export class InventoryWindow extends Window {
 				this.dragRef.index === ref.index;
 			slot.setItem(isDragSource ? null : this.entity.inventory.getAt(ref));
 		}
+
+		this.statusStrip.setStatuses(this.entity.statuses);
+		this.statusHint?.setText(
+			this.entity.statuses.size > 0 ? '' : 'нет активных'
+		);
 
 		if (mouse.pressed && !this.dragItem) {
 			this.startDrag(mouse);

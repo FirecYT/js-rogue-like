@@ -310,6 +310,13 @@ export class GameFactory {
 		systemManager.register(new StatusEffectSystem(entityWorld));
 		systemManager.register(floatingTextSystem);
 		systemManager.register(new CombatFeedbackSystem());
+
+		// Отдача — намеренный прорыв: трясём камеру только у управляемого тела.
+		eventBus.on('weaponRecoil', ({ source, distance }) => {
+			if (source === getControlled()) {
+				camera.shake(Math.min(0.5, distance / 50), 8);
+			}
+		});
 		const effectSystem = new EffectSystem(
 			entityWorld,
 			worldService,

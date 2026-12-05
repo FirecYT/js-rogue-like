@@ -51,6 +51,7 @@ export class AudioService {
 	private readonly unsubscribes: Unsubscribe[] = [];
 	private lastHitAt = 0;
 	private lastShotAt = 0;
+	private lastRecoilAt = 0;
 	private listenerX = 0;
 	private listenerY = 0;
 
@@ -72,6 +73,9 @@ export class AudioService {
 			),
 			eventBus.on('chipUsed', ({ entity }) =>
 				this.playChip(entity.x, entity.y)
+			),
+			eventBus.on('weaponRecoil', ({ source, distance }) =>
+				this.playRecoil(distance, source.x, source.y)
 			)
 		);
 	}
@@ -237,6 +241,22 @@ export class AudioService {
 	/** Использование чипа — восходящий сигнал. */
 	private playChip(x?: number, y?: number): void {
 		this.playTone(420, 0.16, 'sine', 0.06, 840, x, y);
+	}
+
+	/** Отдача: низкий короткий удар, тем громче, чем сильнее сдвиг. */
+	private playRecoil(distance: number, x?: number, y?: number): void {
+		const now = performance.now();
+		if (now - this.lastRecoilAt < 40) return;
+		this.lastRecoilAt = now;
+		this.playTone(
+			95,
+			0.09,
+			'triangle',
+			Math.min(0.1, 0.02 + distance / 200),
+			50,
+			x,
+			y
+		);
 	}
 
 	/** Ленивая инициализация аудиоконтекста. */

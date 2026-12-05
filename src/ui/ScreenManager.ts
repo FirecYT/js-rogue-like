@@ -151,13 +151,23 @@ export class ScreenManager {
 
 		if (this.windows.length > 0) {
 			const tooltip = this.windows[this.windows.length - 1].getTooltip();
-
 			if (tooltip) {
 				Tooltip.render(
 					this.engine.context,
 					tooltip.text,
 					this.mouse.x,
 					this.mouse.y
+				);
+			}
+		} else {
+			// HUD-подсказки (статусы) доступны, когда модальных окон нет.
+			const tooltip = this.hud.getTooltip();
+			if (tooltip) {
+				Tooltip.render(
+					this.engine.context,
+					tooltip.text,
+					tooltip.x,
+					tooltip.y
 				);
 			}
 		}

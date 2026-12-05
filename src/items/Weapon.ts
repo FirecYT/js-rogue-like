@@ -128,9 +128,21 @@ export abstract class Weapon implements Item {
 			eventBus.emit('weaponFired', { source, specs });
 		}
 		// Отдача толкает стрелка от направления выстрела.
+		// Это намеренный «прорыв»: смещение не проверяет коллизии, поэтому
+		// дробовик в упор может протащить стрелка в стену или сквозь неё.
 		if (this.recoil > 0) {
+			const fromX = source.x;
+			const fromY = source.y;
 			source.x -= Math.cos(angle) * this.recoil;
 			source.y -= Math.sin(angle) * this.recoil;
+			eventBus.emit('weaponRecoil', {
+				source,
+				fromX,
+				fromY,
+				toX: source.x,
+				toY: source.y,
+				distance: this.recoil,
+			});
 		}
 	}
 

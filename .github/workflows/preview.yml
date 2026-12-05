@@ -1,0 +1,66 @@
+name: Preview build
+
+# Каждый пуш в master обновляет «плавающую» pre-release-сборку:
+# не плодим теги, но даём играбельный zip с последними изменениями.
+on:
+  push:
+    branches: [master]
+    paths-ignore:
+      - '**/*.md'
+      - 'LICENSE'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: preview-build
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      PREVIEW_TAG: preview
+      ZIP_NAME: js-rogue-like-preview.zip
+      COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npm run package
+
+      - name: Упаковать архив
+        run: |
+          cd release
+          zip -r "../${ZIP_NAME}" js-rogue-like
+
+      - name: Обновить pre-release
+        run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
+          NOTES="$(printf 'Автоматическая сборка master.\n\nКоммит: `%s`\n\n%s' "$SHORT_SHA" "$COMMIT_MESSAGE")"
+          if gh release view "$PREVIEW_TAG" >/dev/null 2>&1; then
+            gh release edit "$PREVIEW_TAG" \
+              --prerelease \
+              --title "Preview (master, ${SHORT_SHA})" \
+              --notes "$NOTES"
+          else
+            gh release create "$PREVIEW_TAG" \
+              --prerelease \
+              --title "Preview (master, ${SHORT_SHA})" \
+              --notes "$NOTES" \
+              --target "$GITHUB_SHA"
+          fi
+          gh release upload "$PREVIEW_TAG" "$ZIP_NAME" --clobber
+
+      - name: Ссылка на сборку
+        run: |
+          echo "Preview: https://github.com/${{ github.repository }}/releases/tag/$PREVIEW_TAG"

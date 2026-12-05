@@ -50,6 +50,14 @@ export class DashChip implements Chip {
 	}
 
 	/**
+	 * Идёт ли активная фаза рывка (для последовательного запуска чипов).
+	 * @returns true, пока множитель скорости ещё действует
+	 */
+	isInUse(): boolean {
+		return !this.activeCooldown.isReady();
+	}
+
+	/**
 	 * Снятие чипа: незамедлительно снимает множитель, если рывок активен.
 	 * @param entity - Сущность
 	 */

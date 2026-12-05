@@ -10,7 +10,7 @@ import { VerticalLayout } from '../containers/VerticalLayout';
 import { Label } from '../components/Label';
 import { PickupItem } from '../../entities/PickupItem';
 import type { Interactable } from '../../types/Interactable';
-import { STATUS_DEFINITIONS } from '../../combat/Status';
+import { StatusStrip } from '../components/StatusStrip';
 
 /**
  * HUD: полоса опыта сверху, полоса здоровья и чипы справа внизу, оружие и модификаторы слева внизу.
@@ -48,6 +48,7 @@ export class HudScreen extends Component {
 	private getInteractInRange: (() => (Entity & Interactable) | null) | null =
 		null;
 	private readonly interactHintLabel = new Label('');
+	private readonly statusStrip = new StatusStrip();
 
 	constructor(engine: Engine, getControlledEntity: () => Entity) {
 		super();
@@ -141,6 +142,7 @@ export class HudScreen extends Component {
 		if (!entity) return;
 
 		this.updateWeaponBar(entity);
+		this.statusStrip.setStatuses(entity.statuses);
 
 		const chipSlots = this.chipsBar.children as ItemSlot[];
 		for (
@@ -162,6 +164,17 @@ export class HudScreen extends Component {
 			mouse,
 			this.hpBarContainer.x,
 			this.hpBarContainer.y
+		);
+
+		// Ряд статусов прижат к левому краю полосы HP и растёт влево,
+		// чтобы не наезжать на слоты чипов.
+		this.statusStrip.x =
+			this.hpBarContainer.x - this.HP_BAR_WIDTH - 15 - this.statusStrip.width;
+		this.statusStrip.y = this.hpBarContainer.y - 26;
+		this.statusStrip.update(
+			mouse,
+			this.statusStrip.x,
+			this.statusStrip.y
 		);
 	}
 
@@ -310,44 +323,12 @@ export class HudScreen extends Component {
 	}
 
 	/**
-	 * Рисует иконки боевых статусов над полосой здоровья: цвет, стаки, остаток.
-	 * @param ctx - Контекст канваса
-	 * @param entity - Носитель статусов
-	 * @param x - Левый край ряда
-	 * @param y - Верхний край ряда
+	 * Подсказка по статусу под курсором (HUD не является окном,
+	 * поэтому ScreenManager спрашивает её отдельно).
+	 * @returns Текст и позиция или null
 	 */
-	private renderStatuses(
-		ctx: CanvasRenderingContext2D,
-		entity: Entity,
-		x: number,
-		y: number
-	): void {
-		if (entity.statuses.size === 0) return;
-		const size = 16;
-		const gap = 4;
-		let offset = 0;
-		ctx.textAlign = 'center';
-		ctx.textBaseline = 'middle';
-		for (const [id, instance] of entity.statuses) {
-			const definition = STATUS_DEFINITIONS[id];
-			ctx.fillStyle = definition.color;
-			ctx.globalAlpha = 0.85;
-			ctx.fillRect(x + offset, y, size, size);
-			ctx.globalAlpha = 1;
-			ctx.strokeStyle = '#111827';
-			ctx.lineWidth = 1;
-			ctx.strokeRect(x + offset + 0.5, y + 0.5, size - 1, size - 1);
-			ctx.fillStyle = '#111827';
-			ctx.font = 'bold 10px Arial';
-			ctx.fillText(
-				`${instance.stacks}`,
-				x + offset + size / 2,
-				y + size / 2 + 0.5
-			);
-			offset += size + gap;
-		}
-		ctx.textAlign = 'left';
-		ctx.textBaseline = 'top';
+	getTooltip(): { text: string; x: number; y: number } | null {
+		return this.visible ? this.statusStrip.getTooltip() : null;
 	}
 
 	/**
@@ -437,7 +418,7 @@ export class HudScreen extends Component {
 		);
 
 		this.chipsBar.render(ctx, x, y);
-		this.renderStatuses(ctx, entity, x - barWidth - 15, y - 24);
+		this.statusStrip.render(ctx, 0, 0);
 
 		if (settingsState.current.debugOverlay && this.debugGetter) {
 			ctx.fillStyle = '#0f0';

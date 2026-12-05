@@ -82,16 +82,18 @@ export class Label extends Component {
 		ctx.font = `${this.fontSize}px Arial`;
 
 		if (this.maxWidth) {
-			// Перенос текста по словам
+			// Перенос текста по словам (явные \n сохраняются как границы строк)
 			this.wrappedLines = this.wrapText(ctx, this.text, this.maxWidth);
 			this.width = this.maxWidth;
 			this.height = this.wrappedLines.length * this.lineHeight;
 		} else {
-			// Одна строка
-			const metrics = ctx.measureText(this.text);
-			this.width = metrics.width;
-			this.height = this.fontSize;
-			this.wrappedLines = [this.text];
+			// Одна или несколько строк, разделённых \n
+			this.wrappedLines = this.text.split('\n');
+			this.width = Math.max(
+				0,
+				...this.wrappedLines.map((line) => ctx.measureText(line).width)
+			);
+			this.height = this.wrappedLines.length * this.lineHeight;
 		}
 	}
 
@@ -107,24 +109,31 @@ export class Label extends Component {
 		text: string,
 		maxWidth: number
 	): string[] {
-		const words = text.split(' ');
 		const lines: string[] = [];
-		let currentLine = '';
 
-		for (const word of words) {
-			const testLine = currentLine + (currentLine ? ' ' : '') + word;
-			const metrics = ctx.measureText(testLine);
-
-			if (metrics.width > maxWidth && currentLine) {
-				lines.push(currentLine);
-				currentLine = word;
-			} else {
-				currentLine = testLine;
+		for (const paragraph of text.split('\n')) {
+			if (paragraph === '') {
+				lines.push('');
+				continue;
 			}
-		}
+			const words = paragraph.split(' ');
+			let currentLine = '';
 
-		if (currentLine) {
-			lines.push(currentLine);
+			for (const word of words) {
+				const testLine = currentLine + (currentLine ? ' ' : '') + word;
+				const metrics = ctx.measureText(testLine);
+
+				if (metrics.width > maxWidth && currentLine) {
+					lines.push(currentLine);
+					currentLine = word;
+				} else {
+					currentLine = testLine;
+				}
+			}
+
+			if (currentLine) {
+				lines.push(currentLine);
+			}
 		}
 
 		return lines;

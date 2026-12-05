@@ -19,6 +19,8 @@ export interface Settings {
 	hud: HudSettings;
 	/** Оверлей FPS и счётчика чанков. */
 	debugOverlay: boolean;
+	/** Как Shift запускает несколько Dash-чипов: по очереди или все сразу. */
+	chipActivation: 'sequential' | 'parallel';
 }
 
 const KEY = 'jsrl.settings.v1';
@@ -30,6 +32,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	renderRadius: 8,
 	hud: { zoneLabel: true, hpBars: true, floatingTexts: true },
 	debugOverlay: false,
+	chipActivation: 'sequential',
 };
 
 /**

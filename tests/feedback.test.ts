@@ -101,4 +101,23 @@ describe('Боевая обратная связь', () => {
 		expect(system.sparkCount).toBe(0);
 		system.dispose();
 	});
+
+	it('отдача оставляет затухающий след', () => {
+		const system = new CombatFeedbackSystem();
+		const player = new Player(0, 0);
+
+		eventBus.emit('weaponRecoil', {
+			source: player,
+			fromX: 0,
+			fromY: 0,
+			toX: -6,
+			toY: 0,
+			distance: 6,
+		});
+		expect(system.recoilTrailCount).toBe(1);
+
+		for (let i = 0; i < 12; i++) system.update();
+		expect(system.recoilTrailCount).toBe(0);
+		system.dispose();
+	});
 });

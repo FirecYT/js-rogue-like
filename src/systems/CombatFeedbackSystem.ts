@@ -43,6 +43,16 @@ interface BossRing {
 	color: string;
 }
 
+/** След отдачи: короткая полоса от старой позиции стрелка к новой. */
+interface RecoilTrail {
+	fromX: number;
+	fromY: number;
+	toX: number;
+	toY: number;
+	ticks: number;
+	maxTicks: number;
+}
+
 /**
  * Боевая обратная связь: искры выстрелов и попаданий, следы смертей и
  * телеграфы вражеских атак. Система ничего не решает — только показывает
@@ -57,12 +67,14 @@ export class CombatFeedbackSystem implements ISystem, IRenderable {
 	private decals: Decal[] = [];
 	private telegraphs: Telegraph[] = [];
 	private rings: BossRing[] = [];
+	private recoilTrails: RecoilTrail[] = [];
 	private unsubscribes: Unsubscribe[] = [];
 
 	/** Пределы, чтобы шквальный огонь не съел кадры. */
 	private static readonly MAX_SPARKS = 240;
 	private static readonly MAX_DECALS = 120;
 	private static readonly MAX_RINGS = 8;
+	private static readonly MAX_RECOIL_TRAILS = 16;
 
 	constructor() {
 		this.unsubscribes.push(
@@ -93,6 +105,9 @@ export class CombatFeedbackSystem implements ISystem, IRenderable {
 					ticks,
 					stage === 'open' ? '#fbbf24' : '#ef4444'
 				);
+			}),
+			eventBus.on('weaponRecoil', ({ fromX, fromY, toX, toY }) => {
+				this.addRecoilTrail(fromX, fromY, toX, toY);
 			})
 		);
 	}
@@ -165,6 +180,44 @@ export class CombatFeedbackSystem implements ISystem, IRenderable {
 		this.rings.push({ x, y, ticks, maxTicks: ticks, color });
 	}
 
+	/** Добавляет след отдачи и пыль в точке, куда стрелка отбросило. */
+	private addRecoilTrail(
+		fromX: number,
+		fromY: number,
+		toX: number,
+		toY: number
+	): void {
+		if (
+			this.recoilTrails.length >= CombatFeedbackSystem.MAX_RECOIL_TRAILS
+		) {
+			this.recoilTrails.shift();
+		}
+		const ticks = 12;
+		this.recoilTrails.push({
+			fromX,
+			fromY,
+			toX,
+			toY,
+			ticks,
+			maxTicks: ticks,
+		});
+
+		for (let i = 0; i < 3; i++) {
+			const angle = Math.random() * Math.PI * 2;
+			const speed = 0.4 + Math.random() * 1.2;
+			this.addSpark({
+				x: toX,
+				y: toY,
+				vx: Math.cos(angle) * speed,
+				vy: Math.sin(angle) * speed,
+				life: 6 + Math.floor(Math.random() * 5),
+				maxLife: 11,
+				color: '#cbd5e1',
+				size: 1 + Math.random() * 1.5,
+			});
+		}
+	}
+
 	/** Тик частиц, телеграфов и затухания следов. */
 	update(): void {
 		for (let i = this.sparks.length - 1; i >= 0; i--) {
@@ -183,6 +236,12 @@ export class CombatFeedbackSystem implements ISystem, IRenderable {
 		for (let i = this.rings.length - 1; i >= 0; i--) {
 			this.rings[i].ticks--;
 			if (this.rings[i].ticks <= 0) this.rings.splice(i, 1);
+		}
+		for (let i = this.recoilTrails.length - 1; i >= 0; i--) {
+			this.recoilTrails[i].ticks--;
+			if (this.recoilTrails[i].ticks <= 0) {
+				this.recoilTrails.splice(i, 1);
+			}
 		}
 		for (const decal of this.decals) {
 			decal.alpha = Math.max(0.12, decal.alpha - 0.0004);
@@ -237,6 +296,18 @@ export class CombatFeedbackSystem implements ISystem, IRenderable {
 		}
 		ctx.globalAlpha = 1;
 
+		for (const trail of this.recoilTrails) {
+			const alpha = trail.ticks / Math.max(1, trail.maxTicks);
+			ctx.globalAlpha = alpha * 0.45;
+			ctx.strokeStyle = '#e2e8f0';
+			ctx.lineWidth = 2 + alpha * 2;
+			ctx.beginPath();
+			ctx.moveTo(trail.fromX, trail.fromY);
+			ctx.lineTo(trail.toX, trail.toY);
+			ctx.stroke();
+		}
+		ctx.globalAlpha = 1;
+
 		for (const spark of this.sparks) {
 			ctx.globalAlpha = Math.max(0, spark.life / spark.maxLife);
 			ctx.fillStyle = spark.color;
@@ -270,6 +341,11 @@ export class CombatFeedbackSystem implements ISystem, IRenderable {
 		return this.rings.length;
 	}
 
+	/** Количество следов отдачи (для тестов и отладки). */
+	get recoilTrailCount(): number {
+		return this.recoilTrails.length;
+	}
+
 	/** Отписка от событий и очистка частиц. */
 	dispose(): void {
 		for (const unsubscribe of this.unsubscribes) unsubscribe();
@@ -278,5 +354,6 @@ export class CombatFeedbackSystem implements ISystem, IRenderable {
 		this.decals = [];
 		this.telegraphs = [];
 		this.rings = [];
+		this.recoilTrails = [];
 	}
 }

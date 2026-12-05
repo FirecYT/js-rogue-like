@@ -1,8 +1,8 @@
 import { Component } from '../Component';
 import MouseInput from '../../components/MouseInput';
 import { Item } from '../../items/Item';
-import { isWeapon } from '../../items/Weapon';
 import { isModifier } from '../../items/modifiers/Modifier';
+import { describeItemStats } from '../../items/ItemStats';
 
 /**
  * Улучшенный слот для предмета с индикацией перезарядки
@@ -185,24 +185,11 @@ export class ItemSlot extends Component {
 	 */
 	getTooltip(): { text: string; x: number; y: number } | null {
 		if (this.hovered && this.item) {
+			const stats = describeItemStats(this.item);
 			let tooltipText = `${this.item.name}`;
 
-			if (this.item.cooldown) {
-				const remaining = Math.ceil(
-					this.item.cooldown.getMaximum() / 60
-				);
-				tooltipText += `\nПерезарядка: ${remaining} сек`;
-			}
-
-			if (isWeapon(this.item)) {
-				tooltipText += `\nСнаряд: ${this.item.projectileName}`;
-				const modifierNames =
-					this.item.modifierSlots
-						.flatMap((modifier) =>
-							modifier !== null ? [modifier.name] : []
-						)
-						.join(', ') || 'нет';
-				tooltipText += `\nМодификаторы: ${modifierNames}`;
+			if (stats.lines.length > 0) {
+				tooltipText += `\n${stats.lines.join('\n')}`;
 			}
 
 			if (isModifier(this.item)) {

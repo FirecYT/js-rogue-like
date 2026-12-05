@@ -10,6 +10,18 @@ import { isModifier } from '../../items/modifiers/Modifier';
 import { Item } from '../../items/Item';
 import { VerticalLayout } from '../containers/VerticalLayout';
 import { HorizontalLayout } from '../containers/HorizontalLayout';
+import {
+	describeItemStats,
+	statusGlossary,
+} from '../../items/ItemStats';
+import { getItemDefinition } from '../../content/items/definitions';
+
+/** Русские подписи видов предметов. */
+const KIND_TITLES: Record<Item['type'], string> = {
+	weapon: 'оружие',
+	modifier: 'модификатор',
+	chip: 'чип',
+};
 
 /**
  * Окно выбора слота для подбираемого предмета
@@ -59,19 +71,25 @@ export class PickupWindow extends Window {
 
 		const layout = new VerticalLayout();
 		layout.spacing = 10;
-		layout.padding = { top: 40, right: 20, bottom: 20, left: 20 };
+		layout.padding = { top: 40, right: 12, bottom: 16, left: 12 };
 
 		const instructionLabel = new Label(
-			`Выберите слот для размещения ${this.pickupItem.item.type}`
+			`Выберите слот для размещения: ${KIND_TITLES[this.pickupItem.item.type]}`
 		);
 		layout.addChild(instructionLabel);
 
+		const body = new HorizontalLayout();
+		body.spacing = 10;
+
+		// Левая колонка: слоты и кнопка отказа.
 		const choiceLayout = new VerticalLayout();
+		choiceLayout.spacing = 4;
 
 		const currentLabel = new Label(`Текущие слоты:`);
 		choiceLayout.addChild(currentLabel);
 
 		const currentSlotsLayout = new HorizontalLayout();
+		currentSlotsLayout.spacing = 4;
 		let numSlots = 0;
 		if (isWeapon(this.pickupItem.item)) {
 			numSlots = 1;
@@ -93,7 +111,7 @@ export class PickupWindow extends Window {
 				item = this.entity.inventory.chips[i];
 			}
 
-			const slot = new ItemSlot(60, 60, item);
+			const slot = new ItemSlot(44, 44, item);
 
 			currentSlotsLayout.addChild(slot);
 
@@ -105,23 +123,59 @@ export class PickupWindow extends Window {
 		const pickupLabel = new Label(`Подбираемый предмет:`);
 		choiceLayout.addChild(pickupLabel);
 
-		const pickupSlot = new ItemSlot(60, 60, this.pickupItem.item);
+		const pickupSlot = new ItemSlot(44, 44, this.pickupItem.item);
 
 		choiceLayout.addChild(pickupSlot);
 
-		layout.addChild(choiceLayout);
-
 		const skipButton = new Button(
 			'Пропустить',
-			layout.width - layout.padding.left - layout.padding.right,
-			40
+			Math.max(140, choiceLayout.width),
+			32
 		);
 		skipButton.setOnClick(() => {
 			if (this.onCancelCallback) {
 				this.onCancelCallback();
 			}
 		});
-		layout.addChild(skipButton);
+		choiceLayout.addChild(skipButton);
+
+		body.addChild(choiceLayout);
+
+		// Правая колонка: лор и технические данные — игрок видит, что берёт.
+		const info = new VerticalLayout();
+		info.spacing = 4;
+
+		const item = this.pickupItem.item;
+		const itemName = new Label(item.name, 220);
+		itemName.setFontSize(16);
+		info.addChild(itemName);
+
+		const lore = getItemDefinition(item.id)?.description;
+		if (lore) {
+			const loreLabel = new Label(lore, 220);
+			loreLabel.setFontSize(11);
+			loreLabel.setColor('#cbd5e1');
+			info.addChild(loreLabel);
+		}
+
+		const stats = describeItemStats(item);
+		if (stats.lines.length > 0) {
+			const statsLabel = new Label(stats.lines.join('\n'), 220);
+			statsLabel.setFontSize(11);
+			statsLabel.setColor('#e2e8f0');
+			info.addChild(statsLabel);
+		}
+
+		const glossary = statusGlossary(stats.statuses);
+		if (glossary.length > 0) {
+			const glossaryLabel = new Label(glossary.join('\n'), 220);
+			glossaryLabel.setFontSize(10);
+			glossaryLabel.setColor('#94a3b8');
+			info.addChild(glossaryLabel);
+		}
+
+		body.addChild(info);
+		layout.addChild(body);
 
 		this.root.addChild(layout);
 	}

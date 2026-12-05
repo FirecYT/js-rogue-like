@@ -21,6 +21,8 @@ export interface Chip extends Item {
 	use?(entity: Entity, context?: ChipUseContext): void;
 	/** Вызывается каждый кадр при экипировке (например, для даша — изменение скорости) */
 	onUpdate?(entity: Entity): void;
+	/** Активен ли эффект прямо сейчас (для последовательной цепочки чипов). */
+	isInUse?(): boolean;
 }
 
 /**

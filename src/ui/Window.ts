@@ -32,14 +32,38 @@ export abstract class Window extends Component {
 	/** Флаг для отслеживания нажатия (чтобы handleClick вызывался только один раз) */
 	private wasPressed = false;
 
+	/**
+	 * Блокировка ввода до отпускания кнопки мыши.
+	 * Окно может открыться в момент, когда игрок уже держит кнопку
+	 * (например, level-up посреди стрельбы): без блокировки отпускание
+	 * засчитывалось бы как выбор пункта под курсором.
+	 */
+	private inputLockedUntilRelease = false;
+	private receivedFirstUpdate = false;
+
 	update(mouse: MouseInput): void {
-		this.root.update(mouse, this.x, this.y);
+		if (!this.receivedFirstUpdate) {
+			this.receivedFirstUpdate = true;
+			this.inputLockedUntilRelease = mouse.pressed;
+		}
+
+		let effectiveMouse = mouse;
+		if (this.inputLockedUntilRelease) {
+			if (mouse.pressed) {
+				// Дети видят отпущенную мышь и не «заряжают» кнопки.
+				effectiveMouse = { ...mouse, pressed: false } as MouseInput;
+			} else {
+				this.inputLockedUntilRelease = false;
+			}
+		}
+
+		this.root.update(effectiveMouse, this.x, this.y);
 
 		// Обработка клика: только при переходе из не-нажатого в нажатое состояние
-		if (mouse.pressed && !this.wasPressed) {
-			this.handleClick?.(mouse.x, mouse.y);
+		if (effectiveMouse.pressed && !this.wasPressed) {
+			this.handleClick?.(effectiveMouse.x, effectiveMouse.y);
 		}
-		this.wasPressed = mouse.pressed;
+		this.wasPressed = effectiveMouse.pressed;
 	}
 
 	/**

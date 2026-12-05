@@ -10,6 +10,15 @@ export interface EventMap {
 	entityDied: { entity: Entity };
 	/** Оружие произвело выстрел: готовые спецификации снарядов. */
 	weaponFired: { source: Entity; specs: ProjectileSpec[] };
+	/** Отдача сдвинула стрелка (намеренный прорыв сквозь стены). */
+	weaponRecoil: {
+		source: Entity;
+		fromX: number;
+		fromY: number;
+		toX: number;
+		toY: number;
+		distance: number;
+	};
 	/** Запуск катсцены: массив строк для отображения. */
 	cutsceneStart: { lines: string[] };
 	/** Предмет подобран в инвентарь. */

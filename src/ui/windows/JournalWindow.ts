@@ -4,7 +4,14 @@ import { Button } from '../components/Button';
 import { VerticalLayout } from '../containers/VerticalLayout';
 import { HorizontalLayout } from '../containers/HorizontalLayout';
 import type { JournalService, JournalEntry } from '../../services/JournalService';
-import { ScrollContainer } from '../containers/ScrollContainer';
+import {
+	getItemDefinition,
+	type ItemKind,
+} from '../../content/items/definitions';
+import {
+	describeItemStats,
+	statusGlossary,
+} from '../../items/ItemStats';
 
 /** Категории журнала с заголовками вкладок. */
 const CATEGORIES: {
@@ -18,16 +25,40 @@ const CATEGORIES: {
 	{ id: 'region', title: 'Регионы' },
 ];
 
+/** Подфильтр категории предметов, чтобы список не распухал. */
+const ITEM_FILTERS: { id: 'all' | ItemKind; title: string }[] = [
+	{ id: 'all', title: 'Все' },
+	{ id: 'weapon', title: 'Оружие' },
+	{ id: 'modifier', title: 'Модификаторы' },
+	{ id: 'chip', title: 'Чипы' },
+];
+
+/** Записей на одной странице списка. */
+const PAGE_SIZE = 9;
+
+/** Названия видов предметов для карточки. */
+const KIND_TITLES: Record<ItemKind, string> = {
+	weapon: 'Оружие',
+	modifier: 'Модификатор',
+	chip: 'Чип',
+};
+
 /**
- * Журнал мира: вкладки категорий, список записей
- * (неоткрытые показаны как «???») и карточка с описанием выбранного.
+ * Журнал мира: вкладки категорий, компактный постраничный список
+ * (неоткрытые показаны как «???») и карточка с лором, техническими
+ * данными и расшифровкой статусов.
+ *
+ * Категория предметов дополнительно фильтруется по виду и не растягивает
+ * окно на сотни пикселей — вместо самодельного скролла используются страницы.
  */
 export class JournalWindow extends Window {
 	private category: 'enemy' | 'boss' | 'npc' | 'item' | 'region' = 'enemy';
+	private itemKind: 'all' | ItemKind = 'all';
 	private selected: JournalEntry | null = null;
+	private page = 0;
 
-	private listScrollY = 0;
-	private scrollArea: ScrollContainer | null = null;
+	private lastCanvasWidth = 0;
+	private lastCanvasHeight = 0;
 
 	/**
 	 * @param journal - Сервис журнала
@@ -49,42 +80,70 @@ export class JournalWindow extends Window {
 		this.createUI();
 	}
 
-	private lastCanvasWidth = 0;
-	private lastCanvasHeight = 0;
-
-	/** Пересобирает интерфейс под текущие категорию и выбор. */
+	/** Пересобирает интерфейс под текущие категорию, фильтр, выбор и страницу. */
 	private createUI(): void {
 		this.root.children = [];
 		const layout = new VerticalLayout();
-		layout.spacing = 10;
-		layout.padding = { top: 40, right: 20, bottom: 20, left: 20 };
+		layout.spacing = 6;
+		layout.padding = { top: 36, right: 12, bottom: 12, left: 12 };
 
 		const tabs = new HorizontalLayout();
-		tabs.spacing = 8;
+		tabs.spacing = 4;
 		for (const category of CATEGORIES) {
-			const button = new Button(category.title, 92, 28);
+			const button = new Button(category.title, 84, 24);
 			button.setOnClick(() => {
+				if (this.category === category.id) return;
 				this.category = category.id;
+				this.itemKind = 'all';
 				this.selected = null;
-				this.listScrollY = 0;
+				this.page = 0;
 				this.rebuild();
 			});
 			tabs.addChild(button);
 		}
 		layout.addChild(tabs);
 
+		if (this.category === 'item') {
+			const filters = new HorizontalLayout();
+			filters.spacing = 4;
+			for (const filter of ITEM_FILTERS) {
+				const active = this.itemKind === filter.id;
+				const button = new Button(
+					active ? `[${filter.title}]` : filter.title,
+					92,
+					22
+				);
+				button.setOnClick(() => {
+					if (this.itemKind === filter.id) return;
+					this.itemKind = filter.id;
+					this.selected = null;
+					this.page = 0;
+					this.rebuild();
+				});
+				filters.addChild(button);
+			}
+			layout.addChild(filters);
+		}
+
 		const body = new HorizontalLayout();
-		body.spacing = 16;
+		body.spacing = 10;
+
+		const entries = this.filteredEntries();
+		const pageCount = Math.max(1, Math.ceil(entries.length / PAGE_SIZE));
+		this.page = Math.max(0, Math.min(this.page, pageCount - 1));
+		const pageEntries = entries.slice(
+			this.page * PAGE_SIZE,
+			(this.page + 1) * PAGE_SIZE
+		);
 
 		const list = new VerticalLayout();
-		list.spacing = 6;
-		const entries = this.journal.entries(this.category);
-		for (const entry of entries) {
-			const badge = this.journal.isNew(entry.id) ? ' • новое' : '';
+		list.spacing = 3;
+		for (const entry of pageEntries) {
+			const badge = this.journal.isNew(entry.id) ? '  •  новое' : '';
 			const button = new Button(
 				entry.unlocked ? entry.name + badge : '???',
-				220,
-				26
+				170,
+				22
 			);
 			if (entry.unlocked) {
 				button.setOnClick(() => {
@@ -95,29 +154,46 @@ export class JournalWindow extends Window {
 			}
 			list.addChild(button);
 		}
-		const listViewportHeight = Math.min(400, this.lastCanvasHeight - 160);
-		const scrollArea = new ScrollContainer(230, listViewportHeight);
-		scrollArea.scrollY = this.listScrollY
-		scrollArea.addChild(list);
-		body.addChild(scrollArea);
-		this.scrollArea = scrollArea;
+		if (pageEntries.length === 0) {
+			list.addChild(new Label('Здесь пока пусто.'));
+		}
+
+		if (pageCount > 1) {
+			const pager = new HorizontalLayout();
+			pager.spacing = 4;
+			const prev = new Button('<', 28, 22);
+			prev.setOnClick(() => {
+				if (this.page > 0) {
+					this.page--;
+					this.rebuild();
+				}
+			});
+			const next = new Button('>', 28, 22);
+			next.setOnClick(() => {
+				if (this.page < pageCount - 1) {
+					this.page++;
+					this.rebuild();
+				}
+			});
+			const counter = new Label(`Страница ${this.page + 1} / ${pageCount}`);
+			counter.setFontSize(12);
+			counter.setColor('#94a3b8');
+			pager.addChild(prev);
+			pager.addChild(next);
+			pager.addChild(counter);
+			list.addChild(pager);
+		}
+
+		body.addChild(list);
 
 		const detail = new VerticalLayout();
-		detail.spacing = 8;
-		if (this.selected) {
-			const name = new Label(this.selected.name);
-			name.setFontSize(20);
-			detail.addChild(name);
-			detail.addChild(new Label(this.selected.description, 380));
-		} else {
-			detail.addChild(
-				new Label('Выберите запись из списка, чтобы прочитать описание.', 380)
-			);
-		}
+		detail.spacing = 4;
+		this.buildDetail(detail);
 		body.addChild(detail);
+
 		layout.addChild(body);
 
-		const back = new Button('Назад', 140, 30);
+		const back = new Button('Назад', 120, 26);
 		back.setOnClick(this.onBack);
 		layout.addChild(back);
 
@@ -126,10 +202,80 @@ export class JournalWindow extends Window {
 		this.centerWindow(this.lastCanvasWidth, this.lastCanvasHeight);
 	}
 
-	private rebuild(): void {
-		if (this.scrollArea) {
-			this.listScrollY = this.scrollArea.scrollY;
+	/** Правая карточка: лор, технические данные и статусы. */
+	private buildDetail(detail: VerticalLayout): void {
+		if (!this.selected) {
+			detail.addChild(
+				new Label(
+					'Выберите запись из списка, чтобы прочитать описание.',
+					280
+				)
+			);
+			return;
 		}
+
+		const name = new Label(this.selected.name, 280);
+		name.setFontSize(18);
+		detail.addChild(name);
+
+		if (this.selected.category === 'item') {
+			const definition = getItemDefinition(this.selected.id.slice(2));
+			if (definition?.kind) {
+				const kindLabel = new Label(KIND_TITLES[definition.kind], 280);
+				kindLabel.setFontSize(10);
+				kindLabel.setColor('#94a3b8');
+				detail.addChild(kindLabel);
+			}
+		}
+
+		const lore = new Label(this.selected.description, 280);
+		lore.setFontSize(11);
+		lore.setColor('#cbd5e1');
+		detail.addChild(lore);
+
+		if (this.selected.category !== 'item') return;
+
+		const definition = getItemDefinition(this.selected.id.slice(2));
+		if (!definition) return;
+		const stats = describeItemStats(definition.factory());
+		if (stats.lines.length === 0) return;
+
+		const header = new Label('Технические данные', 280);
+		header.setFontSize(13);
+		header.setColor('#fbbf24');
+		detail.addChild(header);
+
+		const statsLabel = new Label(stats.lines.join('\n'), 280);
+		statsLabel.setFontSize(11);
+		statsLabel.setColor('#e2e8f0');
+		detail.addChild(statsLabel);
+
+		const glossary = statusGlossary(stats.statuses);
+		if (glossary.length > 0) {
+			const statusHeader = new Label('Статусы', 280);
+			statusHeader.setFontSize(13);
+			statusHeader.setColor('#fbbf24');
+			detail.addChild(statusHeader);
+			const glossaryLabel = new Label(glossary.join('\n'), 280);
+			glossaryLabel.setFontSize(10);
+			glossaryLabel.setColor('#94a3b8');
+			detail.addChild(glossaryLabel);
+		}
+	}
+
+	/** Записи текущей категории с учётом подфильтра предметов. */
+	private filteredEntries(): (JournalEntry & { unlocked: boolean })[] {
+		const entries = this.journal.entries(this.category);
+		if (this.category !== 'item' || this.itemKind === 'all') {
+			return entries;
+		}
+		return entries.filter(
+			(entry) =>
+				getItemDefinition(entry.id.slice(2))?.kind === this.itemKind
+		);
+	}
+
+	private rebuild(): void {
 		this.createUI();
 	}
 }

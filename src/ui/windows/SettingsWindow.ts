@@ -139,6 +139,11 @@ export class SettingsWindow extends Window {
 		layout.addChild(this.toggleRow('Всплывающие тексты', 'floatingTexts'));
 		layout.addChild(this.toggleRow('Оверлей FPS/чанков', 'debugOverlay'));
 
+		const chipsHeader = new Label('Чипы');
+		chipsHeader.setFontSize(18);
+		layout.addChild(chipsHeader);
+		layout.addChild(this.chipActivationRow());
+
 		const back = new Button('Назад', 140, 30);
 		back.setOnClick(() => {
 			this.stopListening();
@@ -189,6 +194,36 @@ export class SettingsWindow extends Window {
 			this.commit();
 		});
 		row.addChild(button);
+		return row;
+	}
+
+	/** Строка выбора режима Shift для нескольких Dash-чипов. */
+	private chipActivationRow(): HorizontalLayout {
+		const row = new HorizontalLayout();
+		row.spacing = 8;
+		row.addChild(new Label('Активация Dash-чипов', 220));
+
+		const options: {
+			value: Settings['chipActivation'];
+			title: string;
+		}[] = [
+			{ value: 'sequential', title: 'Последовательно' },
+			{ value: 'parallel', title: 'Параллельно' },
+		];
+		for (const option of options) {
+			const active = this.settings.chipActivation === option.value;
+			const button = new Button(
+				active ? `[${option.title}]` : option.title,
+				130,
+				24
+			);
+			button.setOnClick(() => {
+				if (this.settings.chipActivation === option.value) return;
+				this.settings.chipActivation = option.value;
+				this.commit();
+			});
+			row.addChild(button);
+		}
 		return row;
 	}
 
