@@ -30,3 +30,6 @@ Thumbs.db
 
 # Coverage
 coverage/
+
+# локальные черновики девлога
+/devlog/
