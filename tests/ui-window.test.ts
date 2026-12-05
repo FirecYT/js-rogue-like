@@ -61,3 +61,31 @@ describe('Защита окна от зажатого клика', () => {
 		expect(window.clicks).toBe(1);
 	});
 });
+
+/**
+ * Колесо над окном принадлежит интерфейсу: камера мира не должна
+ * зумиться, пока курсор над меню.
+ */
+describe('Колесо над окном', () => {
+	it('не выпускает колесо наружу, если курсор внутри окна', () => {
+		const window = new TestWindow();
+		const input = mouse(false);
+		input.wheelDelta = 1;
+
+		window.update(input);
+
+		expect(input.wheelDelta).toBe(0);
+	});
+
+	it('оставляет колесо снаружи окна', () => {
+		const window = new TestWindow();
+		const input = mouse(false);
+		input.x = 500;
+		input.y = 500;
+		input.wheelDelta = 1;
+
+		window.update(input);
+
+		expect(input.wheelDelta).toBe(1);
+	});
+});

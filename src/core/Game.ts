@@ -110,11 +110,6 @@ export class Game {
 		camera.follow(controlled);
 		worldService.update(controlled.x, controlled.y);
 
-		// Зум колесом мыши (диапазон ограничен внутри Camera)
-		if (mouse.wheelDelta !== 0) {
-			camera.zoomBySteps(mouse.wheelDelta);
-		}
-
 		if (screenManager.isGamePaused()) {
 			systemManager.updateWhilePaused();
 		} else if (!frozen) {
@@ -122,6 +117,12 @@ export class Game {
 		}
 
 		screenManager.update();
+
+		// Зум колесом мыши (диапазон ограничен внутри Camera).
+		// Экранные окна и списки успевают «съесть» колесо выше.
+		if (mouse.wheelDelta !== 0) {
+			camera.zoomBySteps(mouse.wheelDelta);
+		}
 		const keyboard = Keyboard.getInstance();
 
 		// Esc: закрыть верхнее окно, иначе пауза (итогы не закрываются)

@@ -3,6 +3,7 @@ import { Label } from '../components/Label';
 import { Button } from '../components/Button';
 import { VerticalLayout } from '../containers/VerticalLayout';
 import { HorizontalLayout } from '../containers/HorizontalLayout';
+import { ScrollView } from '../containers/ScrollView';
 import type { JournalService, JournalEntry } from '../../services/JournalService';
 import {
 	getItemDefinition,
@@ -33,8 +34,14 @@ const ITEM_FILTERS: { id: 'all' | ItemKind; title: string }[] = [
 	{ id: 'chip', title: 'Чипы' },
 ];
 
-/** Записей на одной странице списка. */
-const PAGE_SIZE = 9;
+/** Ширина колонки со списком. */
+const LIST_WIDTH = 176;
+
+/** Ширина карточки описания. */
+const DETAIL_WIDTH = 286;
+
+/** Ширина кнопки списка (оставляем место под ползунок). */
+const LIST_BUTTON_WIDTH = LIST_WIDTH - 12;
 
 /** Названия видов предметов для карточки. */
 const KIND_TITLES: Record<ItemKind, string> = {
@@ -44,18 +51,22 @@ const KIND_TITLES: Record<ItemKind, string> = {
 };
 
 /**
- * Журнал мира: вкладки категорий, компактный постраничный список
- * (неоткрытые показаны как «???») и карточка с лором, техническими
- * данными и расшифровкой статусов.
+ * Журнал мира: вкладки категорий, прокручиваемый список записей
+ * (неоткрытые показаны как «???») и прокручиваемая карточка с лором,
+ * техническими данными и расшифровкой статусов.
  *
- * Категория предметов дополнительно фильтруется по виду и не растягивает
- * окно на сотни пикселей — вместо самодельного скролла используются страницы.
+ * Прокрутка — переиспользуемый `ScrollView`, поэтому длинные списки
+ * и длинные описания не растягивают окно.
  */
 export class JournalWindow extends Window {
 	private category: 'enemy' | 'boss' | 'npc' | 'item' | 'region' = 'enemy';
 	private itemKind: 'all' | ItemKind = 'all';
 	private selected: JournalEntry | null = null;
-	private page = 0;
+
+	private listScrollY = 0;
+	private detailScrollY = 0;
+	private listView: ScrollView | null = null;
+	private detailView: ScrollView | null = null;
 
 	private lastCanvasWidth = 0;
 	private lastCanvasHeight = 0;
@@ -80,7 +91,7 @@ export class JournalWindow extends Window {
 		this.createUI();
 	}
 
-	/** Пересобирает интерфейс под текущие категорию, фильтр, выбор и страницу. */
+	/** Пересобирает интерфейс под текущие категорию, фильтр и выбор. */
 	private createUI(): void {
 		this.root.children = [];
 		const layout = new VerticalLayout();
@@ -96,8 +107,9 @@ export class JournalWindow extends Window {
 				this.category = category.id;
 				this.itemKind = 'all';
 				this.selected = null;
-				this.page = 0;
-				this.rebuild();
+				this.listScrollY = 0;
+				this.detailScrollY = 0;
+				this.createUI();
 			});
 			tabs.addChild(button);
 		}
@@ -117,79 +129,63 @@ export class JournalWindow extends Window {
 					if (this.itemKind === filter.id) return;
 					this.itemKind = filter.id;
 					this.selected = null;
-					this.page = 0;
-					this.rebuild();
+					this.listScrollY = 0;
+					this.detailScrollY = 0;
+					this.createUI();
 				});
 				filters.addChild(button);
 			}
 			layout.addChild(filters);
 		}
 
+		const bodyHeight = Math.max(
+			180,
+			Math.min(340, this.lastCanvasHeight - 190)
+		);
+
 		const body = new HorizontalLayout();
 		body.spacing = 10;
 
-		const entries = this.filteredEntries();
-		const pageCount = Math.max(1, Math.ceil(entries.length / PAGE_SIZE));
-		this.page = Math.max(0, Math.min(this.page, pageCount - 1));
-		const pageEntries = entries.slice(
-			this.page * PAGE_SIZE,
-			(this.page + 1) * PAGE_SIZE
-		);
-
 		const list = new VerticalLayout();
 		list.spacing = 3;
-		for (const entry of pageEntries) {
+		const entries = this.filteredEntries();
+		for (const entry of entries) {
 			const badge = this.journal.isNew(entry.id) ? '  •  новое' : '';
 			const button = new Button(
 				entry.unlocked ? entry.name + badge : '???',
-				170,
+				LIST_BUTTON_WIDTH,
 				22
 			);
 			if (entry.unlocked) {
 				button.setOnClick(() => {
 					this.selected = entry;
 					this.journal.markRead(entry.id);
-					this.rebuild();
+					this.listScrollY = this.listView?.scrollY ?? 0;
+					this.detailScrollY = 0;
+					this.createUI();
 				});
 			}
 			list.addChild(button);
 		}
-		if (pageEntries.length === 0) {
+		if (entries.length === 0) {
 			list.addChild(new Label('Здесь пока пусто.'));
 		}
 
-		if (pageCount > 1) {
-			const pager = new HorizontalLayout();
-			pager.spacing = 4;
-			const prev = new Button('<', 28, 22);
-			prev.setOnClick(() => {
-				if (this.page > 0) {
-					this.page--;
-					this.rebuild();
-				}
-			});
-			const next = new Button('>', 28, 22);
-			next.setOnClick(() => {
-				if (this.page < pageCount - 1) {
-					this.page++;
-					this.rebuild();
-				}
-			});
-			const counter = new Label(`Страница ${this.page + 1} / ${pageCount}`);
-			counter.setFontSize(12);
-			counter.setColor('#94a3b8');
-			pager.addChild(prev);
-			pager.addChild(next);
-			pager.addChild(counter);
-			list.addChild(pager);
-		}
-
-		body.addChild(list);
+		const listView = new ScrollView(LIST_WIDTH, bodyHeight);
+		listView.setContent(list);
+		listView.scrollTo(this.listScrollY);
+		this.listView = listView;
+		body.addChild(listView);
 
 		const detail = new VerticalLayout();
 		detail.spacing = 4;
 		this.buildDetail(detail);
-		body.addChild(detail);
+
+		const detailView = new ScrollView(DETAIL_WIDTH, bodyHeight);
+		detailView.setContent(detail);
+		detailView.scrollTo(this.detailScrollY);
+		this.detailView = detailView;
+		body.addChild(detailView);
 
 		layout.addChild(body);
 
@@ -273,9 +269,5 @@ export class JournalWindow extends Window {
 			(entry) =>
 				getItemDefinition(entry.id.slice(2))?.kind === this.itemKind
 		);
-	}
-
-	private rebuild(): void {
-		this.createUI();
 	}
 }

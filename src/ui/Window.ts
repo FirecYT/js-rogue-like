@@ -59,6 +59,18 @@ export abstract class Window extends Component {
 
 		this.root.update(effectiveMouse, this.x, this.y);
 
+		// Колесо над окном принадлежит интерфейсу (спискам, ползункам),
+		// а не камере мира.
+		if (
+			mouse.wheelDelta !== 0 &&
+			mouse.x >= this.x &&
+			mouse.x <= this.x + this.width &&
+			mouse.y >= this.y &&
+			mouse.y <= this.y + this.height
+		) {
+			mouse.wheelDelta = 0;
+		}
+
 		// Обработка клика: только при переходе из не-нажатого в нажатое состояние
 		if (effectiveMouse.pressed && !this.wasPressed) {
 			this.handleClick?.(effectiveMouse.x, effectiveMouse.y);
@@ -83,8 +95,9 @@ export abstract class Window extends Component {
 		ctx.shadowOffsetX = 5;
 		ctx.shadowOffsetY = 5;
 
-		// Фон окна с закруглёнными углами
-		ctx.fillStyle = 'rgba(0, 0, 0, 0.85)';
+		// Фон окна с закруглёнными углами. Почти непрозрачный: иначе
+		// текст окна под ним (пауза → журнал) просвечивает сквозь карточку.
+		ctx.fillStyle = 'rgba(0, 0, 0, 0.97)';
 		this.roundRect(ctx, x, y, width, height, cornerRadius);
 		ctx.fill();
 
