@@ -5,6 +5,11 @@
  * изменил: использованные алтари, подобранные тайники и прилавки торговцев.
  * Сервис — единственный владелец этих дельт; системы читают и пишут через него.
  */
+import {
+	CONTRACT_STAGES,
+	type ContractStage,
+} from '../content/contracts';
+
 export interface WorldStateSnapshot {
 	/** id регионов, в которых алтарь уже пробуждён. */
 	altars: string[];
@@ -14,11 +19,19 @@ export interface WorldStateSnapshot {
 	traders: Record<string, (string | null)[]>;
 	/** Питание бункера: false — терминал уже выключен. */
 	bunkerPowered?: boolean;
+	/** Этап городского контракта на чёрный ящик. */
+	contract?: ContractStage;
 }
 
 /** Пустой снимок мира (новый забег). */
 export function emptyWorldState(): WorldStateSnapshot {
-	return { altars: [], looted: [], traders: {}, bunkerPowered: true };
+	return {
+		altars: [],
+		looted: [],
+		traders: {},
+		bunkerPowered: true,
+		contract: 'available',
+	};
 }
 
 /**
@@ -30,6 +43,7 @@ export class WorldStateService {
 	private readonly looted = new Set<string>();
 	private readonly traderOffers = new Map<string, (string | null)[]>();
 	private bunkerPowered = true;
+	private contract: ContractStage = 'available';
 
 	/**
 	 * Восстанавливает состояние из сохранения. Вызывается до генерации чанков,
@@ -41,6 +55,9 @@ export class WorldStateService {
 		this.looted.clear();
 		this.traderOffers.clear();
 		this.bunkerPowered = snapshot.bunkerPowered !== false;
+		this.contract = CONTRACT_STAGES.includes(snapshot.contract as ContractStage)
+			? (snapshot.contract as ContractStage)
+			: 'available';
 		for (const id of snapshot.altars) this.usedAltars.add(id);
 		for (const key of snapshot.looted) this.looted.add(key);
 		for (const [key, offers] of Object.entries(snapshot.traders)) {
@@ -60,6 +77,7 @@ export class WorldStateService {
 				[...this.traderOffers].map(([key, offers]) => [key, [...offers]])
 			),
 			bunkerPowered: this.bunkerPowered,
+			contract: this.contract,
 		};
 	}
 
@@ -108,5 +126,45 @@ export class WorldStateService {
 	/** Запоминает, что питание бункера отключено. */
 	markBunkerUnpowered(): void {
 		this.bunkerPowered = false;
+	}
+
+	/** Текущий этап контракта на чёрный ящик. */
+	getContractStage(): ContractStage {
+		return this.contract;
+	}
+
+	/**
+	 * Берёт контракт у городского брокера.
+	 * @returns true, если контракт был доступен и теперь взят
+	 */
+	acceptContract(): boolean {
+		if (this.contract !== 'available') return false;
+		this.contract = 'accepted';
+		return true;
+	}
+
+	/**
+	 * Игрок вынес чёрный ящик из бункера.
+	 * @returns true, если контракт был взят и ящик ещё не забран
+	 */
+	takeBlackBox(): boolean {
+		if (this.contract !== 'accepted') return false;
+		this.contract = 'box_taken';
+		return true;
+	}
+
+	/**
+	 * Сдаёт чёрный ящик брокеру.
+	 * @returns true, если контракт закрыт именно этим вызовом
+	 */
+	completeContract(): boolean {
+		if (this.contract !== 'box_taken') return false;
+		this.contract = 'completed';
+		return true;
+	}
+
+	/** Сброс контракта (новый забег пересоздаёт сервис, метод — для тестов). */
+	resetContract(): void {
+		this.contract = 'available';
 	}
 }

@@ -28,6 +28,7 @@ function sampleSave(): SaveData {
 			looted: ['1:2:loot'],
 			traders: { 'trader:10:20': ['pistol', null, 'dash'] },
 			bunkerPowered: true,
+			contract: 'accepted',
 		},
 		stats: { ticks: 10 } as SaveData['stats'],
 	};

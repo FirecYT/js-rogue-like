@@ -4,6 +4,7 @@ import {
 	emptyWorldState,
 	type WorldStateSnapshot,
 } from './WorldStateService';
+import { CONTRACT_STAGES, type ContractStage } from '../content/contracts';
 
 /** Инвентарь управляемой сущности в снимке забега. */
 export interface SavedInventory {
@@ -158,6 +159,9 @@ function readWorld(value: unknown): WorldStateSnapshot {
 		looted,
 		traders,
 		bunkerPowered: record.bunkerPowered !== false,
+		contract: CONTRACT_STAGES.includes(record.contract as ContractStage)
+			? (record.contract as ContractStage)
+			: 'available',
 	};
 }
 

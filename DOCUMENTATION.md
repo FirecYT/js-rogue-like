@@ -125,7 +125,7 @@ src/
 ├── controllers/             # ИИ и управление: FSM-враги, червь, турель, поселенец,
 │                            # сегмент, игрок (top-down и танковая схемы), чипы
 ├── entities/                # Entity (база), DeclarativeEntity (конвейер), Trader,
-│                            # Altar, пикапы, TrainingDummy
+│                            # ContractBroker, BlackBox, Altar, пикапы, TrainingDummy
 ├── components/              # GameObject, Inventory, Camera, Engine, Keyboard,
 │                            # MouseInput, Cooldown, FloatingText
 ├── items/                   # Item/Weapon/Chip/Modifier, CastState, каталоги
@@ -272,7 +272,7 @@ stats, createPauseWindow, createResultsWindow`.
 | `PickupSystem` | Pickup | Подбор пикапов на E; при занятых слотах — PickupWindow; эмитит `itemPicked` |
 | `InteractSystem` | Pickup | Ближайший `Interactable` в радиусе → подсказка `[E] <interactLabel>` в HUD; вызов `interact()` по E |
 | `EnemySpawnerSystem` | Spawner | Периодический спавн мобов вокруг игрока: интервал **180 кадров**, кольцо **300–500 px**, 6 попыток; 12% обычных врагов получают элитный аффикс (`content/elites.ts`: HP/скорость/урон/броня + цвет); фильтры: регион не `safe`, тайл проходим, вне безопасных зон (+**240 px** отступа для FSM-врагов — блуждающий патруль не заходит в дома); выбор `defId` по весам таблицы региона; в бункере учитывает питание: после отключения — двойной спавн на время тревоги, затем тишина |
-| `RegionFeatureSystem` | Spawner | Структуры по загрузке чанка: дома руин (поселенцы, торговцы, медики), ячейки города, алтари боссов в центрах алтарных регионов, терминал питания и камеры охраны в бункере, тайники лута, костры и бродячие мусорщики в диких регионах; безопасные зоны; объявление смены региона + открытие региона в журнале; скан встреч для журнала (см. §14); `debugStats` |
+| `RegionFeatureSystem` | Spawner | Структуры по загрузке чанка: дома руин (поселенцы, торговцы, медики), ячейки города, брокер и контракт на чёрный ящик, алтари боссов в центрах алтарных регионов, терминал питания и камеры охраны в бункере, тайники лута, костры и бродячие мусорщики в диких регионах; безопасные зоны; объявление смены региона + открытие региона в журнале; скан встреч для журнала (см. §14); `debugStats` |
 | `CleanupSystem` | Cleanup | Удаляет мёртвых из EntityWorld; защищает управляемую сущность и `persistent` |
 | `ProgressionSystem` | UI | Подписка на `entityKilled`: опыт управляемого-убийцы, всплывающий `+N`, LEVEL UP → LevelUpWindow |
 | `CutsceneSystem` | UI | Подписка на `cutsceneStart`: CutsceneWindow (пауза), далее — клик/E |
@@ -292,6 +292,7 @@ stats, createPauseWindow, createResultsWindow`.
 | `tryMove(x, y, nx, ny, w, h)` | Движение с коллизией о тайлы (скольжение вдоль стен) |
 | `hasLineOfSight(x1,y1,x2,y2,maxDist)` | Луч видимости (аггро, стрельба) |
 | `destroyTile(worldX, worldY)` | Разрушение тайла стены (→ пол): Destruct-модификатор, взрывы, червь |
+| `setTileAt(worldX, worldY, tile)` | Обратная установка тайла (гермодвери бункера) |
 | `getPassableNeighbors(...)` | Проходимые соседи тайла (для A*) |
 | `worldToTile / tileToWorld` | Преобразования координат |
 | `config` | `{ chunkSize: 16, tileSize: 32 }` |
@@ -386,7 +387,8 @@ totalTrades, totalPickups, bossesKilled }`.
   },
   level: number, experience: number, // прогресс сознания (переживает смену тела)
   world: { altars: string[], looted: string[], traders: Record<string, (string|null)[]>,
-           bunkerPowered?: boolean },
+           bunkerPowered?: boolean,
+           contract: 'available'|'accepted'|'box_taken'|'completed' },
   stats: RunStats }
 ```
 `listSlots(): SlotInfo[]` (`exists, date, level, ticks`) для окна выбора слота.
@@ -500,7 +502,9 @@ interface EntityDefinition {
 | `scavenger` | Мусорщик | 25 | 0.7 | 9 | player | — | settler (прогулки у точки спавна) | — | npc |
 
 Не-конвейерные NPC (отдельные классы, §12): `Trader` (бартер), `Medic`
-(полное лечение по E, перезарядка 900 кадров), `Altar` (призыв босса).
+(полное лечение по E, перезарядка 900 кадров), `ContractBroker` (выдаёт
+контракт на чёрный ящик), `BlackBox` (сюжетный объект бункера), `Altar`
+(призыв босса).
 
 ### Фазы glass_warden (`AiProfile.phases`)
 
@@ -947,11 +951,13 @@ API: `houseOfBlock(bx, by, runSeed)`, `housesForChunk(chunkX, chunkY, runSeed)`
 | Тайники лута | Во всех несейфовых регионах с непустым пулом и `lootChance` (0.05–0.12 на чанк): пикап случайного предмета из пула региона в проходимой точке чанка (до 10 попыток) |
 | Торговцы | `Trader` с 3 предложениями из `region.loot`; открытие окна → `n:trader` в журнал |
 | Медики | `Medic` в домах и городе: полное лечение по E, перезарядка 900 кадров; встреча/лечение → `n:medic` в журнал |
+| Брокер и контракт | В центральном чанке города — `ContractBroker` (один на город): выдаёт контракт на чёрный ящик, принимает его и выдаёт награду. Окно — `ContractWindow`, запись журнала `n:broker` |
+| Чёрный ящик | Если контракт взят, в зале Смотрителя (центральный чанк бункера) появляется `BlackBox`; забор по E переводит контракт в `box_taken`, после сдачи — `completed` |
 | Мусорщики | Бродячий NPC (`scavenger`, ai settler) в диких регионах с `scavengerChance`; journal-запись открывается сканом встреч |
 | Костры | `Campfire` в диких регионах с `campfireChance`: лечит команду player на 1 HP/30 кадров в радиусе 130 px |
 | Регион в журнале | Смена региона управляемой сущностью → `unlockRegion` + объявление названия (FloatingText + метка HUD) |
 | Скан встреч | Раз в 30 кадров: сущности с `definition.journal` (и медики) в радиусе 900 px от игрока открывают свою запись журнала (так открываются поселенцы и мусорщики — они спавнятся вместе с чанком, часто дальше 900 px от игрока) |
-| debugStats | `{ chunks, houses, traders, settlers, altars, loot, medics, scavengers, campfires }` → `__debug.zoneStats()` |
+| debugStats | `{ chunks, houses, traders, settlers, altars, loot, medics, scavengers, campfires, terminals, cameras, brokers, blackBoxes }` → `__debug.zoneStats()` |
 
 ---
 
@@ -1041,7 +1047,8 @@ totalDeaths, bestRunTicks, totalTrades, totalPickups, bossesKilled }`.
 его `definitionId`), позиция/HP/инвентарь, уровень и опыт сознания, статистика
 забега, seed мира и дельты мира (`WorldStateService`: использованные алтари,
 подобранные тайники, изменённые прилавки торговцев, отключённое питание
-бункера). Загрузка воссоздаёт мир из seed и накладывает дельты.
+бункера, этап контракта на чёрный ящик). Загрузка воссоздаёт мир из seed и
+накладывает дельты.
 
 ---
 
@@ -1218,6 +1225,7 @@ Teleport/Dash/Rebirth-чипы. При загрузке играет вступ�
 | `tests/armor.test.ts` | Броня: плоское вычитание, минимум 1 урона |
 | `tests/bunker.test.ts` | Питание бункера: одноразовое отключение, истечение тревоги, камеры (конус, стены, обесточивание) |
 | `tests/bunker-doors.test.ts` | Гермодвери: закрываются на тревоге и открываются после, внешние стены и арена не затрагиваются |
+| `tests/contract.test.ts` | Контракт на чёрный ящик: этапы по порядку, round-trip снимка мира, откат битого этапа, все награды есть в реестре предметов |
 | `tests/item-stats.test.ts` | Технические строки всех предметов реестра: урон/темп/снаряд, веер и отдача дробовика, статусы и энциклопедия, вклад модификаторов, кулдаун и эффект чипов |
 | `tests/dash-activation.test.ts` | Dash: последовательная цепочка (по одному рывку, ожидание активной фазы) и параллельный запуск с перемножением множителей |
 | `tests/ui-window.test.ts` | Защита окна от «зажатого» клика: отпускание кнопки, зажатой до открытия, не выбирает пункт; обычный клик работает; колесо над окном не уходит в камеру |

@@ -25,6 +25,8 @@ export interface EventMap {
 	itemPicked: { item: Item; by: Entity };
 	/** Завершён обмен бартера. */
 	barterCompleted: { offerId: string | null; playerId: string | null };
+	/** Городской контракт сдан: id выданной награды. */
+	contractCompleted: { rewardId: string | null };
 	/** Из мира поднят тайник с устойчивым ключом (для состояния мира). */
 	lootPicked: { key: string };
 	/** Эффект попал по сущности (для триггеров onHit). */

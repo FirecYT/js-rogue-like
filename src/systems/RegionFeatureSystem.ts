@@ -30,6 +30,15 @@ import {
 import { regionCenterTile } from '../map/generation/structures';
 import { PowerTerminal } from '../entities/PowerTerminal';
 import { SecurityCamera } from '../entities/SecurityCamera';
+import { ContractBroker } from '../entities/ContractBroker';
+import { BlackBox } from '../entities/BlackBox';
+import { ContractWindow } from '../ui/windows/ContractWindow';
+import {
+	BLACK_BOX_CONTRACT,
+	type ContractStage,
+} from '../content/contracts';
+import { isChip } from '../items/Chip';
+import { isModifier } from '../items/modifiers/Modifier';
 import type { BunkerPowerService } from '../services/BunkerPowerService';
 
 /** Радиус безопасной зоны дома (спавн врагов запрещён). */
@@ -50,6 +59,10 @@ export class RegionFeatureSystem implements ISystem {
 	private readonly houses = new Set<string>();
 	private readonly altars = new Set<string>();
 	private readonly bunkerTerminals = new Set<string>();
+	/** Регионы, где брокер уже поставлен (один на город). */
+	private readonly brokerRegions = new Set<string>();
+	/** Регионы, где чёрный ящик уже поставлен (один на бункер). */
+	private readonly blackBoxRegions = new Set<string>();
 	/** Счётчики для отладки и смоук-тестов. */
 	public debugStats = {
 		chunks: 0,
@@ -63,6 +76,8 @@ export class RegionFeatureSystem implements ISystem {
 		campfires: 0,
 		terminals: 0,
 		cameras: 0,
+		brokers: 0,
+		blackBoxes: 0,
 	};
 	private readonly safeZones: SafeZone[] = [];
 	private journalScanCooldown = 0;
@@ -259,6 +274,57 @@ export class RegionFeatureSystem implements ISystem {
 			}
 		}
 
+		// Городской брокер: один на город, в центральном чанке.
+		if (
+			region.id === 'city' &&
+			region.rect &&
+			!this.brokerRegions.has(region.id)
+		) {
+			const center = regionCenterTile(region.rect);
+			const ccx = Math.floor(center.x / 16);
+			const ccy = Math.floor(center.y / 16);
+			if (ccx === chunkX && ccy === chunkY) {
+				const spot = this.findPassableNear(
+					center.x * 32 + 16,
+					center.y * 32 + 16,
+					rng,
+					8
+				);
+				if (spot) {
+					this.brokerRegions.add(region.id);
+					const broker = new ContractBroker(spot.x, spot.y);
+					broker.onOpen = (opened, actor) =>
+						this.openContract(opened, actor);
+					this.entityWorld.spawn(broker);
+					this.debugStats.brokers++;
+				}
+			}
+		}
+
+		// Чёрный ящик: появляется в зале Смотрителя, только если контракт взят.
+		if (
+			region.id === 'bunker' &&
+			region.rect &&
+			this.worldState?.getContractStage() === 'accepted' &&
+			!this.blackBoxRegions.has(region.id)
+		) {
+			const center = regionCenterTile(region.rect);
+			const ccx = Math.floor(center.x / 16);
+			const ccy = Math.floor(center.y / 16);
+			if (ccx === chunkX && ccy === chunkY) {
+				const baseX = (center.x + 8) * 32 + 16;
+				const baseY = center.y * 32 + 16;
+				const spot = this.findPassableNear(baseX, baseY, rng, 3);
+				if (spot) {
+					this.blackBoxRegions.add(region.id);
+					const box = new BlackBox(spot.x, spot.y);
+					box.onTake = (taken, actor) => this.takeBlackBox(taken, actor);
+					this.entityWorld.spawn(box);
+					this.debugStats.blackBoxes++;
+				}
+			}
+		}
+
 		// Тайники лута: во всех регионах с непустым пулом и шансом спавна
 		// (раньше шаг жил только в ветке руин — остальные регионы оставались без лута)
 		const lootKey = `${chunkX}:${chunkY}:loot`;
@@ -449,6 +515,121 @@ export class RegionFeatureSystem implements ISystem {
 		this.screenManager.openWindow(win);
 	}
 
+	/**
+	 * Открывает окно городского контракта. Доступное действие зависит от
+	 * этапа: взять контракт, сдать ящик или просто закрыть.
+	 * @param broker - Городской брокер
+	 * @param actor - Управляемая сущность
+	 */
+	private openContract(broker: ContractBroker, actor: Entity): void {
+		this.journal?.unlock(BLACK_BOX_CONTRACT.journal.id);
+		const stage = this.worldState?.getContractStage() ?? 'available';
+		const action = this.contractAction(stage, actor);
+		const win = new ContractWindow(
+			stage,
+			this.engine.canvas.width,
+			this.engine.canvas.height,
+			action
+		);
+		win.setOnClose(() => this.screenManager.closeWindow(win));
+		this.screenManager.openWindow(win);
+	}
+
+	/**
+	 * Действие главной кнопки окна контракта для текущего этапа.
+	 * @param stage - Этап контракта
+	 * @param actor - Управляемая сущность
+	 */
+	private contractAction(
+		stage: ContractStage,
+		actor: Entity
+	): (() => void) | null {
+		if (stage === 'available') {
+			return () => {
+				if (!this.worldState?.acceptContract()) return;
+				this.floatingTextSystem.add(
+					new FloatingText(
+						actor.x,
+						actor.y - 40,
+						'Контракт взят: чёрный ящик в бункере',
+						160
+					)
+				);
+			};
+		}
+		if (stage === 'box_taken') {
+			return () => this.turnInContract(actor);
+		}
+		return null;
+	}
+
+	/**
+	 * Игрок забрал чёрный ящик из зала бункера.
+	 * @param box - Ящик
+	 * @param actor - Управляемая сущность
+	 */
+	private takeBlackBox(box: BlackBox, actor: Entity): void {
+		if (!this.worldState?.takeBlackBox()) return;
+		this.entityWorld.remove(box);
+		this.floatingTextSystem.add(
+			new FloatingText(actor.x, actor.y - 40, 'Чёрный ящик вынесен', 140)
+		);
+	}
+
+	/**
+	 * Сдача ящика брокеру: закрывает контракт и выдаёт награду.
+	 * @param actor - Управляемая сущность
+	 */
+	private turnInContract(actor: Entity): void {
+		if (!this.worldState?.completeContract()) return;
+		const rewards = BLACK_BOX_CONTRACT.rewards;
+		const rewardId =
+			rewards[Math.floor(Math.random() * rewards.length)] ?? null;
+		if (rewardId) {
+			const item = ITEM_DEFINITIONS[rewardId]?.factory();
+			if (item) this.giveItem(item, actor);
+		}
+		this.journal?.unlock(BLACK_BOX_CONTRACT.journal.id);
+		eventBus.emit('contractCompleted', { rewardId });
+		this.floatingTextSystem.add(
+			new FloatingText(actor.x, actor.y - 40, 'Контракт закрыт', 140)
+		);
+	}
+
+	/**
+	 * Кладёт награду в подходящий слот инвентаря или выбрасывает рядом.
+	 * @param item - Предмет награды
+	 * @param actor - Получатель
+	 */
+	private giveItem(item: Item, actor: Entity): void {
+		const inventory = actor.inventory;
+		if (isChip(item)) {
+			const leftover = inventory.addChip(item);
+			if (leftover) this.dropItem(leftover, actor);
+		} else if (isModifier(item)) {
+			const slots = inventory.weapon?.modifierSlots;
+			const index = slots?.findIndex((slot) => !slot) ?? -1;
+			if (slots && index >= 0) {
+				inventory.installModifier(item, index);
+			} else {
+				this.dropItem(item, actor);
+			}
+		} else {
+			this.dropItem(item, actor);
+		}
+		eventBus.emit('itemPicked', { item, by: actor });
+	}
+
+	/**
+	 * Выбрасывает предмет рядом с сущностью.
+	 * @param item - Предмет
+	 * @param from - Сущность, рядом с которой появляется пикап
+	 */
+	private dropItem(item: Item, from: Entity): void {
+		const pickup = createPickupFromItem(item, from.x, from.y);
+		this.entityWorld.spawn(pickup);
+	}
+
 	/** Мировое начало чанка в пикселях. */
 	private chunkOrigin(
 		chunkX: number,
@@ -477,6 +658,33 @@ export class RegionFeatureSystem implements ISystem {
 			const x = originX + rng.next() * size;
 			const y = originY + rng.next() * size;
 			if (this.worldService.isPassable(x, y)) return { x, y };
+		}
+		return null;
+	}
+
+	/**
+	 * Ищет проходимую точку в кольцах вокруг заданного центра.
+	 * @param cx - Центр поиска X
+	 * @param cy - Центр поиска Y
+	 * @param rng - Детерминированный генератор
+	 * @param radiusTiles - Максимальный радиус поиска в тайлах
+	 * @returns Точка или null
+	 */
+	private findPassableNear(
+		cx: number,
+		cy: number,
+		rng: SeededRandom,
+		radiusTiles: number
+	): { x: number; y: number } | null {
+		const tile = this.worldService.config.tileSize;
+		if (this.worldService.isPassable(cx, cy)) return { x: cx, y: cy };
+		for (let radius = 1; radius <= radiusTiles; radius++) {
+			for (let attempt = 0; attempt < 12; attempt++) {
+				const angle = rng.next() * Math.PI * 2;
+				const x = cx + Math.cos(angle) * radius * tile;
+				const y = cy + Math.sin(angle) * radius * tile;
+				if (this.worldService.isPassable(x, y)) return { x, y };
+			}
 		}
 		return null;
 	}

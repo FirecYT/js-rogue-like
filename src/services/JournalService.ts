@@ -11,6 +11,7 @@ import {
 	REGION_ORDER,
 } from '../content/regions/definitions';
 import { loadMeta, saveMeta, type MetaState } from './MetaStorage';
+import { BLACK_BOX_CONTRACT } from '../content/contracts';
 
 /** Статическая запись журнала о торговце (не сущность конвейера). */
 export const TRADER_JOURNAL = {
@@ -171,6 +172,11 @@ export class JournalService {
 				...MEDIC_JOURNAL,
 				category: 'npc',
 				unlocked: this.isUnlocked(MEDIC_JOURNAL.id),
+			});
+			result.push({
+				...BLACK_BOX_CONTRACT.journal,
+				category: 'npc',
+				unlocked: this.isUnlocked(BLACK_BOX_CONTRACT.journal.id),
 			});
 		}
 		return result;
