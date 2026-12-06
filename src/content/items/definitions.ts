@@ -8,6 +8,9 @@ import { BossCannonWeapon } from '../../items/weapons/BossCannonWeapon';
 import { MinigunWeapon } from '../../items/weapons/MinigunWeapon';
 import { RailgunWeapon } from '../../items/weapons/RailgunWeapon';
 import { PlasmaRifleWeapon } from '../../items/weapons/PlasmaRifleWeapon';
+import { BurstRifleWeapon } from '../../items/weapons/BurstRifleWeapon';
+import { ArcThrowerWeapon } from '../../items/weapons/ArcThrowerWeapon';
+import { NailgunWeapon } from '../../items/weapons/NailgunWeapon';
 import {
 	DamagePlusModifier,
 	DamageMultModifier,
@@ -33,6 +36,9 @@ import {
 	HitBurnModifier,
 	HitCorrosionModifier,
 	FifthShotNovaModifier,
+	HitSlowModifier,
+	ChipHasteModifier,
+	ThirdShotHealModifier,
 } from '../../items/modifiers/catalog';
 import { DashChip } from '../../items/chips/DashChip';
 import { TeleportChip } from '../../items/chips/TeleportChip';
@@ -143,6 +149,30 @@ export const ITEM_DEFINITIONS: Record<string, ItemJournalDefinition> = {
 		description:
 			'Плазменная винтовка пепельных пустошей: неторопливые сгустки света, которые почему-то всегда догоняют того, кто убегал. Работает даже под пеплом.',
 		factory: () => new PlasmaRifleWeapon(),
+	},
+	burst_rifle: {
+		id: 'burst_rifle',
+		kind: 'weapon',
+		name: 'Очередь',
+		description:
+			'Трёхпульный карабин смотрителей: короткая очередь узким веером — компромисс между честным пистолетом и дробовиком, который бьёт в упор. Экономит патроны ровно настолько, чтобы не думать о них вслух.',
+		factory: () => new BurstRifleWeapon(),
+	},
+	arc_thrower: {
+		id: 'arc_thrower',
+		kind: 'weapon',
+		name: 'Дуговой метатель',
+		description:
+			'Тяжёлый излучатель из кристальных залов: луч с врождённым разрядом, который перескакивает на соседей. Контур греется быстро и остывает неохотно — как и все, кто здесь работал.',
+		factory: () => new ArcThrowerWeapon(),
+	},
+	nailgun: {
+		id: 'nailgun',
+		kind: 'weapon',
+		name: 'Гвоздемёт',
+		description:
+			'Скорострельный гвоздемёт бункерных ремонтников: крошечный урон, огромный темп и нагрев. Верующие в калибр смеются, пока гвозди не заканчиваются вместе с ними.',
+		factory: () => new NailgunWeapon(),
 	},
 	mod_damage_plus: {
 		id: 'mod_damage_plus',
@@ -335,6 +365,30 @@ export const ITEM_DEFINITIONS: Record<string, ItemJournalDefinition> = {
 		description:
 			'Каждый пятый выстрел срывается в импульс вокруг стрелка. Считайте сами — или не считайте.',
 		factory: () => new FifthShotNovaModifier(),
+	},
+	mod_hit_slow: {
+		id: 'mod_hit_slow',
+		kind: 'modifier',
+		name: 'Тяжёлый контакт',
+		description:
+			'Попадание налипает на сочленения: цель двигается и стреляет медленнее. Чем чаще бьёшь, тем тяжелее ей даётся каждый шаг.',
+		factory: () => new HitSlowModifier(),
+	},
+	mod_chip_haste: {
+		id: 'mod_chip_haste',
+		kind: 'modifier',
+		name: 'Разгон контура',
+		description:
+			'Каждый чип на несколько секунд разгоняет носителя. Конденсаторы не одобряют, но кто их спрашивает.',
+		factory: () => new ChipHasteModifier(),
+	},
+	mod_third_shot_heal: {
+		id: 'mod_third_shot_heal',
+		kind: 'modifier',
+		name: 'Ровный ритм',
+		description:
+			'Каждый третий выстрел возвращает немного здоровья. Стрельба в ритм — почти медитация, только громче.',
+		factory: () => new ThirdShotHealModifier(),
 	},
 	dash: {
 		id: 'dash',

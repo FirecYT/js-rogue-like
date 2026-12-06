@@ -229,6 +229,46 @@ export class FifthShotNovaModifier extends TriggerModifier {
 	};
 }
 
+/** Попадание замедляет цель. */
+export class HitSlowModifier extends TriggerModifier {
+	id = 'mod_hit_slow';
+	name = 'Тяжёлый контакт';
+	description =
+		'Попадание налипает на сочленения: цель двигается и стреляет медленнее. Чем чаще бьёшь, тем тяжелее ей даётся каждый шаг.';
+	trigger: TriggerSpec = {
+		kind: 'onHit',
+		effect: 'applyStatus',
+		status: { id: 'slow', duration: 90, power: 1 },
+	};
+}
+
+/** Использование чипа разгоняет носителя. */
+export class ChipHasteModifier extends TriggerModifier {
+	id = 'mod_chip_haste';
+	name = 'Разгон контура';
+	description =
+		'Каждый чип на несколько секунд разгоняет носителя. Конденсаторы не одобряют, но кто их спрашивает.';
+	trigger: TriggerSpec = {
+		kind: 'onChipUse',
+		effect: 'selfStatus',
+		status: { id: 'haste', duration: 150, power: 1 },
+	};
+}
+
+/** Каждый третий выстрел подлечивает носителя. */
+export class ThirdShotHealModifier extends TriggerModifier {
+	id = 'mod_third_shot_heal';
+	name = 'Ровный ритм';
+	description =
+		'Каждый третий выстрел возвращает немного здоровья. Стрельба в ритм — почти медитация, только громче.';
+	trigger: TriggerSpec = {
+		kind: 'everyNthShot',
+		every: 3,
+		effect: 'heal',
+		amount: 10,
+	};
+}
+
 /**
  * Каталог карт модификаторов. Каждая карта изменяет поведение собственного
  * снаряда оружия; сам снаряд заменить нельзя.

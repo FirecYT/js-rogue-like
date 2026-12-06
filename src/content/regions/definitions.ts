@@ -21,6 +21,9 @@ import { TeleportChip } from '../../items/chips/TeleportChip';
 import { MinigunWeapon } from '../../items/weapons/MinigunWeapon';
 import { RailgunWeapon } from '../../items/weapons/RailgunWeapon';
 import { PlasmaRifleWeapon } from '../../items/weapons/PlasmaRifleWeapon';
+import { BurstRifleWeapon } from '../../items/weapons/BurstRifleWeapon';
+import { ArcThrowerWeapon } from '../../items/weapons/ArcThrowerWeapon';
+import { NailgunWeapon } from '../../items/weapons/NailgunWeapon';
 import {
 	HomingModifier,
 	SplitModifier,
@@ -39,6 +42,9 @@ import {
 	HitBurnModifier,
 	HitCorrosionModifier,
 	FifthShotNovaModifier,
+	HitSlowModifier,
+	ChipHasteModifier,
+	ThirdShotHealModifier,
 } from '../../items/modifiers/catalog';
 import { HealChip } from '../../items/chips/HealChip';
 import { ShieldChip } from '../../items/chips/ShieldChip';
@@ -186,6 +192,8 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 			() => new OverdriveChip(),
 			() => new PurgeChip(),
 			() => new EmergencyRepairChip(),
+			() => new BurstRifleWeapon(),
+			() => new ThirdShotHealModifier(),
 		],
 	},
 
@@ -237,6 +245,10 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 			() => new VolleyChip(),
 			() => new MinefieldChip(),
 			() => new BloodCircuitChip(),
+			() => new NailgunWeapon(),
+			() => new ArcThrowerWeapon(),
+			() => new HitSlowModifier(),
+			() => new ChipHasteModifier(),
 		],
 	},
 
@@ -271,6 +283,8 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 			() => new PhaseNovaChip(),
 			() => new AdrenalineChip(),
 			() => new SiphonChip(),
+			() => new ArcThrowerWeapon(),
+			() => new ChipHasteModifier(),
 		],
 	},
 
@@ -393,6 +407,7 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 			() => new PierceModifier(),
 			() => new BurnModifier(),
 			() => new GrenadeChip(),
+			() => new ThirdShotHealModifier(),
 		],
 	},
 
@@ -427,6 +442,8 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 			() => new HealChip(),
 			() => new KillHasteModifier(),
 			() => new HitBurnModifier(),
+			() => new BurstRifleWeapon(),
+			() => new HitSlowModifier(),
 		],
 		bossDefId: 'rust_worm',
 		imageTiles: true,

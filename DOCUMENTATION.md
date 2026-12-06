@@ -680,6 +680,9 @@ Shift → готовые чипы `dash`: **последовательно** (п
 | MinigunWeapon | `minigun` | 6 | 3 | bullet | раскрутка до +50% за 40 выстрелов, спад через 35 тиков; разброс 0.12 |
 | RailgunWeapon | `railgun` | 75 | 70 | laser | редкий тяжёлый луч; врождённая `corrosion`; заряд до +60% за 150 тиков |
 | PlasmaRifleWeapon | `plasma_rifle` | 40 | 30 | plasma | медленный крупный шар; врождённая `shock`; нагрев 12, остывание 2 |
+| BurstRifleWeapon | `burst_rifle` | 12 | 3 | bullet | короткая очередь из 3 пуль, веер 0.14; отдача 2 px |
+| ArcThrowerWeapon | `arc_thrower` | 50 | 12 | laser | тяжёлый луч; врождённая `shock`; нагрев 22, остывание 0.6, штраф 120 |
+| NailgunWeapon | `nailgun` | 6 | 2 | bullet | очень быстрый темп; разброс 0.08; нагрев 2.5, остывание 0.7 |
 
 ### Модификаторы (`items/modifiers/catalog.ts`)
 
@@ -709,6 +712,9 @@ Shift → готовые чипы `dash`: **последовательно** (п
 | HitBurnModifier | `mod_hit_burn` | триггер `onHit`: поджигает цель |
 | HitCorrosionModifier | `mod_hit_corrosion` | триггер `onHit`: накладывает коррозию |
 | FifthShotNovaModifier | `mod_fifth_shot_nova` | триггер `everyNthShot(5)`: взрыв 35 урона, радиус 140 |
+| HitSlowModifier | `mod_hit_slow` | триггер `onHit`: `slow` на 90 тиков |
+| ChipHasteModifier | `mod_chip_haste` | триггер `onChipUse`: самоналожение `haste` на 150 тиков |
+| ThirdShotHealModifier | `mod_third_shot_heal` | триггер `everyNthShot(3)`: +10 HP |
 
 ### Боевые статусы (`combat/Status.ts`)
 
