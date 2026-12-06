@@ -78,13 +78,20 @@ export class ProgressionSystem implements ISystem {
 
 			lvlUpWin.setOnChoose((choice) => {
 				// Выбранное улучшение реально применяется к сущности
-				options.find((upgrade) => upgrade.label === choice)?.apply(
-					controlled
+				const upgrade = options.find(
+					(option) => option.label === choice
 				);
+				upgrade?.apply(controlled);
 				this.screenManager.closeWindow(lvlUpWin);
 				this.floatingTextSystem.add(
 					new FloatingText(controlled.x, controlled.y, choice, 60)
 				);
+				eventBus.emit('levelUpChoice', {
+					entity: controlled,
+					upgradeId: upgrade?.id ?? '',
+					label: choice,
+					source: 'level',
+				});
 			});
 
 			this.screenManager.openWindow(lvlUpWin);

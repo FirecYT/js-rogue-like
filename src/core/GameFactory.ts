@@ -29,6 +29,10 @@ import { WormPlayerController } from '../controllers/WormPlayerController';
 import { RegionMap } from '../services/RegionMap';
 import { RegionFeatureSystem } from '../systems/RegionFeatureSystem';
 import { RegionHazardSystem } from '../systems/RegionHazardSystem';
+import {
+	ChoiceGateSystem,
+	type ChoiceGateSummary,
+} from '../systems/ChoiceGateSystem';
 import type { BootOptions } from './BootOptions';
 import { navigateTo } from './BootOptions';
 import { GameFlow } from './GameFlow';
@@ -94,6 +98,8 @@ export interface GameDebugHooks {
 			debris: number;
 		};
 	};
+	/** Темп осмысленных выборов (смоук-тесты гейта). */
+	choiceGate: () => ChoiceGateSummary;
 	/** Выдать тестовый чип управляемой сущности (только debug-сцена). */
 	giveChip: (id: 'dash') => void;
 	/** Выдать тестовый модификатор в слот 0 (только debug-сцена). */
@@ -414,6 +420,15 @@ export class GameFactory {
 			effectSystem
 		);
 		systemManager.register(hazardSystem);
+		const choiceGateSystem = new ChoiceGateSystem(
+			entityWorld,
+			worldService,
+			screenManager,
+			engine,
+			floatingTextSystem,
+			getControlled
+		);
+		systemManager.register(choiceGateSystem);
 		systemManager.register(stats);
 		systemManager.register(
 			new EnemySpawnerSystem(
@@ -509,6 +524,7 @@ export class GameFactory {
 					...regionFeatureSystem.debugStats,
 					hazards: { ...hazardSystem.debugStats },
 				}),
+				choiceGate: () => choiceGateSystem.getSummary(),
 				giveChip: (id: 'dash') => {
 					if (id === 'dash') {
 						getControlled().inventory.addChip(new DashChip());

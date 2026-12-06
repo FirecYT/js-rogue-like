@@ -27,6 +27,13 @@ export interface EventMap {
 	barterCompleted: { offerId: string | null; playerId: string | null };
 	/** Городской контракт сдан: id выданной награды. */
 	contractCompleted: { rewardId: string | null };
+	/** Осмысленный выбор сделан: повышение уровня или обломок памяти. */
+	levelUpChoice: {
+		entity: Entity;
+		upgradeId: string;
+		label: string;
+		source: 'level' | 'cache';
+	};
 	/** Из мира поднят тайник с устойчивым ключом (для состояния мира). */
 	lootPicked: { key: string };
 	/** Эффект попал по сущности (для триггеров onHit). */

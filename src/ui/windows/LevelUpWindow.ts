@@ -15,8 +15,14 @@ export class LevelUpWindow extends Window {
 	 * @param options Массив вариантов улучшений
 	 * @param canvasWidth Ширина канваса
 	 * @param canvasHeight Высота канваса
+	 * @param title Заголовок окна (по умолчанию — повышение уровня)
 	 */
-	constructor(options: string[], canvasWidth: number, canvasHeight: number) {
+	constructor(
+		options: string[],
+		canvasWidth: number,
+		canvasHeight: number,
+		title = 'Повышение уровня!'
+	) {
 		super();
 
 		this.options = options;
@@ -25,7 +31,7 @@ export class LevelUpWindow extends Window {
 		this.y = (canvasHeight - 300) / 2;
 		this.width = 360;
 		this.height = 300;
-		this.title = 'Повышение уровня!';
+		this.title = title;
 		this.causesPause = true;
 
 		this.createUI();

@@ -12,6 +12,11 @@ export interface UpgradeOption {
 	label: string;
 	/** Если улучшение выдаёт мутацию — её id (для защиты от повторов). */
 	mutation?: MutationId;
+	/**
+	 * Улучшение с ценой: даёт заметный бонус, но чем-то платит.
+	 * Только такие программы предлагает обломок памяти.
+	 */
+	tradeoff?: boolean;
 	/** Применяет улучшение к сущности. */
 	apply(entity: Entity): void;
 }
@@ -63,6 +68,7 @@ export const LEVEL_UP_UPGRADES: readonly UpgradeOption[] = [
 	{
 		id: 'glass_cannon',
 		label: 'Стеклянная пушка: урон +35%, HP −60',
+		tradeoff: true,
 		apply: (entity) => {
 			scaleDamage(entity, 1.35);
 			entity.maxHP = Math.max(30, entity.maxHP - 60);
@@ -72,6 +78,7 @@ export const LEVEL_UP_UPGRADES: readonly UpgradeOption[] = [
 	{
 		id: 'berserk',
 		label: 'Ярость: урон +20%, HP −30',
+		tradeoff: true,
 		apply: (entity) => {
 			scaleDamage(entity, 1.2);
 			entity.maxHP = Math.max(30, entity.maxHP - 30);
@@ -81,6 +88,7 @@ export const LEVEL_UP_UPGRADES: readonly UpgradeOption[] = [
 	{
 		id: 'plating',
 		label: 'Пластины: HP +30, скорость −8%',
+		tradeoff: true,
 		apply: (entity) => {
 			entity.maxHP += 30;
 			entity.heal(30);
@@ -90,6 +98,7 @@ export const LEVEL_UP_UPGRADES: readonly UpgradeOption[] = [
 	{
 		id: 'overclock',
 		label: 'Разгон: перезарядка −20%, урон −10%',
+		tradeoff: true,
 		apply: (entity) => {
 			scaleFireRate(entity, 0.8);
 			scaleDamage(entity, 0.9);
@@ -99,40 +108,51 @@ export const LEVEL_UP_UPGRADES: readonly UpgradeOption[] = [
 		id: 'mutation_acid_blood',
 		label: 'Кислотная кровь: HP −15%, кислота в ответ',
 		mutation: 'acid_blood',
+		tradeoff: true,
 		apply: (entity) => applyMutation(entity, 'acid_blood'),
 	},
 	{
 		id: 'mutation_regeneration',
 		label: 'Регенерация: HP −20%, лечение вне боя',
 		mutation: 'regeneration',
+		tradeoff: true,
 		apply: (entity) => applyMutation(entity, 'regeneration'),
 	},
 	{
 		id: 'mutation_chitin',
 		label: 'Хитин: +5 брони, скорость −12%',
 		mutation: 'chitin',
+		tradeoff: true,
 		apply: (entity) => applyMutation(entity, 'chitin'),
 	},
 ];
+
+/**
+ * Программы с ценой: их предлагает обломок памяти как страховка темпа.
+ * Обычное повышение уровня по-прежнему может выдать любую программу пула.
+ */
+export const PRICED_UPGRADES: readonly UpgradeOption[] = LEVEL_UP_UPGRADES.filter(
+	(option) => option.tradeoff
+);
 
 /**
  * Выбирает до `count` уникальных улучшений из пула.
  * @param count - Сколько вариантов предложить
  * @param rng - Источник случайности (для тестов)
  * @param exclude - id уже полученных улучшений (мутации не предлагаются дважды)
+ * @param pool - Пул, из которого выбирать (по умолчанию все программы уровня)
  */
 export function pickLevelUpOptions(
 	count = 4,
 	rng: () => number = Math.random,
-	exclude: ReadonlySet<string> = new Set()
+	exclude: ReadonlySet<string> = new Set(),
+	pool: readonly UpgradeOption[] = LEVEL_UP_UPGRADES
 ): UpgradeOption[] {
-	const pool = LEVEL_UP_UPGRADES.filter(
-		(option) => !exclude.has(option.id)
-	);
+	const candidates = pool.filter((option) => !exclude.has(option.id));
 	const picked: UpgradeOption[] = [];
-	while (picked.length < Math.min(count, pool.length)) {
-		const index = Math.floor(rng() * pool.length);
-		const [option] = pool.splice(index, 1);
+	while (picked.length < Math.min(count, candidates.length)) {
+		const index = Math.floor(rng() * candidates.length);
+		const [option] = candidates.splice(index, 1);
 		picked.push(option);
 	}
 	return picked;
