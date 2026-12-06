@@ -3,6 +3,7 @@ import Player from '../src/Player';
 import { EntityWorld } from '../src/core/EntityWorld';
 import { StatusEffectSystem } from '../src/systems/StatusEffectSystem';
 import { STATUS_DEFINITIONS } from '../src/combat/Status';
+import { ExplosionEffect } from '../src/effects/ExplosionEffect';
 
 /**
  * Боевые статусы: стаки, замедление, усиление урона, горение и цепной шок.
@@ -39,8 +40,7 @@ describe('Боевые статусы', () => {
 		);
 	});
 
-	it('горение тикает уроном, шок бьёт по соседям', () => {
-		const world = new EntityWorld();
+	it('горение тикает уроном, шок бьёт по соседям', () => {		const world = new EntityWorld();
 		const burning = new Player(0, 0);
 		const shocked = new Player(200, 0);
 		const neighbour = new Player(240, 0);
@@ -59,5 +59,20 @@ describe('Боевые статусы', () => {
 
 		expect(burning.getHP()).toBeLessThan(burnHp);
 		expect(neighbour.getHP()).toBeLessThan(neighbourHp);
+	});
+
+	it('взрыв контузит: накладывает короткое оглушение', () => {
+		const world = new EntityWorld();
+		const attacker = new Player(0, 0);
+		const target = new Player(40, 0);
+		target.team = 'enemy';
+		world.spawn(attacker);
+		world.spawn(target);
+
+		const explosion = new ExplosionEffect(target.x, target.y, attacker, 1, 60);
+		for (let i = 0; i < 12; i++) explosion.update([...world.all]);
+
+		expect(target.hasStatus('stun')).toBe(true);
+		expect(target.speed).toBe(0);
 	});
 });

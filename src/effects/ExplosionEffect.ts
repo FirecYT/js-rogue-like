@@ -45,6 +45,13 @@ export class ExplosionEffect extends Effect {
 				if (dist < this.radius) {
 					entity.takeDamage(this.damage, this.source);
 					this.applyStatuses(entity);
+					// Любой взрыв контузит: короткое оглушение поверх
+					// статусов источника. Это делает ракеты и гранаты
+					// инструментом контроля, а не только уроном.
+					entity.applyStatus(
+						{ id: 'stun', duration: 20, power: 1 },
+						this.source
+					);
 					this.onHit?.(entity);
 				}
 			}

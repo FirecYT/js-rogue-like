@@ -99,7 +99,8 @@ export const STATUS_DEFINITIONS: Record<StatusId, StatusDefinition> = {
 	},
 	stun: {
 		name: 'Оглушение',
-		description: 'Полностью обездвиживает носителя на время действия.',
+		description:
+			'Полностью обездвиживает носителя на время действия. Взрывы контузят всех в радиусе на 0.33 с.',
 		maxStacks: 1,
 		defaultDuration: 45,
 		tickInterval: 0,
