@@ -34,11 +34,13 @@ import {
 	type ChoiceGateSummary,
 } from '../systems/ChoiceGateSystem';
 import type { BootOptions } from './BootOptions';
+import type { ThreatScale } from '../content/threat';
 import { navigateTo } from './BootOptions';
 import { GameFlow } from './GameFlow';
 import { eventBus } from '../events/EventBus';
 import { JournalService } from '../services/JournalService';
 import { StatsService } from '../services/StatsService';
+import { ThreatService } from '../services/ThreatService';
 import {
 	loadSave,
 	saveSave,
@@ -102,6 +104,8 @@ export interface GameDebugHooks {
 	};
 	/** Темп осмысленных выборов (смоук-тесты гейта). */
 	choiceGate: () => ChoiceGateSummary;
+	/** Текущая угроза долгого забега. */
+	threat: () => ThreatScale;
 	/** Запас лома (смоук-тесты экономики). */
 	scrap: () => number;
 	/** Выдать тестовый лом (только debug-сцена). */
@@ -306,6 +310,9 @@ export class GameFactory {
 		const journal = new JournalService();
 		const stats = new StatsService(getControlled);
 		if (saveData) stats.restoreRun(saveData.stats);
+		// Угроза считается по длительности забега: после загрузки сейва
+		// давление сохраняется без отдельного поля.
+		const threat = new ThreatService(() => stats.getRunStats().ticks);
 
 		// Журнал: подбор предметов, убийства и бартер открывают записи
 		eventBus.on('itemPicked', ({ item }) => journal.unlockItem(item.id));
@@ -459,6 +466,7 @@ export class GameFactory {
 				regionMap,
 				entityFactory,
 				() => regionFeatureSystem.getSafeZones(),
+				threat,
 				bunkerPower
 			)
 		);
@@ -518,6 +526,7 @@ export class GameFactory {
 		// 8. Настройка HUD
 		screenManager.getHud().setPlayerProgression(playerProgression);
 		screenManager.getHud().setScrapGetter(() => economy.getScrap());
+		screenManager.getHud().setThreatGetter(() => threat.getLevel());
 		screenManager.getHud().setPickupInRangeGetter(() => pickupSystem.getPickupInRange());
 		screenManager.getHud().setInteractInRangeGetter(() =>
 			interactSystem.getInteractInRange()
@@ -547,6 +556,7 @@ export class GameFactory {
 					hazards: { ...hazardSystem.debugStats },
 				}),
 				choiceGate: () => choiceGateSystem.getSummary(),
+				threat: () => threat.getScale(),
 				scrap: () => economy.getScrap(),
 				giveScrap: (amount: number) => {
 					economy.addScrap(amount);

@@ -50,6 +50,7 @@ export class HudScreen extends Component {
 	private readonly interactHintLabel = new Label('');
 	private readonly statusStrip = new StatusStrip();
 	private scrapGetter: (() => number) | null = null;
+	private threatGetter: (() => number) | null = null;
 
 	constructor(engine: Engine, getControlledEntity: () => Entity) {
 		super();
@@ -125,6 +126,14 @@ export class HudScreen extends Component {
 	 */
 	setScrapGetter(getter: () => number): void {
 		this.scrapGetter = getter;
+	}
+
+	/**
+	 * Устанавливает геттер шага угрозы забега.
+	 * @param getter - Функция, возвращающая текущий шаг (0..12)
+	 */
+	setThreatGetter(getter: () => number): void {
+		this.threatGetter = getter;
 	}
 
 	/**
@@ -309,6 +318,7 @@ export class HudScreen extends Component {
 		this.renderExperienceBar(ctx);
 		this.renderHealthBar(ctx, entity);
 		this.renderScrap(ctx);
+		this.renderThreat(ctx);
 		this.renderWeaponState(ctx, entity);
 		this.weaponBar.render(ctx, 0, 0);
 
@@ -354,6 +364,22 @@ export class HudScreen extends Component {
 		ctx.textAlign = 'left';
 		ctx.textBaseline = 'top';
 		ctx.fillText(`Лом: ${this.scrapGetter()}`, 12, y);
+	}
+
+	/**
+	 * Шаг угрозы под запасом лома: чем дольше забег, тем злее мир.
+	 * @param ctx - Контекст канваса
+	 */
+	private renderThreat(ctx: CanvasRenderingContext2D): void {
+		if (!this.threatGetter) return;
+		const level = this.threatGetter();
+		const y =
+			(this.zoneName && settingsState.current.hud.zoneLabel ? 46 : 26) + 18;
+		ctx.fillStyle = level <= 3 ? '#86efac' : level <= 7 ? '#fbbf24' : '#f87171';
+		ctx.font = '13px Arial';
+		ctx.textAlign = 'left';
+		ctx.textBaseline = 'top';
+		ctx.fillText(`Угроза: ${level} / 12`, 12, y);
 	}
 
 	/**

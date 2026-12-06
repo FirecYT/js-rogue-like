@@ -10,7 +10,9 @@ import { getEntityDefinition } from '../content/entities/definitions';
 import { DeclarativeEntity } from '../entities/DeclarativeEntity';
 import { EnemyFsmController } from '../controllers/EnemyFsmController';
 import type { BunkerPowerService } from '../services/BunkerPowerService';
-import { applyRandomEliteAffix, ELITE_CHANCE } from '../content/elites';
+import type { ThreatService } from '../services/ThreatService';
+import { applyRandomEliteAffix } from '../content/elites';
+import { applyThreatScale } from '../content/threat';
 
 /** Точка безопасной зоны (торговца): спавн врагов рядом запрещён. */
 export interface SafeZone {
@@ -28,8 +30,6 @@ export class EnemySpawnerSystem implements ISystem {
 	public readonly phase = UpdatePhase.Spawner;
 	public enabled = true;
 
-	/** Интервал спавна в кадрах (3 секунды при 60 FPS). */
-	private static readonly SPAWN_INTERVAL = 180;
 	/** Минимальная дистанция спавна от игрока. */
 	private static readonly MIN_SPAWN_DISTANCE = 300;
 	/** Максимальная дистанция спавна от игрока. */
@@ -48,6 +48,8 @@ export class EnemySpawnerSystem implements ISystem {
 	 * @param regionMap - Карта регионов: таблица спавна текущего региона
 	 * @param entityFactory - Конвейер сущностей для создания мобов
 	 * @param getSafeZones - Безопасные зоны торговцев
+	 * @param threat - Кривая опасности долгого забега
+	 * @param bunkerPower - Питание и тревога бункера
 	 */
 	constructor(
 		private readonly getTarget: () => Entity,
@@ -56,6 +58,7 @@ export class EnemySpawnerSystem implements ISystem {
 		private readonly regionMap: RegionMap,
 		private readonly entityFactory: EntityFactory,
 		private readonly getSafeZones: () => readonly SafeZone[],
+		private readonly threat: ThreatService,
 		private readonly bunkerPower?: BunkerPowerService
 	) {}
 
@@ -66,7 +69,9 @@ export class EnemySpawnerSystem implements ISystem {
 		this.bunkerPower?.tick();
 		this.spawnCooldown--;
 		if (this.spawnCooldown > 0) return;
-		this.spawnCooldown = EnemySpawnerSystem.SPAWN_INTERVAL;
+		// Долгий забег: мир сгущается, волны приходят чаще.
+		const scale = this.threat.getScale();
+		this.spawnCooldown = scale.spawnInterval;
 
 		const target = this.getTarget();
 		// Деспавн далёких спокойных врагов: они не должны копиться вечно.
@@ -88,7 +93,7 @@ export class EnemySpawnerSystem implements ISystem {
 		}
 
 		for (let i = 0; i < spawnCount; i++) {
-			this.spawnOne(region.spawns, target);
+			this.spawnOne(region.spawns, target, scale.eliteChance);
 		}
 	}
 
@@ -96,10 +101,12 @@ export class EnemySpawnerSystem implements ISystem {
 	 * Спавнит одного врага из таблицы региона в проходимой точке кольца.
 	 * @param spawns - Таблица спавна региона
 	 * @param target - Точка, вокруг которой спавним
+	 * @param eliteChance - Шанс элиты с учётом угрозы забега
 	 */
 	private spawnOne(
 		spawns: readonly RegionSpawnEntry[],
-		target: Entity
+		target: Entity,
+		eliteChance: number
 	): void {
 		const defId = this.pickSpawn(spawns);
 		if (!defId) return;
@@ -121,7 +128,10 @@ export class EnemySpawnerSystem implements ISystem {
 			if (this.inSafeZone(x, y, safeMargin)) continue;
 
 			const spawned = this.entityFactory.spawn(defId, x, y);
-			if (Math.random() < ELITE_CHANCE) {
+			// Сначала угроза забега, потом элита: аффиксы умножаются поверх
+			// базовых характеристик волны, а не наоборот.
+			applyThreatScale(spawned, this.threat.getScale());
+			if (Math.random() < eliteChance) {
 				applyRandomEliteAffix(spawned);
 			}
 			return;
