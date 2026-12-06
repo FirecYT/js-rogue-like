@@ -28,6 +28,7 @@ import { DeclarativeEntity } from '../entities/DeclarativeEntity';
 import { WormPlayerController } from '../controllers/WormPlayerController';
 import { RegionMap } from '../services/RegionMap';
 import { RegionFeatureSystem } from '../systems/RegionFeatureSystem';
+import { RegionHazardSystem } from '../systems/RegionHazardSystem';
 import type { BootOptions } from './BootOptions';
 import { navigateTo } from './BootOptions';
 import { GameFlow } from './GameFlow';
@@ -85,6 +86,13 @@ export interface GameDebugHooks {
 		altars: number;
 		traders: number;
 		loot: number;
+		hazards: {
+			crystals: number;
+			glass: number;
+			ice: number;
+			ash: number;
+			debris: number;
+		};
 	};
 	/** Выдать тестовый чип управляемой сущности (только debug-сцена). */
 	giveChip: (id: 'dash') => void;
@@ -398,6 +406,14 @@ export class GameFactory {
 			bunkerPower
 		);
 		systemManager.register(regionFeatureSystem);
+		const hazardSystem = new RegionHazardSystem(
+			entityWorld,
+			worldService,
+			regionMap,
+			runSeed,
+			effectSystem
+		);
+		systemManager.register(hazardSystem);
 		systemManager.register(stats);
 		systemManager.register(
 			new EnemySpawnerSystem(
@@ -489,7 +505,10 @@ export class GameFactory {
 				worldService,
 				housesAt: (chunkX: number, chunkY: number) =>
 					housesForChunk(chunkX, chunkY, runSeed),
-				zoneStats: () => regionFeatureSystem.debugStats,
+				zoneStats: () => ({
+					...regionFeatureSystem.debugStats,
+					hazards: { ...hazardSystem.debugStats },
+				}),
 				giveChip: (id: 'dash') => {
 					if (id === 'dash') {
 						getControlled().inventory.addChip(new DashChip());
