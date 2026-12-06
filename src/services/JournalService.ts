@@ -29,6 +29,22 @@ export const MEDIC_JOURNAL = {
 		'Медик восстановленных домов: бывший фельдшер шахт, который штопает всех подряд — смотрителей, поселенцев, случайных мусорщиков. Берёт не деньгами и не вещами, а ожиданием: после приёма ему нужно отдышаться.',
 };
 
+/** Статическая запись журнала о городском ремонтнике. */
+export const MECHANIC_JOURNAL = {
+	id: 'n:mechanic',
+	name: 'Городской ремонтник',
+	description:
+		'Ремонтник городской мастерской: чинит тела по счётчику недостающего здоровья и берёт за это ломом. За отдельную плату наваривает на корпус лишний слой — говорит, что это не броня, а «запас на будущее». После перерождения всё равно смотрит на тебя как на чужой механизм.',
+};
+
+/** Статическая запись журнала о скупщике лома. */
+export const SALVAGER_JOURNAL = {
+	id: 'n:salvager',
+	name: 'Скупщик лома',
+	description:
+		'Скупщик у городских ворот: принимает всё, что ещё можно переплавить, и платит ломом. Не интересуется, откуда вещь и чья она была. За проданный ствол оставляет табельный пистолет — «чтобы клиент не ушёл без работы».',
+};
+
 /** Запись списка журнала с категорией. */
 export interface JournalEntry {
 	id: string;
@@ -172,6 +188,16 @@ export class JournalService {
 				...MEDIC_JOURNAL,
 				category: 'npc',
 				unlocked: this.isUnlocked(MEDIC_JOURNAL.id),
+			});
+			result.push({
+				...MECHANIC_JOURNAL,
+				category: 'npc',
+				unlocked: this.isUnlocked(MECHANIC_JOURNAL.id),
+			});
+			result.push({
+				...SALVAGER_JOURNAL,
+				category: 'npc',
+				unlocked: this.isUnlocked(SALVAGER_JOURNAL.id),
 			});
 			result.push({
 				...BLACK_BOX_CONTRACT.journal,

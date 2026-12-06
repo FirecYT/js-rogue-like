@@ -37,6 +37,10 @@ export interface SaveData {
 	/** Уровень и опыт сознания (переживают смену тела). */
 	level: number;
 	experience: number;
+	/** Лом забега: валюта города, переживает смену тела. */
+	scrap?: number;
+	/** Сколько раз корпус уже укрепляли в городе. */
+	upgrades?: number;
 	/** Дельты мира: алтари, лут, прилавки. */
 	world: WorldStateSnapshot;
 	stats: RunStats;
@@ -118,6 +122,11 @@ function isNumber(value: unknown): value is number {
 	return typeof value === 'number' && Number.isFinite(value);
 }
 
+/** Читает неотрицательное целое (лом, укрепления). */
+function readCount(value: unknown): number {
+	return isNumber(value) ? Math.max(0, Math.floor(value)) : 0;
+}
+
 /** Приводит значение к строке или null. */
 function stringOrNull(value: unknown): string | null {
 	return typeof value === 'string' ? value : null;
@@ -193,6 +202,8 @@ function migrateV1(data: Record<string, unknown>): SaveData | null {
 		},
 		level: isNumber(player.level) ? player.level : 1,
 		experience: isNumber(player.experience) ? player.experience : 0,
+		scrap: 0,
+		upgrades: 0,
 		world: emptyWorldState(),
 		stats: (isRecord(data.stats) ? data.stats : {}) as unknown as RunStats,
 	};
@@ -224,6 +235,8 @@ function validateV2(data: Record<string, unknown>): SaveData | null {
 		},
 		level: isNumber(data.level) ? data.level : 1,
 		experience: isNumber(data.experience) ? data.experience : 0,
+		scrap: readCount(data.scrap),
+		upgrades: readCount(data.upgrades),
 		world: readWorld(data.world),
 		stats: (isRecord(data.stats) ? data.stats : {}) as unknown as RunStats,
 	};

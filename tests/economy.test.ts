@@ -1,0 +1,128 @@
+import { describe, expect, it } from 'vitest';
+import Entity from '../src/entities/Entity';
+import { EconomyService } from '../src/services/EconomyService';
+import { killScrap } from '../src/content/economy';
+import { PistolWeapon } from '../src/items/weapons/PistolWeapon';
+import { DamagePlusModifier } from '../src/items/modifiers/catalog';
+import { HealChip } from '../src/items/chips/HealChip';
+
+/** Тело-заглушка без рендера: только HP и инвентарь. */
+class TestBody extends Entity {
+	constructor(hp = 100) {
+		super(0, 0, hp);
+		this.team = 'player';
+	}
+	render(): void {}
+}
+
+/**
+ * Экономика города: лом за убийства, ремонт тела, укрепление корпуса
+ * и скупка добычи.
+ */
+describe('Экономика лома', () => {
+	it('платит за убийство по опыту и больше за боссов', () => {
+		expect(killScrap(undefined)).toBe(0);
+		expect(killScrap({ experience: 4 })).toBe(1);
+		expect(killScrap({ experience: 65 })).toBe(16);
+		expect(killScrap({ experience: 140, journal: 'boss' })).toBe(140);
+	});
+
+	it('начисляет и списывает лом без ухода в минус', () => {
+		const economy = new EconomyService();
+		expect(economy.getScrap()).toBe(0);
+
+		economy.addScrap(10);
+		expect(economy.spendScrap(4)).toBe(true);
+		expect(economy.getScrap()).toBe(6);
+
+		expect(economy.spendScrap(7)).toBe(false);
+		expect(economy.getScrap()).toBe(6);
+	});
+
+	it('ремонт берёт лом за недостающие HP', () => {
+		const economy = new EconomyService(10);
+		const body = new TestBody(100);
+		body.takeDamage(60);
+
+		expect(economy.repairCost(60)).toBe(2);
+		expect(economy.repair(body)).toBe(2);
+		expect(body.getHP()).toBe(100);
+		expect(economy.getScrap()).toBe(8);
+
+		// Корпус цел — повторный ремонт бесплатен и ничего не делает.
+		expect(economy.repair(body)).toBe(0);
+	});
+
+	it('ремонт не проходит без лома и не поднимает мёртвых', () => {
+		const economy = new EconomyService(1);
+		const body = new TestBody(100);
+		body.takeDamage(90);
+
+		expect(economy.repair(body)).toBe(0);
+		expect(body.getHP()).toBe(10);
+
+		const corpse = new TestBody(100);
+		corpse.takeDamage(100);
+		economy.addScrap(100);
+		expect(economy.repair(corpse)).toBe(0);
+		expect(corpse.isDead()).toBe(true);
+	});
+
+	it('укрепление добавляет max HP и дорожает с каждым разом', () => {
+		const economy = new EconomyService(100);
+		const body = new TestBody(100);
+
+		expect(economy.reinforceGain(body)).toBe(10);
+		expect(economy.reinforceCost()).toBe(25);
+		expect(economy.reinforce(body)).toBe(25);
+		expect(body.maxHP).toBe(110);
+		expect(body.getHP()).toBe(110);
+		expect(economy.getUpgrades()).toBe(1);
+		expect(economy.reinforceCost()).toBe(40);
+	});
+
+	it('скупщик платит за вещи и не оставляет без оружия', () => {
+		const economy = new EconomyService();
+		const body = new TestBody();
+		body.inventory.setWeapon(new PistolWeapon());
+		body.inventory.addChip(new HealChip());
+		body.inventory.installModifier(new DamagePlusModifier(), 0);
+
+		const modifierSale = economy.sellFromInventory(body, {
+			type: 'modifier',
+			index: 0,
+		});
+		expect(modifierSale?.value).toBe(6);
+		expect(body.inventory.weapon?.modifierSlots[0]).toBeNull();
+
+		const chipSale = economy.sellFromInventory(body, {
+			type: 'chip',
+			index: 0,
+		});
+		expect(chipSale?.value).toBe(10);
+		expect(body.inventory.chips[0]).toBeNull();
+
+		const weaponSale = economy.sellFromInventory(body, {
+			type: 'weapon',
+			index: 0,
+		});
+		expect(weaponSale?.value).toBe(12);
+		expect(body.inventory.weapon?.id).toBe('pistol');
+		expect(economy.getScrap()).toBe(28);
+	});
+
+	it('снимок экономики переживает сохранение и загрузку', () => {
+		const economy = new EconomyService(37, 2);
+		const restored = new EconomyService();
+		restored.restore(economy.snapshot());
+
+		expect(restored.getScrap()).toBe(37);
+		expect(restored.getUpgrades()).toBe(2);
+		expect(restored.reinforceCost()).toBe(55);
+
+		// Битые данные не должны давать отрицательный баланс.
+		restored.restore({ scrap: -5, upgrades: Number.NaN });
+		expect(restored.getScrap()).toBe(0);
+		expect(restored.getUpgrades()).toBe(0);
+	});
+});

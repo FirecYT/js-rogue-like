@@ -46,6 +46,8 @@ import {
 	type SavedInventory,
 } from '../services/SaveService';
 import { WorldStateService } from '../services/WorldStateService';
+import { EconomyService } from '../services/EconomyService';
+import { killScrap } from '../content/economy';
 import { AudioService } from '../services/AudioService';
 import { BunkerPowerService } from '../services/BunkerPowerService';
 import { HitStopService } from '../services/HitStopService';
@@ -100,6 +102,10 @@ export interface GameDebugHooks {
 	};
 	/** Темп осмысленных выборов (смоук-тесты гейта). */
 	choiceGate: () => ChoiceGateSummary;
+	/** Запас лома (смоук-тесты экономики). */
+	scrap: () => number;
+	/** Выдать тестовый лом (только debug-сцена). */
+	giveScrap: (amount: number) => void;
 	/** Выдать тестовый чип управляемой сущности (только debug-сцена). */
 	giveChip: (id: 'dash') => void;
 	/** Выдать тестовый модификатор в слот 0 (только debug-сцена). */
@@ -170,6 +176,7 @@ export class GameFactory {
 		const saveData = boot.slot !== null ? loadSave(boot.slot) : null;
 		const worldState = new WorldStateService();
 		if (saveData) worldState.restore(saveData.world);
+		const economy = new EconomyService(saveData?.scrap, saveData?.upgrades);
 		const settings = settingsState.current;
 
 		// 1. Базовые компоненты
@@ -302,9 +309,22 @@ export class GameFactory {
 
 		// Журнал: подбор предметов, убийства и бартер открывают записи
 		eventBus.on('itemPicked', ({ item }) => journal.unlockItem(item.id));
-		eventBus.on('entityKilled', ({ victim }) => {
-			const def = (victim as { definition?: { id: string } }).definition;
+		eventBus.on('entityKilled', ({ killer, victim }) => {
+			const def = (
+				victim as {
+					definition?: {
+						id: string;
+						experience?: number;
+						journal?: string;
+					};
+				}
+			).definition;
 			if (def) journal.unlockEntity(def.id);
+			// Лом платят только за врагов и только телу игрока: убийства
+			// союзников и нейтралов экономику не кормят.
+			if (victim.team === 'enemy' && killer.team === 'player') {
+				economy.addScrap(killScrap(def));
+			}
 		});
 		eventBus.on('barterCompleted', ({ offerId, playerId }) => {
 			if (offerId) journal.unlockItem(offerId);
@@ -407,6 +427,7 @@ export class GameFactory {
 			engine,
 			floatingTextSystem,
 			getControlled,
+			economy,
 			journal,
 			worldState,
 			bunkerPower
@@ -496,6 +517,7 @@ export class GameFactory {
 
 		// 8. Настройка HUD
 		screenManager.getHud().setPlayerProgression(playerProgression);
+		screenManager.getHud().setScrapGetter(() => economy.getScrap());
 		screenManager.getHud().setPickupInRangeGetter(() => pickupSystem.getPickupInRange());
 		screenManager.getHud().setInteractInRangeGetter(() =>
 			interactSystem.getInteractInRange()
@@ -525,6 +547,10 @@ export class GameFactory {
 					hazards: { ...hazardSystem.debugStats },
 				}),
 				choiceGate: () => choiceGateSystem.getSummary(),
+				scrap: () => economy.getScrap(),
+				giveScrap: (amount: number) => {
+					economy.addScrap(amount);
+				},
 				giveChip: (id: 'dash') => {
 					if (id === 'dash') {
 						getControlled().inventory.addChip(new DashChip());
@@ -649,6 +675,8 @@ export class GameFactory {
 				},
 				level: playerProgression.level,
 				experience: playerProgression.experience,
+				scrap: economy.getScrap(),
+				upgrades: economy.getUpgrades(),
 				world: worldState.snapshot(),
 				stats: stats.getRunStats(),
 			};

@@ -23,6 +23,8 @@ function sampleSave(): SaveData {
 		},
 		level: 4,
 		experience: 90,
+		scrap: 42,
+		upgrades: 1,
 		world: {
 			altars: ['ruins'],
 			looted: ['1:2:loot'],
@@ -79,6 +81,22 @@ describe('SaveService', () => {
 		saveSave(4, save);
 		const loaded = loadSave(4);
 		expect(loaded?.world.bunkerPowered).toBe(false);
+	});
+
+	it('старый сейв без лома получает нулевой баланс, битый — клампится', () => {
+		const save = sampleSave();
+		delete save.scrap;
+		delete save.upgrades;
+		saveSave(4, save);
+		expect(loadSave(4)?.scrap).toBe(0);
+		expect(loadSave(4)?.upgrades).toBe(0);
+
+		const broken = sampleSave();
+		broken.scrap = -50;
+		broken.upgrades = Number.NaN;
+		saveSave(4, broken);
+		expect(loadSave(4)?.scrap).toBe(0);
+		expect(loadSave(4)?.upgrades).toBe(0);
 	});
 
 	it('отбрасывает повреждённый сейв вместо падения', () => {

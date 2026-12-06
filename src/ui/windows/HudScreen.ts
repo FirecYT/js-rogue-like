@@ -49,6 +49,7 @@ export class HudScreen extends Component {
 		null;
 	private readonly interactHintLabel = new Label('');
 	private readonly statusStrip = new StatusStrip();
+	private scrapGetter: (() => number) | null = null;
 
 	constructor(engine: Engine, getControlledEntity: () => Entity) {
 		super();
@@ -116,6 +117,14 @@ export class HudScreen extends Component {
 	setZoneName(name: string, color: string): void {
 		this.zoneName = name;
 		this.zoneColor = color;
+	}
+
+	/**
+	 * Устанавливает геттер запаса лома (валюта города).
+	 * @param getter - Функция, возвращающая текущий лом
+	 */
+	setScrapGetter(getter: () => number): void {
+		this.scrapGetter = getter;
 	}
 
 	/**
@@ -299,6 +308,7 @@ export class HudScreen extends Component {
 
 		this.renderExperienceBar(ctx);
 		this.renderHealthBar(ctx, entity);
+		this.renderScrap(ctx);
 		this.renderWeaponState(ctx, entity);
 		this.weaponBar.render(ctx, 0, 0);
 
@@ -329,6 +339,21 @@ export class HudScreen extends Component {
 	 */
 	getTooltip(): { text: string; x: number; y: number } | null {
 		return this.visible ? this.statusStrip.getTooltip() : null;
+	}
+
+	/**
+	 * Запас лома под меткой региона: единственная валюта города.
+	 * @param ctx - Контекст канваса
+	 */
+	private renderScrap(ctx: CanvasRenderingContext2D): void {
+		if (!this.scrapGetter) return;
+		const y =
+			this.zoneName && settingsState.current.hud.zoneLabel ? 46 : 26;
+		ctx.fillStyle = '#fbbf24';
+		ctx.font = '13px Arial';
+		ctx.textAlign = 'left';
+		ctx.textBaseline = 'top';
+		ctx.fillText(`Лом: ${this.scrapGetter()}`, 12, y);
 	}
 
 	/**

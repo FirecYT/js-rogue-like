@@ -1,0 +1,170 @@
+import type Entity from '../entities/Entity';
+import type { SlotRef } from '../components/Inventory';
+import type { Item } from '../items/Item';
+import { PistolWeapon } from '../items/weapons/PistolWeapon';
+import { SCRAP_RULES, salvageValue } from '../content/economy';
+
+/** Сохраняемая часть экономики забега. */
+export interface EconomySnapshot {
+	scrap: number;
+	/** Сколько раз корпус уже укрепляли (влияет на цену). */
+	upgrades: number;
+}
+
+/** Приводит значение к неотрицательному целому. */
+function readAmount(value: unknown): number {
+	if (typeof value !== 'number' || !Number.isFinite(value)) return 0;
+	return Math.max(0, Math.floor(value));
+}
+
+/**
+ * Экономика забега: лом и укрепления корпуса. Сервис не знает об окнах и
+ * сущностях мира — только о числах, ценах и инвентаре управляемого тела.
+ *
+ * Лом переживает смену тела: это не карман, а счёт у города, поэтому
+ * после перерождения ремонт и скупка остаются доступны.
+ */
+export class EconomyService {
+	private scrapAmount: number;
+	private upgradeCount: number;
+
+	/**
+	 * @param scrap - Стартовый запас лома
+	 * @param upgrades - Число уже купленных укреплений
+	 */
+	constructor(scrap = 0, upgrades = 0) {
+		this.scrapAmount = readAmount(scrap);
+		this.upgradeCount = readAmount(upgrades);
+	}
+
+	/** Текущий запас лома. */
+	getScrap(): number {
+		return this.scrapAmount;
+	}
+
+	/** Сколько укреплений корпуса уже куплено. */
+	getUpgrades(): number {
+		return this.upgradeCount;
+	}
+
+	/**
+	 * Начисляет лом (убийства, разбор вещей, награды).
+	 * @param amount - Сколько лома добавить
+	 * @returns Фактически добавленное количество
+	 */
+	addScrap(amount: number): number {
+		const added = readAmount(amount);
+		this.scrapAmount += added;
+		return added;
+	}
+
+	/**
+	 * Списывает лом, если его хватает.
+	 * @param amount - Сколько лома нужно
+	 * @returns true, если списание прошло
+	 */
+	spendScrap(amount: number): boolean {
+		const cost = readAmount(amount);
+		if (cost > this.scrapAmount) return false;
+		this.scrapAmount -= cost;
+		return true;
+	}
+
+	/**
+	 * Цена ремонта недостающего здоровья.
+	 * @param missingHp - Сколько HP не хватает
+	 * @returns Цена в ломе (0, если ремонт не нужен)
+	 */
+	repairCost(missingHp: number): number {
+		if (missingHp <= 0) return 0;
+		return Math.max(
+			SCRAP_RULES.minRepairCost,
+			Math.ceil(missingHp * SCRAP_RULES.repairPerHp)
+		);
+	}
+
+	/**
+	 * Полностью ремонтирует тело за лом.
+	 * @param actor - Управляемое тело
+	 * @returns Потраченный лом (0 — ремонт не понадобился или не хватило)
+	 */
+	repair(actor: Entity): number {
+		if (actor.isDead()) return 0;
+		const missing = actor.maxHP - actor.getHP();
+		const cost = this.repairCost(missing);
+		if (cost <= 0 || !this.spendScrap(cost)) return 0;
+		actor.heal(missing);
+		return cost;
+	}
+
+	/** Сколько HP добавит следующее укрепление корпуса. */
+	reinforceGain(actor: Entity): number {
+		return Math.max(
+			SCRAP_RULES.reinforceMinHp,
+			Math.round(actor.maxHP * SCRAP_RULES.reinforceFraction)
+		);
+	}
+
+	/** Цена следующего укрепления корпуса. */
+	reinforceCost(): number {
+		return (
+			SCRAP_RULES.reinforceBaseCost +
+			SCRAP_RULES.reinforceStepCost * this.upgradeCount
+		);
+	}
+
+	/**
+	 * Укрепляет корпус: постоянный прирост максимального HP за лом.
+	 * Цена растёт с каждым купленным укреплением.
+	 * @param actor - Управляемое тело
+	 * @returns Потраченный лом (0 — не хватило)
+	 */
+	reinforce(actor: Entity): number {
+		if (actor.isDead()) return 0;
+		const cost = this.reinforceCost();
+		if (!this.spendScrap(cost)) return 0;
+		const gain = this.reinforceGain(actor);
+		actor.maxHP += gain;
+		actor.heal(gain);
+		this.upgradeCount++;
+		return cost;
+	}
+
+	/**
+	 * Разбирает предмет из инвентаря и начисляет лом. Если продан последний
+	 * ствол, скупщик оставляет табельный пистолет — без оружия игрок не
+	 * должен оставаться в открытом мире.
+	 * @param actor - Владелец инвентаря
+	 * @param ref - Слот инвентаря
+	 * @returns Проданный предмет и цена или null
+	 */
+	sellFromInventory(
+		actor: Entity,
+		ref: SlotRef
+	): { item: Item; value: number } | null {
+		const item = actor.inventory.getAt(ref);
+		if (!item) return null;
+		const value = salvageValue(item);
+		if (value <= 0) return null;
+		actor.inventory.removeAt(ref);
+		this.addScrap(value);
+		if (!actor.inventory.weapon) {
+			actor.inventory.setWeapon(new PistolWeapon());
+		}
+		return { item, value };
+	}
+
+	/** Снимок для сейва. */
+	snapshot(): EconomySnapshot {
+		return { scrap: this.scrapAmount, upgrades: this.upgradeCount };
+	}
+
+	/**
+	 * Восстанавливает экономику из сейва.
+	 * @param snapshot - Снимок экономики
+	 */
+	restore(snapshot: Partial<EconomySnapshot> | undefined): void {
+		this.scrapAmount = readAmount(snapshot?.scrap);
+		this.upgradeCount = readAmount(snapshot?.upgrades);
+	}
+}

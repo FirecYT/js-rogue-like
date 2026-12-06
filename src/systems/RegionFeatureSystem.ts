@@ -18,8 +18,13 @@ import { Trader } from '../entities/Trader';
 import { createPickupFromItem } from '../utils';
 import { TradeWindow } from '../ui/windows/TradeWindow';
 import type { Unsubscribe } from '../events/EventBus';
-import type { JournalService } from '../services/JournalService';
+import {
+	MECHANIC_JOURNAL,
+	SALVAGER_JOURNAL,
+	type JournalService,
+} from '../services/JournalService';
 import type { WorldStateService } from '../services/WorldStateService';
+import type { EconomyService } from '../services/EconomyService';
 import { ITEM_DEFINITIONS } from '../content/items/definitions';
 import type { Item } from '../items/Item';
 import { eventBus } from '../events/EventBus';
@@ -32,7 +37,11 @@ import { PowerTerminal } from '../entities/PowerTerminal';
 import { SecurityCamera } from '../entities/SecurityCamera';
 import { ContractBroker } from '../entities/ContractBroker';
 import { BlackBox } from '../entities/BlackBox';
+import { Mechanic } from '../entities/Mechanic';
+import { Salvager } from '../entities/Salvager';
 import { ContractWindow } from '../ui/windows/ContractWindow';
+import { RepairWindow } from '../ui/windows/RepairWindow';
+import { SalvageWindow } from '../ui/windows/SalvageWindow';
 import {
 	BLACK_BOX_CONTRACT,
 	type ContractStage,
@@ -78,6 +87,8 @@ export class RegionFeatureSystem implements ISystem {
 		cameras: 0,
 		brokers: 0,
 		blackBoxes: 0,
+		mechanics: 0,
+		salvagers: 0,
 	};
 	private readonly safeZones: SafeZone[] = [];
 	private journalScanCooldown = 0;
@@ -107,6 +118,7 @@ export class RegionFeatureSystem implements ISystem {
 		private readonly engine: Engine,
 		private readonly floatingTextSystem: FloatingTextSystem,
 		private readonly getControlled: () => Entity,
+		private readonly economy: EconomyService,
 		private readonly journal?: JournalService,
 		private readonly worldState?: WorldStateService,
 		private readonly bunkerPower?: BunkerPowerService
@@ -297,6 +309,25 @@ export class RegionFeatureSystem implements ISystem {
 						this.openContract(opened, actor);
 					this.entityWorld.spawn(broker);
 					this.debugStats.brokers++;
+
+					// Городские службы вокруг брокера: ремонт тела и скупка
+					// добычи. Лом — единственная валюта, поэтому обе стоят
+					// рядом с контрактом, чтобы игрок не искал их по карте.
+					const mechanicSpot =
+						this.findPassableNear(spot.x - 96, spot.y, rng, 6) ?? spot;
+					const mechanic = new Mechanic(mechanicSpot.x, mechanicSpot.y);
+					mechanic.onOpen = (shop, actor) =>
+						this.openRepair(shop, actor);
+					this.entityWorld.spawn(mechanic);
+					this.debugStats.mechanics++;
+
+					const salvagerSpot =
+						this.findPassableNear(spot.x + 96, spot.y, rng, 6) ?? spot;
+					const salvager = new Salvager(salvagerSpot.x, salvagerSpot.y);
+					salvager.onOpen = (shop, actor) =>
+						this.openSalvage(shop, actor);
+					this.entityWorld.spawn(salvager);
+					this.debugStats.salvagers++;
 				}
 			}
 		}
@@ -530,6 +561,42 @@ export class RegionFeatureSystem implements ISystem {
 			this.engine.canvas.width,
 			this.engine.canvas.height,
 			action
+		);
+		win.setOnClose(() => this.screenManager.closeWindow(win));
+		this.screenManager.openWindow(win);
+	}
+
+	/**
+	 * Открывает окно ремонта тела у городского ремонтника.
+	 * @param mechanic - Ремонтник
+	 * @param actor - Управляемая сущность
+	 */
+	private openRepair(mechanic: Mechanic, actor: Entity): void {
+		void mechanic;
+		this.journal?.unlock(MECHANIC_JOURNAL.id);
+		const win = new RepairWindow(
+			actor,
+			this.economy,
+			this.engine.canvas.width,
+			this.engine.canvas.height
+		);
+		win.setOnClose(() => this.screenManager.closeWindow(win));
+		this.screenManager.openWindow(win);
+	}
+
+	/**
+	 * Открывает окно скупки добычи у городского скупщика.
+	 * @param salvager - Скупщик
+	 * @param actor - Управляемая сущность
+	 */
+	private openSalvage(salvager: Salvager, actor: Entity): void {
+		void salvager;
+		this.journal?.unlock(SALVAGER_JOURNAL.id);
+		const win = new SalvageWindow(
+			actor,
+			this.economy,
+			this.engine.canvas.width,
+			this.engine.canvas.height
 		);
 		win.setOnClose(() => this.screenManager.closeWindow(win));
 		this.screenManager.openWindow(win);
