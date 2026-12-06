@@ -13,6 +13,7 @@ import type { BunkerPowerService } from '../services/BunkerPowerService';
 import type { ThreatService } from '../services/ThreatService';
 import { applyRandomEliteAffix } from '../content/elites';
 import { applyThreatScale } from '../content/threat';
+import type { ThreatScale } from '../content/threat';
 
 /** Точка безопасной зоны (торговца): спавн врагов рядом запрещён. */
 export interface SafeZone {
@@ -69,9 +70,6 @@ export class EnemySpawnerSystem implements ISystem {
 		this.bunkerPower?.tick();
 		this.spawnCooldown--;
 		if (this.spawnCooldown > 0) return;
-		// Долгий забег: мир сгущается, волны приходят чаще.
-		const scale = this.threat.getScale();
-		this.spawnCooldown = scale.spawnInterval;
 
 		const target = this.getTarget();
 		// Деспавн далёких спокойных врагов: они не должны копиться вечно.
@@ -80,6 +78,11 @@ export class EnemySpawnerSystem implements ISystem {
 		const region = this.regionMap.regionAtWorld(target.x, target.y);
 		if (region.safe) return;
 		if (this.activeEnemyCount() >= EnemySpawnerSystem.MAX_ACTIVE) return;
+
+		// Долгий забег: мир сгущается, волны приходят чаще. Глубина
+		// региона добавляет шаги угрозы сверх времени.
+		const scale = this.threat.getScale(region.danger ?? 0);
+		this.spawnCooldown = scale.spawnInterval;
 
 		// Бункер: тревога (от камер или отключения питания) удваивает поток;
 		// после отключения питания и затухания тревоги охрана уходит.
@@ -93,7 +96,7 @@ export class EnemySpawnerSystem implements ISystem {
 		}
 
 		for (let i = 0; i < spawnCount; i++) {
-			this.spawnOne(region.spawns, target, scale.eliteChance);
+			this.spawnOne(region.spawns, target, scale);
 		}
 	}
 
@@ -101,12 +104,12 @@ export class EnemySpawnerSystem implements ISystem {
 	 * Спавнит одного врага из таблицы региона в проходимой точке кольца.
 	 * @param spawns - Таблица спавна региона
 	 * @param target - Точка, вокруг которой спавним
-	 * @param eliteChance - Шанс элиты с учётом угрозы забега
+	 * @param scale - Множители угрозы для этого региона
 	 */
 	private spawnOne(
 		spawns: readonly RegionSpawnEntry[],
 		target: Entity,
-		eliteChance: number
+		scale: ThreatScale
 	): void {
 		const defId = this.pickSpawn(spawns);
 		if (!defId) return;
@@ -130,8 +133,8 @@ export class EnemySpawnerSystem implements ISystem {
 			const spawned = this.entityFactory.spawn(defId, x, y);
 			// Сначала угроза забега, потом элита: аффиксы умножаются поверх
 			// базовых характеристик волны, а не наоборот.
-			applyThreatScale(spawned, this.threat.getScale());
-			if (Math.random() < eliteChance) {
+			applyThreatScale(spawned, scale);
+			if (Math.random() < scale.eliteChance) {
 				applyRandomEliteAffix(spawned);
 			}
 			return;

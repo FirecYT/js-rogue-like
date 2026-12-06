@@ -1,5 +1,5 @@
 import {
-	threatLevelForTicks,
+	threatLevel,
 	threatScale,
 	type ThreatScale,
 } from '../content/threat';
@@ -15,13 +15,13 @@ export class ThreatService {
 	 */
 	constructor(private readonly getRunTicks: () => number) {}
 
-	/** Текущий шаг угрозы (0..12). */
-	getLevel(): number {
-		return threatLevelForTicks(this.getRunTicks());
+	/** Текущий шаг угрозы (0..12) с учётом глубины региона. */
+	getLevel(depth = 0): number {
+		return threatLevel(this.getRunTicks(), depth);
 	}
 
-	/** Множители текущей волны. */
-	getScale(): ThreatScale {
-		return threatScale(this.getRunTicks());
+	/** Множители волны для региона указанной глубины. */
+	getScale(depth = 0): ThreatScale {
+		return threatScale(this.getRunTicks(), depth);
 	}
 }

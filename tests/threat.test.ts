@@ -4,6 +4,7 @@ import { getEntityDefinition } from '../src/content/entities/definitions';
 import {
 	THREAT_RULES,
 	applyThreatScale,
+	threatLevel,
 	threatLevelForTicks,
 	threatScale,
 } from '../src/content/threat';
@@ -32,6 +33,23 @@ describe('Угроза долгого забега', () => {
 		// Битые данные не должны давать отрицательную или NaN-угрозу.
 		expect(threatLevelForTicks(-10)).toBe(0);
 		expect(threatLevelForTicks(Number.NaN)).toBe(0);
+	});
+
+	it('глубина региона добавляет шаги угрозы', () => {
+		expect(threatLevel(0, 0)).toBe(0);
+		expect(threatLevel(0, 0.5)).toBe(2);
+		expect(threatLevel(0, 1)).toBe(THREAT_RULES.depthLevels);
+		// Глубокий регион на позднем забеге упирается в общий предел.
+		expect(
+			threatLevel(THREAT_RULES.ticksPerLevel * THREAT_RULES.maxLevel, 1)
+		).toBe(THREAT_RULES.maxLevel);
+		// Битая глубина не ломает кривую.
+		expect(threatLevel(0, -3)).toBe(0);
+		expect(threatLevel(0, Number.NaN)).toBe(0);
+
+		const deep = threatScale(0, 1);
+		expect(deep.level).toBe(4);
+		expect(deep.hp).toBeCloseTo(1.4);
 	});
 
 	it('множители волны растут от нуля до предела', () => {

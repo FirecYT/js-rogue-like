@@ -13,6 +13,8 @@ export const THREAT_RULES = {
 	ticksPerLevel: 4 * 60 * 60,
 	/** Предел шагов: после 48 минут мир больше не звереет. */
 	maxLevel: 12,
+	/** Сколько шагов добавляет самый глубокий регион (danger = 1). */
+	depthLevels: 4,
 	/** +10% максимального HP врага за шаг (до ×2.2). */
 	hpPerLevel: 0.1,
 	/** +5% урона оружия врага за шаг (до ×1.6). */
@@ -57,10 +59,11 @@ export function threatLevelForTicks(ticks: number): number {
 /**
  * Собирает множители волны по шагу угрозы.
  * @param ticks - Длительность забега в тиках
+ * @param depth - Глубина региона (0 — безопасная пустота, 1 — самый злой)
  * @returns Готовый набор множителей
  */
-export function threatScale(ticks: number): ThreatScale {
-	const level = threatLevelForTicks(ticks);
+export function threatScale(ticks: number, depth = 0): ThreatScale {
+	const level = threatLevel(ticks, depth);
 	return {
 		level,
 		hp: 1 + THREAT_RULES.hpPerLevel * level,
@@ -76,6 +79,22 @@ export function threatScale(ticks: number): ThreatScale {
 				THREAT_RULES.spawnIntervalPerLevel * level
 		),
 	};
+}
+
+/**
+ * Итоговый шаг угрозы: время забега плюс глубина региона. Глубокие
+ * регионы опасны сразу, не дожидаясь, пока игрок состарится.
+ * @param ticks - Длительность забега в тиках
+ * @param depth - Глубина региона (0..1)
+ * @returns 0..THREAT_RULES.maxLevel
+ */
+export function threatLevel(ticks: number, depth = 0): number {
+	const safeDepth = Number.isFinite(depth) ? Math.max(0, Math.min(1, depth)) : 0;
+	const depthBonus = Math.round(safeDepth * THREAT_RULES.depthLevels);
+	return Math.min(
+		THREAT_RULES.maxLevel,
+		threatLevelForTicks(ticks) + depthBonus
+	);
 }
 
 /**

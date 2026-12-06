@@ -526,7 +526,11 @@ export class GameFactory {
 		// 8. Настройка HUD
 		screenManager.getHud().setPlayerProgression(playerProgression);
 		screenManager.getHud().setScrapGetter(() => economy.getScrap());
-		screenManager.getHud().setThreatGetter(() => threat.getLevel());
+		screenManager.getHud().setThreatGetter(() => {
+			const body = getControlled();
+			const region = regionMap.regionAtWorld(body.x, body.y);
+			return threat.getLevel(region.danger ?? 0);
+		});
 		screenManager.getHud().setPickupInRangeGetter(() => pickupSystem.getPickupInRange());
 		screenManager.getHud().setInteractInRangeGetter(() =>
 			interactSystem.getInteractInRange()
@@ -556,7 +560,11 @@ export class GameFactory {
 					hazards: { ...hazardSystem.debugStats },
 				}),
 				choiceGate: () => choiceGateSystem.getSummary(),
-				threat: () => threat.getScale(),
+				threat: () => {
+					const body = getControlled();
+					const region = regionMap.regionAtWorld(body.x, body.y);
+					return threat.getScale(region.danger ?? 0);
+				},
 				scrap: () => economy.getScrap(),
 				giveScrap: (amount: number) => {
 					economy.addScrap(amount);
