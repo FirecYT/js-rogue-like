@@ -333,6 +333,7 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 		campfireChance: 0.04,
 		scavengerChance: 0.06,
 		spawns: [{ defId: 'ice_shard', weight: 3 }],
+		bossDefId: 'frost_matriarch',
 		loot: [
 			() => new LaserGunWeapon(),
 			() => new PierceModifier(),

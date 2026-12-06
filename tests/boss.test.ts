@@ -46,6 +46,22 @@ describe('Сборка боссов', () => {
 		expect(world.count).toBe(7);
 	});
 
+	it('Иней-мать приходит с тремя ледяными осколками', () => {
+		const { factory, world } = makeFactory();
+
+		const boss = factory.spawnBoss('frost_matriarch', 0, 0);
+
+		expect(boss.definition.id).toBe('frost_matriarch');
+		expect(boss.definition.ai?.behavior).toBe('kiter');
+		expect(world.count).toBe(4);
+		const shards = world.all.filter(
+			(entity) =>
+				(entity as { definition?: { id: string } }).definition?.id ===
+				'ice_shard'
+		);
+		expect(shards).toHaveLength(3);
+	});
+
 	it('Смотритель открывает окно уязвимости по циклу', () => {
 		const { factory } = makeFactory();
 		const boss = factory.spawnBoss('bunker_warden', 0, 0);

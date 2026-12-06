@@ -371,6 +371,63 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 	},
 
 	/**
+	 * БОСС ледяных полей «Иней-мать»: подвижная жрица холода. Держит
+	 * дистанцию, бьёт плазмой с морозом и тащит за собой трёх ледяных
+	 * осколков-камикадзе. Пока она жива, поле не отпускает.
+	 */
+	frost_matriarch: {
+		id: 'frost_matriarch',
+		journal: 'boss',
+		description:
+			'Иней-мать: высокая фигура из вмороженных в лёд позвонков, которую ледяные осколки приняли за свою. Не командует ими — просто идёт вперёд, и они идут следом. Её залпы несут холод, а свита рассыпается ледяными взрывами.',
+		name: 'Иней-мать',
+		hp: 360,
+		speed: 1.05,
+		size: 20,
+		armor: 1,
+		team: 'enemy',
+		experience: 140,
+		appearance: {
+			shape: 'circle',
+			size: 20,
+			color: '#7dd3fc',
+			outline: '#f0f9ff',
+			showHpBar: true,
+		},
+		ai: {
+			kind: 'enemy',
+			behavior: 'kiter',
+			aggroRange: 680,
+			fireRange: 460,
+			repathInterval: 50,
+			leashRange: 1600,
+			wanderRadius: 160,
+		},
+		loadout: {
+			weapon: () => new PlasmaRifleWeapon(),
+			modifiers: () => [
+				new FrostModifier(),
+				new MulticastModifier(2, 0.35),
+				new DamageMultModifier(),
+			],
+		},
+		boss: {
+			title: 'ИНЕЙ-МАТЬ',
+			segments: 0,
+			escorts: [
+				{ id: 'ice_shard', dx: 0, dy: -80 },
+				{ id: 'ice_shard', dx: -70, dy: 60 },
+				{ id: 'ice_shard', dx: 70, dy: 60 },
+			],
+			summonLines: [
+				'Снег встаёт дыбом: под коркой льда что-то пошло.',
+				'ИНЕЙ-МАТЬ пробуждена.',
+				'Осколки тянутся к ней, как дети к единственному теплу.',
+			],
+		},
+	},
+
+	/**
 	 * БОСС-ЭТАЛОН «турель»: Стеклянный страж не движется, держит ствол на
 	 * цели и бьёт лучевыми залпами. Второй эталон поведения конвейера.
 	 */
