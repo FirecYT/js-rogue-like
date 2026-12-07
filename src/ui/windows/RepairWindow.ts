@@ -69,7 +69,10 @@ export class RepairWindow extends Window {
 		const stats = new Label(
 			`Корпус: ${hp} / ${this.actor.maxHP} HP\n` +
 				`Лом: ${scrap}\n` +
-				`Укреплений куплено: ${this.economy.getUpgrades()}`,
+				`Укреплений куплено: ${this.economy.getUpgrades()}\n` +
+				`Репутация: ${this.economy.getReputation()} · скидка ${Math.round(
+					this.economy.getDiscount() * 100
+				)}%`,
 			TEXT_WIDTH
 		);
 		stats.setFontSize(12);

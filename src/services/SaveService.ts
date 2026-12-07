@@ -41,6 +41,8 @@ export interface SaveData {
 	scrap?: number;
 	/** Сколько раз корпус уже укрепляли в городе. */
 	upgrades?: number;
+	/** Репутация города: скидка на городские услуги. */
+	reputation?: number;
 	/** Дельты мира: алтари, лут, прилавки. */
 	world: WorldStateSnapshot;
 	stats: RunStats;
@@ -204,6 +206,7 @@ function migrateV1(data: Record<string, unknown>): SaveData | null {
 		experience: isNumber(player.experience) ? player.experience : 0,
 		scrap: 0,
 		upgrades: 0,
+		reputation: 0,
 		world: emptyWorldState(),
 		stats: (isRecord(data.stats) ? data.stats : {}) as unknown as RunStats,
 	};
@@ -237,6 +240,7 @@ function validateV2(data: Record<string, unknown>): SaveData | null {
 		experience: isNumber(data.experience) ? data.experience : 0,
 		scrap: readCount(data.scrap),
 		upgrades: readCount(data.upgrades),
+		reputation: readCount(data.reputation),
 		world: readWorld(data.world),
 		stats: (isRecord(data.stats) ? data.stats : {}) as unknown as RunStats,
 	};

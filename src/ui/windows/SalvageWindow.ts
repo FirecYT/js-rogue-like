@@ -79,7 +79,9 @@ export class SalvageWindow extends Window {
 		intro.setColor('#cbd5e1');
 		layout.addChild(intro);
 
-		const balance = new Label(`Лом: ${this.economy.getScrap()}`);
+		const balance = new Label(
+			`Лом: ${this.economy.getScrap()} · репутация ${this.economy.getReputation()}`
+		);
 		balance.setFontSize(14);
 		balance.setColor('#fbbf24');
 		layout.addChild(balance);

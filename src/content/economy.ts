@@ -32,6 +32,13 @@ export const SCRAP_RULES = {
 	reinforceFraction: 0.05,
 	/** Но не меньше этого числа HP. */
 	reinforceMinHp: 10,
+	/** Репутация города: предел, прибавки и скидка. */
+	maxReputation: 50,
+	reputationPerContract: 4,
+	reputationPerBoss: 2,
+	/** 1% скидки за очко репутации, но не больше 25%. */
+	discountPerReputation: 0.01,
+	maxDiscount: 0.25,
 } as const;
 
 /** Стволы, которые скупщик ценит выше обычного ширпотреба. */
@@ -81,4 +88,19 @@ export function salvageValue(item: Item): number {
 		case 'chip':
 			return SCRAP_RULES.chipValue;
 	}
+}
+
+/**
+ * Множитель городских цен по репутации: каждая единица даёт процент
+ * скидки, но не больше четверти счёта.
+ * @param reputation - Накопленная репутация города
+ * @returns Множитель 0.75..1
+ */
+export function reputationPriceFactor(reputation: number): number {
+	const safe = Number.isFinite(reputation) ? Math.max(0, reputation) : 0;
+	const discount = Math.min(
+		SCRAP_RULES.maxDiscount,
+		safe * SCRAP_RULES.discountPerReputation
+	);
+	return 1 - discount;
 }

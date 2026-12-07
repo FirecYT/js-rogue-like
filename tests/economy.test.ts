@@ -111,18 +111,39 @@ describe('Экономика лома', () => {
 		expect(economy.getScrap()).toBe(28);
 	});
 
+	it('репутация даёт скидку и упирается в предел', () => {
+		const economy = new EconomyService(100, 0, 20);
+		expect(economy.getReputation()).toBe(20);
+		expect(economy.getDiscount()).toBeCloseTo(0.2);
+
+		// 500 HP × 0.02 = 10 лома, минус 20% → 8.
+		expect(economy.repairCost(500)).toBe(8);
+		// 25 × 0.8 = 20.
+		expect(economy.reinforceCost()).toBe(20);
+
+		expect(economy.addReputation(100)).toBe(30);
+		expect(economy.getReputation()).toBe(50);
+		expect(economy.getDiscount()).toBeCloseTo(0.25);
+
+		// Выше предела репутация не растёт.
+		expect(economy.addReputation(10)).toBe(0);
+		expect(economy.getDiscount()).toBeCloseTo(0.25);
+	});
+
 	it('снимок экономики переживает сохранение и загрузку', () => {
-		const economy = new EconomyService(37, 2);
+		const economy = new EconomyService(37, 2, 12);
 		const restored = new EconomyService();
 		restored.restore(economy.snapshot());
 
 		expect(restored.getScrap()).toBe(37);
 		expect(restored.getUpgrades()).toBe(2);
-		expect(restored.reinforceCost()).toBe(55);
+		expect(restored.getReputation()).toBe(12);
+		expect(restored.reinforceCost()).toBe(48);
 
 		// Битые данные не должны давать отрицательный баланс.
-		restored.restore({ scrap: -5, upgrades: Number.NaN });
+		restored.restore({ scrap: -5, upgrades: Number.NaN, reputation: -1 });
 		expect(restored.getScrap()).toBe(0);
 		expect(restored.getUpgrades()).toBe(0);
+		expect(restored.getReputation()).toBe(0);
 	});
 });

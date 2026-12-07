@@ -49,7 +49,7 @@ import {
 } from '../services/SaveService';
 import { WorldStateService } from '../services/WorldStateService';
 import { EconomyService } from '../services/EconomyService';
-import { killScrap } from '../content/economy';
+import { SCRAP_RULES, killScrap } from '../content/economy';
 import { AudioService } from '../services/AudioService';
 import { BunkerPowerService } from '../services/BunkerPowerService';
 import { HitStopService } from '../services/HitStopService';
@@ -108,8 +108,12 @@ export interface GameDebugHooks {
 	threat: () => ThreatScale;
 	/** Запас лома (смоук-тесты экономики). */
 	scrap: () => number;
+	/** Репутация города (смоук-тесты экономики). */
+	reputation: () => number;
 	/** Выдать тестовый лом (только debug-сцена). */
 	giveScrap: (amount: number) => void;
+	/** Выдать тестовую репутацию (только debug-сцена). */
+	giveReputation: (amount: number) => void;
 	/** Выдать тестовый чип управляемой сущности (только debug-сцена). */
 	giveChip: (id: 'dash') => void;
 	/** Выдать тестовый модификатор в слот 0 (только debug-сцена). */
@@ -180,7 +184,11 @@ export class GameFactory {
 		const saveData = boot.slot !== null ? loadSave(boot.slot) : null;
 		const worldState = new WorldStateService();
 		if (saveData) worldState.restore(saveData.world);
-		const economy = new EconomyService(saveData?.scrap, saveData?.upgrades);
+		const economy = new EconomyService(
+			saveData?.scrap,
+			saveData?.upgrades,
+			saveData?.reputation
+		);
 		const settings = settingsState.current;
 
 		// 1. Базовые компоненты
@@ -331,7 +339,16 @@ export class GameFactory {
 			// союзников и нейтралов экономику не кормят.
 			if (victim.team === 'enemy' && killer.team === 'player') {
 				economy.addScrap(killScrap(def));
+				// Город уважает только предъявленные головы.
+				if (def?.journal === 'boss') {
+					economy.addReputation(SCRAP_RULES.reputationPerBoss);
+				}
 			}
+		});
+		// Сданный контракт — единственная бумага, за которую город платит
+		// уважением: скидка остаётся на весь забег.
+		eventBus.on('contractCompleted', () => {
+			economy.addReputation(SCRAP_RULES.reputationPerContract);
 		});
 		eventBus.on('barterCompleted', ({ offerId, playerId }) => {
 			if (offerId) journal.unlockItem(offerId);
@@ -566,8 +583,12 @@ export class GameFactory {
 					return threat.getScale(region.danger ?? 0);
 				},
 				scrap: () => economy.getScrap(),
+				reputation: () => economy.getReputation(),
 				giveScrap: (amount: number) => {
 					economy.addScrap(amount);
+				},
+				giveReputation: (amount: number) => {
+					economy.addReputation(amount);
 				},
 				giveChip: (id: 'dash') => {
 					if (id === 'dash') {
@@ -695,6 +716,7 @@ export class GameFactory {
 				experience: playerProgression.experience,
 				scrap: economy.getScrap(),
 				upgrades: economy.getUpgrades(),
+				reputation: economy.getReputation(),
 				world: worldState.snapshot(),
 				stats: stats.getRunStats(),
 			};

@@ -2,13 +2,15 @@ import type Entity from '../entities/Entity';
 import type { SlotRef } from '../components/Inventory';
 import type { Item } from '../items/Item';
 import { PistolWeapon } from '../items/weapons/PistolWeapon';
-import { SCRAP_RULES, salvageValue } from '../content/economy';
+import { SCRAP_RULES, reputationPriceFactor, salvageValue } from '../content/economy';
 
 /** Сохраняемая часть экономики забега. */
 export interface EconomySnapshot {
 	scrap: number;
 	/** Сколько раз корпус уже укрепляли (влияет на цену). */
 	upgrades: number;
+	/** Репутация города: скидка на ремонт и укрепление. */
+	reputation: number;
 }
 
 /** Приводит значение к неотрицательному целому. */
@@ -27,14 +29,20 @@ function readAmount(value: unknown): number {
 export class EconomyService {
 	private scrapAmount: number;
 	private upgradeCount: number;
+	private reputationAmount: number;
 
 	/**
 	 * @param scrap - Стартовый запас лома
 	 * @param upgrades - Число уже купленных укреплений
+	 * @param reputation - Накопленная репутация города
 	 */
-	constructor(scrap = 0, upgrades = 0) {
+	constructor(scrap = 0, upgrades = 0, reputation = 0) {
 		this.scrapAmount = readAmount(scrap);
 		this.upgradeCount = readAmount(upgrades);
+		this.reputationAmount = Math.min(
+			SCRAP_RULES.maxReputation,
+			readAmount(reputation)
+		);
 	}
 
 	/** Текущий запас лома. */
@@ -45,6 +53,30 @@ export class EconomyService {
 	/** Сколько укреплений корпуса уже куплено. */
 	getUpgrades(): number {
 		return this.upgradeCount;
+	}
+
+	/** Накопленная репутация города. */
+	getReputation(): number {
+		return this.reputationAmount;
+	}
+
+	/** Скидка города (0..0.25) для окон. */
+	getDiscount(): number {
+		return 1 - reputationPriceFactor(this.reputationAmount);
+	}
+
+	/**
+	 * Повышает репутацию города (контракты и боссы).
+	 * @param amount - Сколько очков добавить
+	 * @returns Фактически добавленные очки
+	 */
+	addReputation(amount: number): number {
+		const before = this.reputationAmount;
+		this.reputationAmount = Math.min(
+			SCRAP_RULES.maxReputation,
+			before + readAmount(amount)
+		);
+		return this.reputationAmount - before;
 	}
 
 	/**
@@ -79,7 +111,11 @@ export class EconomyService {
 		if (missingHp <= 0) return 0;
 		return Math.max(
 			SCRAP_RULES.minRepairCost,
-			Math.ceil(missingHp * SCRAP_RULES.repairPerHp)
+			Math.ceil(
+				missingHp *
+					SCRAP_RULES.repairPerHp *
+					reputationPriceFactor(this.reputationAmount)
+			)
 		);
 	}
 
@@ -107,9 +143,10 @@ export class EconomyService {
 
 	/** Цена следующего укрепления корпуса. */
 	reinforceCost(): number {
-		return (
-			SCRAP_RULES.reinforceBaseCost +
-			SCRAP_RULES.reinforceStepCost * this.upgradeCount
+		return Math.round(
+			(SCRAP_RULES.reinforceBaseCost +
+				SCRAP_RULES.reinforceStepCost * this.upgradeCount) *
+				reputationPriceFactor(this.reputationAmount)
 		);
 	}
 
@@ -156,7 +193,11 @@ export class EconomyService {
 
 	/** Снимок для сейва. */
 	snapshot(): EconomySnapshot {
-		return { scrap: this.scrapAmount, upgrades: this.upgradeCount };
+		return {
+			scrap: this.scrapAmount,
+			upgrades: this.upgradeCount,
+			reputation: this.reputationAmount,
+		};
 	}
 
 	/**
@@ -166,5 +207,9 @@ export class EconomyService {
 	restore(snapshot: Partial<EconomySnapshot> | undefined): void {
 		this.scrapAmount = readAmount(snapshot?.scrap);
 		this.upgradeCount = readAmount(snapshot?.upgrades);
+		this.reputationAmount = Math.min(
+			SCRAP_RULES.maxReputation,
+			readAmount(snapshot?.reputation)
+		);
 	}
 }

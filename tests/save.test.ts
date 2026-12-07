@@ -25,6 +25,7 @@ function sampleSave(): SaveData {
 		experience: 90,
 		scrap: 42,
 		upgrades: 1,
+		reputation: 7,
 		world: {
 			altars: ['ruins'],
 			looted: ['1:2:loot'],
@@ -87,16 +88,20 @@ describe('SaveService', () => {
 		const save = sampleSave();
 		delete save.scrap;
 		delete save.upgrades;
+		delete save.reputation;
 		saveSave(4, save);
 		expect(loadSave(4)?.scrap).toBe(0);
 		expect(loadSave(4)?.upgrades).toBe(0);
+		expect(loadSave(4)?.reputation).toBe(0);
 
 		const broken = sampleSave();
 		broken.scrap = -50;
 		broken.upgrades = Number.NaN;
+		broken.reputation = -3;
 		saveSave(4, broken);
 		expect(loadSave(4)?.scrap).toBe(0);
 		expect(loadSave(4)?.upgrades).toBe(0);
+		expect(loadSave(4)?.reputation).toBe(0);
 	});
 
 	it('отбрасывает повреждённый сейв вместо падения', () => {
