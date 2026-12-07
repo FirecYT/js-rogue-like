@@ -41,7 +41,9 @@ import { BlackBox } from '../entities/BlackBox';
 import { Mechanic } from '../entities/Mechanic';
 import { Salvager } from '../entities/Salvager';
 import { Source } from '../entities/Source';
+import { ScrapCache } from '../entities/ScrapCache';
 import { MEMORY_GOAL, type RunGoal } from '../content/goals';
+import { cacheChance, cacheScrap } from '../content/economy';
 import { ContractWindow } from '../ui/windows/ContractWindow';
 import { RepairWindow } from '../ui/windows/RepairWindow';
 import { SalvageWindow } from '../ui/windows/SalvageWindow';
@@ -92,6 +94,7 @@ export class RegionFeatureSystem implements ISystem {
 		cameras: 0,
 		brokers: 0,
 		blackBoxes: 0,
+		caches: 0,
 		mechanics: 0,
 		salvagers: 0,
 		sources: 0,
@@ -420,6 +423,27 @@ export class RegionFeatureSystem implements ISystem {
 			}
 		}
 
+		// Схроны глубины: награда за то, что игрок лезет в опасный регион,
+		// а не сидит на мягкой окраине. Ключ живёт в том же наборе, что и
+		// тайники, поэтому вскрытый схрон не возвращается после загрузки.
+		const cacheKey = `${chunkX}:${chunkY}:cache`;
+		const danger = region.danger ?? 0;
+		if (
+			!region.safe &&
+			rng.next() < cacheChance(danger) &&
+			!this.worldState?.isLooted(cacheKey)
+		) {
+			const origin = this.chunkOrigin(chunkX, chunkY);
+			const spot = this.findSpot(rng, origin.x, origin.y);
+			if (spot) {
+				const cache = new ScrapCache(spot.x, spot.y, cacheScrap(danger));
+				cache.worldKey = cacheKey;
+				cache.onLoot = (looted, actor) => this.lootCache(looted, actor);
+				this.entityWorld.spawn(cache);
+				this.debugStats.caches++;
+			}
+		}
+
 		// Мусорщики: бродячие NPC в диких регионах (вне домов и города)
 		if (
 			!region.safe &&
@@ -663,6 +687,26 @@ export class RegionFeatureSystem implements ISystem {
 		);
 		win.setOnClose(() => this.screenManager.closeWindow(win));
 		this.screenManager.openWindow(win);
+	}
+
+	/**
+	 * Вскрывает схрон глубины: лом сразу на счёт города, ключ — в состоянии
+	 * мира, чтобы схрон не вернулся после загрузки.
+	 * @param cache - Схрон
+	 * @param actor - Управляемая сущность
+	 */
+	private lootCache(cache: ScrapCache, actor: Entity): void {
+		this.economy.addScrap(cache.amount);
+		this.floatingTextSystem.add(
+			new FloatingText(
+				actor.x,
+				actor.y - 40,
+				`Схрон: +${cache.amount} лома`,
+				150
+			)
+		);
+		if (cache.worldKey) this.worldState?.markLooted(cache.worldKey);
+		this.entityWorld.remove(cache);
 	}
 
 	/**

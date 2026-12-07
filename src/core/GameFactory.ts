@@ -84,6 +84,8 @@ export interface GameDebugHooks {
 	entityWorld: import('../core/EntityWorld').EntityWorld;
 	entityFactory: EntityFactory;
 	regionMap: RegionMap;
+	/** Камера (для смоук-тестов и кадров девлога). */
+	camera: Camera;
 	/** Менеджер экранов (для смоук-тестов UI). */
 	screenManager: import('../ui/ScreenManager').ScreenManager;
 	/** Фасад тайлового мира (для смоук-тестов карты). */
@@ -598,6 +600,7 @@ export class GameFactory {
 				entityWorld,
 				entityFactory,
 				regionMap,
+				camera,
 				screenManager,
 				worldService,
 				housesAt: (chunkX: number, chunkY: number) =>

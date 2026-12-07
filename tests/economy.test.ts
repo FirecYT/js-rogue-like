@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import Entity from '../src/entities/Entity';
 import { EconomyService } from '../src/services/EconomyService';
-import { killScrap, traderBonusSlots } from '../src/content/economy';
+import { killScrap, cacheChance, cacheScrap, traderBonusSlots } from '../src/content/economy';
 import { Trader } from '../src/entities/Trader';
+import { ScrapCache } from '../src/entities/ScrapCache';
 import type { Item } from '../src/items/Item';
 import { PistolWeapon } from '../src/items/weapons/PistolWeapon';
 import { DamagePlusModifier } from '../src/items/modifiers/catalog';
@@ -157,6 +158,31 @@ describe('Экономика лома', () => {
 		]);
 		// Повторный вызов не добавляет лишних мест.
 		expect(trader.ensureOffers(5)).toBe(false);
+	});
+
+	it('схрон глубины растёт с опасностью региона', () => {
+		// Мягкие регионы схронов не получают вовсе.
+		expect(cacheChance(0)).toBe(0);
+		expect(cacheChance(0.35)).toBe(0);
+		expect(cacheChance(0.5)).toBeCloseTo(0.03);
+		expect(cacheChance(1)).toBeCloseTo(0.06);
+		// Битые значения не ломают раскладку.
+		expect(cacheChance(Number.NaN)).toBe(0);
+		expect(cacheChance(5)).toBeCloseTo(0.06);
+
+		expect(cacheScrap(0.5)).toBe(20);
+		expect(cacheScrap(0.75)).toBe(26);
+		expect(cacheScrap(1)).toBe(32);
+		expect(cacheScrap(Number.NaN)).toBe(10);
+
+		const cache = new ScrapCache(0, 0, 26);
+		expect(cache.interactLabel).toBe('Вскрыть схрон (+26 лома)');
+		let looted = 0;
+		cache.onLoot = (opened) => {
+			looted = opened.amount;
+		};
+		cache.interact(new TestBody());
+		expect(looted).toBe(26);
 	});
 
 	it('снимок экономики переживает сохранение и загрузку', () => {

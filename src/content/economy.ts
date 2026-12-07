@@ -110,6 +110,46 @@ export function reputationPriceFactor(reputation: number): number {
 }
 
 /**
+ * Схроны глубины: чем опаснее регион, тем больше шанс найти запас лома.
+ * Числа держим рядом с экономикой, чтобы награда за глубину не разошлась
+ * с ценами ремонта и скупки.
+ */
+export const CACHE_RULES = {
+	/** С какого danger схроны вообще появляются. */
+	minDanger: 0.5,
+	/** Шанс схрона на чанк = danger × это число. */
+	chancePerDanger: 0.06,
+	/** Базовый и максимальный лом в схроне. */
+	baseScrap: 8,
+	scrapPerDanger: 24,
+	/** Ниже этого схрон не опускается. */
+	minScrap: 10,
+} as const;
+
+/**
+ * Шанс схрона на чанк в регионе заданной глубины.
+ * @param danger - Глубина региона 0..1
+ */
+export function cacheChance(danger: number): number {
+	const safe = Number.isFinite(danger) ? Math.max(0, Math.min(1, danger)) : 0;
+	return safe < CACHE_RULES.minDanger
+		? 0
+		: safe * CACHE_RULES.chancePerDanger;
+}
+
+/**
+ * Сколько лома лежит в схроне глубины.
+ * @param danger - Глубина региона 0..1
+ */
+export function cacheScrap(danger: number): number {
+	const safe = Number.isFinite(danger) ? Math.max(0, Math.min(1, danger)) : 0;
+	return Math.max(
+		CACHE_RULES.minScrap,
+		Math.round(CACHE_RULES.baseScrap + safe * CACHE_RULES.scrapPerDanger)
+	);
+}
+
+/**
  * Сколько дополнительных мест городской торговец выставляет по репутации:
  * каждые 20 очков — ещё одно, максимум два. Руинные торговцы живут по
  * старым правилам и дополнительных мест не получают.
