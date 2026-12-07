@@ -41,7 +41,7 @@ import { BlackBox } from '../entities/BlackBox';
 import { Mechanic } from '../entities/Mechanic';
 import { Salvager } from '../entities/Salvager';
 import { Source } from '../entities/Source';
-import { TOTAL_FRAGMENTS } from '../content/fragments';
+import { MEMORY_GOAL, type RunGoal } from '../content/goals';
 import { ContractWindow } from '../ui/windows/ContractWindow';
 import { RepairWindow } from '../ui/windows/RepairWindow';
 import { SalvageWindow } from '../ui/windows/SalvageWindow';
@@ -127,7 +127,8 @@ export class RegionFeatureSystem implements ISystem {
 		private readonly economy: EconomyService,
 		private readonly journal?: JournalService,
 		private readonly worldState?: WorldStateService,
-		private readonly bunkerPower?: BunkerPowerService
+		private readonly bunkerPower?: BunkerPowerService,
+		private readonly goal: RunGoal = MEMORY_GOAL
 	) {
 		this.unsubscribe = worldService.onChunkLoaded((chunkX, chunkY) => {
 			this.processChunk(chunkX, chunkY);
@@ -360,7 +361,11 @@ export class RegionFeatureSystem implements ISystem {
 					const source = new Source(
 						spot.x,
 						spot.y,
-						() => this.worldState?.isSourceReady() ?? false
+						() => this.worldState?.isSourceReady() ?? false,
+						this.goal.readyLabel,
+						this.worldState
+							? this.goal.waitingLabel(this.worldState)
+							: undefined
 					);
 					source.onOpen = (opened, actor) =>
 						this.openSource(opened, actor);
@@ -669,20 +674,24 @@ export class RegionFeatureSystem implements ISystem {
 	private openSource(source: Source, actor: Entity): void {
 		void source;
 		if (!this.worldState) return;
-		if (!this.worldState.isSourceReady()) {
-			const missing = TOTAL_FRAGMENTS - this.worldState.fragmentCount();
+		if (!this.goal.isReady(this.worldState)) {
 			this.floatingTextSystem.add(
 				new FloatingText(
 					actor.x,
 					actor.y - 40,
-					`Источник молчит: не хватает фрагментов (${missing})`,
+					this.goal.waitingLabel(this.worldState),
 					160
 				)
 			);
 			return;
 		}
 		this.floatingTextSystem.add(
-			new FloatingText(actor.x, actor.y - 48, 'Источник открыт', 200)
+			new FloatingText(
+				actor.x,
+				actor.y - 48,
+				this.goal.openedLabel,
+				200
+			)
 		);
 		eventBus.emit('runVictory', {});
 	}

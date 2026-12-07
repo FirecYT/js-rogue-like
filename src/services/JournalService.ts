@@ -12,6 +12,7 @@ import {
 } from '../content/regions/definitions';
 import { loadMeta, saveMeta, type MetaState } from './MetaStorage';
 import { BLACK_BOX_CONTRACT } from '../content/contracts';
+import { MEMORY_GOAL } from '../content/goals';
 
 /** Статическая запись журнала о торговце (не сущность конвейера). */
 export const TRADER_JOURNAL = {
@@ -51,9 +52,8 @@ export const SALVAGER_JOURNAL = {
  */
 export const SOURCE_JOURNAL = {
 	id: 'n:source',
-	name: 'Источник и фрагменты памяти',
-	description:
-		'В центре Пустоты стоит чёрный монолит с бледной трещиной — Источник. Смотрители выходили отсюда и сюда же возвращаются, когда им больше нечего помнить. Три алтарных босса носят фрагменты чужой памяти: осколок первого имени, мёрзлую запись и стеклянный отпечаток. Соберите все три и вернитесь к Источнику — он откроется. Что именно он забирает взамен, никто из вернувшихся не рассказывал.',
+	name: MEMORY_GOAL.name,
+	description: MEMORY_GOAL.description,
 };
 
 /** Запись списка журнала с категорией. */

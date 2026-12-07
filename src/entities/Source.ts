@@ -19,12 +19,16 @@ export class Source extends Entity implements HasPosition, Interactable {
 	/**
 	 * @param x - Мировая координата X
 	 * @param y - Мировая координата Y
-	 * @param isReady - Готов ли Источник открыться (все фрагменты собраны)
+	 * @param isReady - Готов ли Источник открыться (цель забега выполнена)
+	 * @param readyLabel - Подпись взаимодействия, когда Источник готов
+	 * @param waitingLabel - Подпись взаимодействия, пока он молчит
 	 */
 	constructor(
 		x: number,
 		y: number,
-		private readonly isReady: () => boolean
+		private readonly isReady: () => boolean,
+		private readonly readyLabel = 'Открыть Источник',
+		private readonly waitingLabel = 'Источник молчит'
 	) {
 		super(x, y, 1);
 		this.team = 'neutral';
@@ -36,7 +40,7 @@ export class Source extends Entity implements HasPosition, Interactable {
 
 	/** Подсказка взаимодействия зависит от готовности Источника. */
 	get interactLabel(): string {
-		return this.isReady() ? 'Открыть Источник' : 'Источник молчит';
+		return this.isReady() ? this.readyLabel : this.waitingLabel;
 	}
 
 	/**

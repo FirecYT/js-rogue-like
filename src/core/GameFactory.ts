@@ -10,7 +10,7 @@ import { MovementSystem } from '../systems/MovementSystem';
 import { CollisionSystem } from '../systems/CollisionSystem';
 import { FloatingTextSystem } from '../systems/FloatingTextSystem';
 import FloatingText from '../components/FloatingText';
-import { fragmentForBoss, TOTAL_FRAGMENTS } from '../content/fragments';
+import { MEMORY_GOAL } from '../content/goals';
 import { CombatFeedbackSystem } from '../systems/CombatFeedbackSystem';
 import { CleanupSystem } from '../systems/CleanupSystem';
 import { EffectSystem } from '../systems/EffectSystem';
@@ -327,6 +327,9 @@ export class GameFactory {
 		// Угроза считается по длительности забега: после загрузки сейва
 		// давление сохраняется без отдельного поля.
 		const threat = new ThreatService(() => stats.getRunStats().ticks);
+		// Цель забега — сменяемый модуль: HUD, Источник и итоги читают
+		// прогресс через него, а не через фрагменты напрямую.
+		const goal = MEMORY_GOAL;
 
 		// Журнал: подбор предметов, убийства и бартер открывают записи
 		eventBus.on('itemPicked', ({ item }) => journal.unlockItem(item.id));
@@ -349,14 +352,14 @@ export class GameFactory {
 				if (def?.journal === 'boss') {
 					economy.addReputation(SCRAP_RULES.reputationPerBoss);
 					// Три алтарных босса носят фрагменты памяти: за ними
-					// и стоит идти в глубину.
-					const fragment = def ? fragmentForBoss(def.id) : null;
-					if (fragment && worldState.collectFragment(fragment.id)) {
+					// и стоит идти в глубину. Что именно выпало — решает цель.
+					const progress = goal.onBossKilled(def.id, worldState);
+					if (progress) {
 						floatingTextSystem.add(
 							new FloatingText(
 								victim.x,
 								victim.y - 40,
-								`${fragment.name}: ${worldState.fragmentCount()} / ${TOTAL_FRAGMENTS}`,
+								progress,
 								180
 							)
 						);
@@ -562,10 +565,14 @@ export class GameFactory {
 		// 8. Настройка HUD
 		screenManager.getHud().setPlayerProgression(playerProgression);
 		screenManager.getHud().setScrapGetter(() => economy.getScrap());
-		screenManager.getHud().setFragmentGetter(() => ({
-			collected: worldState.fragmentCount(),
-			total: TOTAL_FRAGMENTS,
-		}));
+		screenManager.getHud().setGoalGetter(() => {
+			const progress = goal.progress(worldState);
+			return {
+				label: goal.counterLabel,
+				collected: progress.current,
+				total: progress.target,
+			};
+		});
 		screenManager.getHud().setThreatGetter(() => {
 			const body = getControlled();
 			const region = regionMap.regionAtWorld(body.x, body.y);
@@ -713,7 +720,7 @@ export class GameFactory {
 				() => navigateTo('?run=new'),
 				() => navigateTo('')
 			);
-		// Победа: все фрагменты памяти собраны, Источник открыт. Забег
+		// Победа: цель забега выполнена и финальная точка открыта. Забег
 		// завершается так же, как смерть, но с другим экраном итогов.
 		eventBus.on('runVictory', () => {
 			if (flow.state !== 'playing') return;
@@ -727,7 +734,9 @@ export class GameFactory {
 					ch,
 					() => navigateTo('?run=new'),
 					() => navigateTo(''),
-					'victory'
+					'victory',
+					goal.victoryTitle,
+					goal.victoryText
 				)
 			);
 		});

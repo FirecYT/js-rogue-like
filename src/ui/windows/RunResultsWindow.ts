@@ -18,6 +18,8 @@ export class RunResultsWindow extends Window {
 	 * @param newRun - Обработчик «Новый забег»
 	 * @param toMenu - Обработчик «В меню»
 	 * @param outcome - Исход: смерть, победа или обычное завершение
+	 * @param victoryTitle - Заголовок экрана победы
+	 * @param victoryText - Пояснение победы
 	 */
 	constructor(
 		stats: RunStats,
@@ -26,12 +28,14 @@ export class RunResultsWindow extends Window {
 		canvasHeight: number,
 		newRun: () => void,
 		toMenu: () => void,
-		outcome: 'death' | 'victory' | 'exit' = died ? 'death' : 'exit'
+		outcome: 'death' | 'victory' | 'exit' = died ? 'death' : 'exit',
+		victoryTitle = 'Источник открыт',
+		victoryText = 'Все фрагменты памяти собраны. Источник открылся — и забрал то, что осталось от забега.'
 	) {
 		super();
 		this.title =
 			outcome === 'victory'
-				? 'Источник открыт'
+				? victoryTitle
 				: died
 					? 'Забег завершён: сознание погасло'
 					: 'Забег завершён';
@@ -46,11 +50,7 @@ export class RunResultsWindow extends Window {
 			new Label(`Время в руинах: ${Math.floor(total / 60)} мин ${total % 60} сек`)
 		);
 		if (outcome === 'victory') {
-			layout.addChild(
-				new Label(
-					'Все фрагменты памяти собраны. Источник открылся — и забрал то, что осталось от забега.'
-				)
-			);
+			layout.addChild(new Label(victoryText));
 		}
 		layout.addChild(new Label(`Убийств: ${stats.killsTotal}, боссов: ${stats.bosses}`));
 		layout.addChild(new Label(`Предметов подобрано: ${stats.pickups}`));
