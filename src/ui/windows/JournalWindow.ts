@@ -21,7 +21,7 @@ const CATEGORIES: {
 }[] = [
 	{ id: 'enemy', title: 'Враги' },
 	{ id: 'boss', title: 'Боссы' },
-	{ id: 'npc', title: 'NPC' },
+	{ id: 'npc', title: 'NPC и лор' },
 	{ id: 'item', title: 'Предметы' },
 	{ id: 'region', title: 'Регионы' },
 ];

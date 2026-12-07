@@ -346,6 +346,7 @@ A* по тайлам: `findPath({ start, end, maxNodes }): Path` (`Path = WorldC
 | Торговец (`n:trader`) | открытие окна бартера |
 | Медик (`n:medic`) | встреча в радиусе 900 px (скан) или первое успешное лечение |
 | Ремонтник и скупщик (`n:mechanic`, `n:salvager`) | открытие окна ремонта или скупки |
+| Источник (`n:source`) | спавн в центральном чанке Пустоты |
 | Регионы (`r:`) | первое посещение региона |
 
 ### StatsService
@@ -391,7 +392,7 @@ totalTrades, totalPickups, bossesKilled }`.
   level: number, experience: number, // прогресс сознания (переживает смену тела)
   scrap?: number, upgrades?: number, reputation?: number, // лом, укрепления и репутация города
   world: { altars: string[], looted: string[], traders: Record<string, (string|null)[]>,
-           bunkerPowered?: boolean,
+           bunkerPowered?: boolean, fragments?: string[],
            contract: 'available'|'accepted'|'box_taken'|'completed' },
   stats: RunStats }
 ```
@@ -552,7 +553,8 @@ interface EntityDefinition {
 (полное лечение по E, перезарядка 900 кадров), `Mechanic` (ремонт тела и
 укрепление корпуса за лом), `Salvager` (скупка добычи за лом),
 `ContractBroker` (выдаёт контракт на чёрный ящик), `BlackBox` (сюжетный
-объект бункера), `Altar` (призыв босса).
+объект бункера), `Source` (Источник в центре Пустоты — цель забега,
+открывается со всеми фрагментами памяти), `Altar` (призыв босса).
 
 ### Фазы glass_warden (`AiProfile.phases`)
 
@@ -1011,6 +1013,7 @@ API: `houseOfBlock(bx, by, runSeed)`, `housesForChunk(chunkX, chunkY, runSeed)`
 | Брокер и контракт | В центральном чанке города — `ContractBroker` (один на город): выдаёт контракт на чёрный ящик, принимает его и выдаёт награду. Окно — `ContractWindow`, запись журнала `n:broker` |
 | Городские службы | Рядом с брокером (центральный чанк города): `Mechanic` (`RepairWindow`: ремонт тела и укрепление корпуса за лом) и `Salvager` (`SalvageWindow`: разбор вещей за лом). Записи журнала `n:mechanic` и `n:salvager` |
 | Чёрный ящик | Если контракт взят, в зале Смотрителя (центральный чанк бункера) появляется `BlackBox`; забор по E переводит контракт в `box_taken`, после сдачи — `completed` |
+| Источник | В центральном чанке Пустоты стоит `Source`. Пока собрано меньше трёх фрагментов памяти, он молчит и подсказывает, сколько не хватает; со всеми фрагментами открывается и эмитит `runVictory`. Запись журнала `n:source` |
 | Мусорщики | Бродячий NPC (`scavenger`, ai settler) в диких регионах с `scavengerChance`; journal-запись открывается сканом встреч |
 | Костры | `Campfire` в диких регионах с `campfireChance`: лечит команду player на 1 HP/30 кадров в радиусе 130 px |
 | Регион в журнале | Смена региона управляемой сущностью → `unlockRegion` + объявление названия (FloatingText + метка HUD) |
@@ -1051,7 +1054,7 @@ API: `houseOfBlock(bx, by, runSeed)`, `housesForChunk(chunkX, chunkY, runSeed)`
 | `JournalWindow` («Журнал смотрителя») | ✅ | Вкладки: Враги / Боссы / NPC / Предметы / **Регионы**; неоткрытые записи — «???»; бейдж «• новое»; прокручиваемые списки на `ScrollView`; подфильтры предметов (все/оружие/модификаторы/чипы); прокручиваемая карточка с лором, техническими данными и расшифровкой статусов |
 | `StatsWindow` | ✅ | Статистика забега + мета (тики → мм:сс) |
 | `SettingsWindow` | ✅ | Ремап клавиш, мин. зум, дальность рендера, тумблеры HUD, debug-оверлей, режим активации Dash-чипов (последовательно/параллельно) |
-| `RunResultsWindow` («Забег завершён») | ✅ | Показатели забега; Новый забег / В главное меню |
+| `RunResultsWindow` («Забег завершён») | ✅ | Показатели забега; исход `death` / `victory` / `exit`: победа открывается Источником и добавляет строку о фрагментах; Новый забег / В главное меню |
 | `TradeWindow` | ✅ | Бартер 1:1 без валюты: прилавок (3 предложения) → выбор → ряд предметов игрока **того же типа** → обмен слотами; эмитит `barterCompleted { offerId, playerId }`; закрывается кнопкой «Закрыть» |
 | `RepairWindow` | ✅ | Ремонт тела за лом (цена от недостающих HP) и покупка укрепления корпуса (+5% max HP, цена растёт); показывает баланс, число укреплений и скидку репутации |
 | `SalvageWindow` | ✅ | Скупка добычи: прокручиваемый список оружия/модификаторов/чипов с ценой в ломе, кнопка «Сдать»; после продажи последнего ствола выдаёт табельный пистолет |
@@ -1060,7 +1063,7 @@ API: `houseOfBlock(bx, by, runSeed)`, `housesForChunk(chunkX, chunkY, runSeed)`
 | `InventoryWindow` | — | Tab: оружие/модификаторы/чипы, 3 колонки, интерактивные слоты (перестановка, снятие), ряд статусов с подсказками, список полученных мутаций тела |
 | `AdminWindow` («Админ-панель полигона») | — | F9 (только `?playground`): живой инструментарий — см. §19; игру **не** ставит на паузу |
 | `PickupWindow` | ✅ | Выбор слота для подбираемого предмета; лор, технические данные и расшифровка статусов рядом со слотами |
-| `HudScreen` | — | Полоса опыта сверху; HP + чипы справа внизу; иконки статусов с тултипами; оружие + модификаторы слева внизу; метка региона, счётчик лома и шаг угрозы; подсказка `[E] <label>`; прицел; debug-оверлей (FPS/чанки) |
+| `HudScreen` | — | Полоса опыта сверху; HP + чипы справа внизу; иконки статусов с тултипами; оружие + модификаторы слева внизу; метка региона, лом, шаг угрозы и счётчик фрагментов памяти; подсказка `[E] <label>`; прицел; debug-оверлей (FPS/чанки) |
 
 ---
 
@@ -1118,7 +1121,7 @@ totalDeaths, bestRunTicks, totalTrades, totalPickups, bossesKilled }`.
 
 | Событие | Payload | Эмитент | Подписчики |
 |---|---|---|---|
-| `entityKilled` | `{ killer, victim }` | `Entity.takeDamage` (только при attacker) | ProgressionSystem, JournalService, StatsService, TriggerSystem |
+| `entityKilled` | `{ killer, victim }` | `Entity.takeDamage` (только при attacker) | ProgressionSystem, JournalService, StatsService, TriggerSystem, GameFactory (лом, репутация, фрагменты) |
 | `weaponFired` | `{ source, specs: ProjectileSpec[] }` | `Weapon.fire` | EffectSystem, TriggerSystem, CombatFeedbackSystem |
 | `weaponRecoil` | `{ source, fromX, fromY, toX, toY, distance }` | `Weapon.fire` (после смещения отдачей) | CombatFeedbackSystem, AudioService, GameFactory (тряска камеры) |
 | `entityHit` | `{ source, target, damage }` | `Effect.applyStatuses` | TriggerSystem, CombatFeedbackSystem |
@@ -1129,6 +1132,10 @@ totalDeaths, bestRunTicks, totalTrades, totalPickups, bossesKilled }`.
 | `cutsceneStart` | `{ lines: string[] }` | Altar | CutsceneSystem |
 | `itemPicked` | `{ item, by }` | PickupSystem | JournalService, StatsService |
 | `barterCompleted` | `{ offerId, playerId }` | TradeWindow (offerId — отданный торговцу, playerId — полученный) | JournalService, StatsService |
+| `contractCompleted` | `{ rewardId }` | RegionFeatureSystem | ChoiceGateSystem, GameFactory (репутация) |
+| `levelUpChoice` | `{ entity, upgradeId, label, source }` | ProgressionSystem, ChoiceGateSystem | ChoiceGateSystem |
+| `lootPicked` | `{ key }` | PickupSystem (тайник с устойчивым ключом) | RegionFeatureSystem → WorldStateService |
+| `runVictory` | `{}` | RegionFeatureSystem (открытый Источник) | GameFactory (итоги победы) |
 
 ---
 
@@ -1290,6 +1297,7 @@ Teleport/Dash/Rebirth-чипы. При загрузке играет вступ�
 | `tests/choice-gate.test.ts` | Гейт темпа: обломок памяти при простое, отсутствие лишних обломков при достатке выборов, применение программы с ценой, замена и лимит обломков |
 | `tests/economy.test.ts` | Экономика лома: награда за убийства (включая боссов), начисление/списание без минуса, цена и результат ремонта, отказ без лома и мёртвым, укрепление корпуса с ростом цены, скидка репутации и её предел, скупка вещей с выдачей пистолета, round-trip снимка |
 | `tests/threat.test.ts` | Угроза забега: шаг каждые 4 минуты и предел, множители HP/урона/элит/интервала, применение к обычному врагу, отказ мирным и на нулевом шаге, чтение времени извне |
+| `tests/fragments.test.ts` | Фрагменты памяти: привязка к боссам, запрет повторного сбора, готовность Источника только с тремя, сохранение и отбрасывание битых id |
 | `tests/item-stats.test.ts` | Технические строки всех предметов реестра: урон/темп/снаряд, веер и отдача дробовика, статусы и энциклопедия, вклад модификаторов, кулдаун и эффект чипов |
 | `tests/dash-activation.test.ts` | Dash: последовательная цепочка (по одному рывку, ожидание активной фазы) и параллельный запуск с перемножением множителей |
 | `tests/ui-window.test.ts` | Защита окна от «зажатого» клика: отпускание кнопки, зажатой до открытия, не выбирает пункт; обычный клик работает; колесо над окном не уходит в камеру |

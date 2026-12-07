@@ -21,6 +21,7 @@ import type { Unsubscribe } from '../events/EventBus';
 import {
 	MECHANIC_JOURNAL,
 	SALVAGER_JOURNAL,
+	SOURCE_JOURNAL,
 	type JournalService,
 } from '../services/JournalService';
 import type { WorldStateService } from '../services/WorldStateService';
@@ -39,6 +40,8 @@ import { ContractBroker } from '../entities/ContractBroker';
 import { BlackBox } from '../entities/BlackBox';
 import { Mechanic } from '../entities/Mechanic';
 import { Salvager } from '../entities/Salvager';
+import { Source } from '../entities/Source';
+import { TOTAL_FRAGMENTS } from '../content/fragments';
 import { ContractWindow } from '../ui/windows/ContractWindow';
 import { RepairWindow } from '../ui/windows/RepairWindow';
 import { SalvageWindow } from '../ui/windows/SalvageWindow';
@@ -72,6 +75,8 @@ export class RegionFeatureSystem implements ISystem {
 	private readonly brokerRegions = new Set<string>();
 	/** Регионы, где чёрный ящик уже поставлен (один на бункер). */
 	private readonly blackBoxRegions = new Set<string>();
+	/** Регионы, где Источник уже поставлен (один на Пустоту). */
+	private readonly sourceRegions = new Set<string>();
 	/** Счётчики для отладки и смоук-тестов. */
 	public debugStats = {
 		chunks: 0,
@@ -89,6 +94,7 @@ export class RegionFeatureSystem implements ISystem {
 		blackBoxes: 0,
 		mechanics: 0,
 		salvagers: 0,
+		sources: 0,
 	};
 	private readonly safeZones: SafeZone[] = [];
 	private journalScanCooldown = 0;
@@ -328,6 +334,38 @@ export class RegionFeatureSystem implements ISystem {
 						this.openSalvage(shop, actor);
 					this.entityWorld.spawn(salvager);
 					this.debugStats.salvagers++;
+				}
+			}
+		}
+
+		// Источник в центре Пустоты: туда нужно вернуться с фрагментами.
+		if (
+			region.id === 'void_core' &&
+			region.rect &&
+			!this.sourceRegions.has(region.id)
+		) {
+			const center = regionCenterTile(region.rect);
+			const ccx = Math.floor(center.x / 16);
+			const ccy = Math.floor(center.y / 16);
+			if (ccx === chunkX && ccy === chunkY) {
+				const spot = this.findPassableNear(
+					center.x * 32 + 16,
+					center.y * 32 + 16,
+					rng,
+					6
+				);
+				if (spot) {
+					this.sourceRegions.add(region.id);
+					this.journal?.unlock(SOURCE_JOURNAL.id);
+					const source = new Source(
+						spot.x,
+						spot.y,
+						() => this.worldState?.isSourceReady() ?? false
+					);
+					source.onOpen = (opened, actor) =>
+						this.openSource(opened, actor);
+					this.entityWorld.spawn(source);
+					this.debugStats.sources++;
 				}
 			}
 		}
@@ -600,6 +638,33 @@ export class RegionFeatureSystem implements ISystem {
 		);
 		win.setOnClose(() => this.screenManager.closeWindow(win));
 		this.screenManager.openWindow(win);
+	}
+
+	/**
+	 * Взаимодействие с Источником: без всех фрагментов он только молчит,
+	 * с полным набором — открывается и завершает забег победой.
+	 * @param source - Источник в центре Пустоты
+	 * @param actor - Управляемая сущность
+	 */
+	private openSource(source: Source, actor: Entity): void {
+		void source;
+		if (!this.worldState) return;
+		if (!this.worldState.isSourceReady()) {
+			const missing = TOTAL_FRAGMENTS - this.worldState.fragmentCount();
+			this.floatingTextSystem.add(
+				new FloatingText(
+					actor.x,
+					actor.y - 40,
+					`Источник молчит: не хватает фрагментов (${missing})`,
+					160
+				)
+			);
+			return;
+		}
+		this.floatingTextSystem.add(
+			new FloatingText(actor.x, actor.y - 48, 'Источник открыт', 200)
+		);
+		eventBus.emit('runVictory', {});
 	}
 
 	/**

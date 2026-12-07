@@ -27,6 +27,8 @@ export interface EventMap {
 	barterCompleted: { offerId: string | null; playerId: string | null };
 	/** Городской контракт сдан: id выданной награды. */
 	contractCompleted: { rewardId: string | null };
+	/** Все фрагменты памяти собраны и Источник открыт: забег выигран. */
+	runVictory: Record<string, never>;
 	/** Осмысленный выбор сделан: повышение уровня или обломок памяти. */
 	levelUpChoice: {
 		entity: Entity;

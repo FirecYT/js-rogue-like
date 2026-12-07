@@ -9,6 +9,8 @@ import { SystemManager } from '../services/SystemManager';
 import { MovementSystem } from '../systems/MovementSystem';
 import { CollisionSystem } from '../systems/CollisionSystem';
 import { FloatingTextSystem } from '../systems/FloatingTextSystem';
+import FloatingText from '../components/FloatingText';
+import { fragmentForBoss, TOTAL_FRAGMENTS } from '../content/fragments';
 import { CombatFeedbackSystem } from '../systems/CombatFeedbackSystem';
 import { CleanupSystem } from '../systems/CleanupSystem';
 import { EffectSystem } from '../systems/EffectSystem';
@@ -106,6 +108,10 @@ export interface GameDebugHooks {
 	choiceGate: () => ChoiceGateSummary;
 	/** Текущая угроза долгого забега. */
 	threat: () => ThreatScale;
+	/** Собранные фрагменты памяти. */
+	fragments: () => string[];
+	/** Собрать все фрагменты (только debug-сцена). */
+	giveFragments: () => void;
 	/** Запас лома (смоук-тесты экономики). */
 	scrap: () => number;
 	/** Репутация города (смоук-тесты экономики). */
@@ -342,6 +348,19 @@ export class GameFactory {
 				// Город уважает только предъявленные головы.
 				if (def?.journal === 'boss') {
 					economy.addReputation(SCRAP_RULES.reputationPerBoss);
+					// Три алтарных босса носят фрагменты памяти: за ними
+					// и стоит идти в глубину.
+					const fragment = def ? fragmentForBoss(def.id) : null;
+					if (fragment && worldState.collectFragment(fragment.id)) {
+						floatingTextSystem.add(
+							new FloatingText(
+								victim.x,
+								victim.y - 40,
+								`${fragment.name}: ${worldState.fragmentCount()} / ${TOTAL_FRAGMENTS}`,
+								180
+							)
+						);
+					}
 				}
 			}
 		});
@@ -543,6 +562,10 @@ export class GameFactory {
 		// 8. Настройка HUD
 		screenManager.getHud().setPlayerProgression(playerProgression);
 		screenManager.getHud().setScrapGetter(() => economy.getScrap());
+		screenManager.getHud().setFragmentGetter(() => ({
+			collected: worldState.fragmentCount(),
+			total: TOTAL_FRAGMENTS,
+		}));
 		screenManager.getHud().setThreatGetter(() => {
 			const body = getControlled();
 			const region = regionMap.regionAtWorld(body.x, body.y);
@@ -581,6 +604,12 @@ export class GameFactory {
 					const body = getControlled();
 					const region = regionMap.regionAtWorld(body.x, body.y);
 					return threat.getScale(region.danger ?? 0);
+				},
+				fragments: () => worldState.getFragments(),
+				giveFragments: () => {
+					for (const fragment of ['fragment_crystal', 'fragment_ice', 'fragment_glass']) {
+						worldState.collectFragment(fragment);
+					}
 				},
 				scrap: () => economy.getScrap(),
 				reputation: () => economy.getReputation(),
@@ -684,6 +713,24 @@ export class GameFactory {
 				() => navigateTo('?run=new'),
 				() => navigateTo('')
 			);
+		// Победа: все фрагменты памяти собраны, Источник открыт. Забег
+		// завершается так же, как смерть, но с другим экраном итогов.
+		eventBus.on('runVictory', () => {
+			if (flow.state !== 'playing') return;
+			flow.state = 'ended';
+			stats.endRun(false);
+			screenManager.openWindow(
+				new RunResultsWindow(
+					stats.getRunStats(),
+					false,
+					cw,
+					ch,
+					() => navigateTo('?run=new'),
+					() => navigateTo(''),
+					'victory'
+				)
+			);
+		});
 		const buildSave = (): SaveData => {
 			// Сохраняем именно текущее управляемое тело: после вселения это
 			// может быть не стартовый Player, а сущность из конвейера.

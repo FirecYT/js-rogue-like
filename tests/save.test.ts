@@ -32,6 +32,7 @@ function sampleSave(): SaveData {
 			traders: { 'trader:10:20': ['pistol', null, 'dash'] },
 			bunkerPowered: true,
 			contract: 'accepted',
+			fragments: ['fragment_ice'],
 		},
 		stats: { ticks: 10 } as SaveData['stats'],
 	};

@@ -5,6 +5,7 @@ import {
 	type WorldStateSnapshot,
 } from './WorldStateService';
 import { CONTRACT_STAGES, type ContractStage } from '../content/contracts';
+import { getMemoryFragment } from '../content/fragments';
 
 /** Инвентарь управляемой сущности в снимке забега. */
 export interface SavedInventory {
@@ -165,6 +166,11 @@ function readWorld(value: unknown): WorldStateSnapshot {
 			traders[traderKey] = readItemIds(offers);
 		}
 	}
+	const fragments = Array.isArray(record.fragments)
+		? record.fragments.filter(
+				(id): id is string => typeof id === 'string' && !!getMemoryFragment(id)
+			)
+		: [];
 	return {
 		altars,
 		looted,
@@ -173,6 +179,7 @@ function readWorld(value: unknown): WorldStateSnapshot {
 		contract: CONTRACT_STAGES.includes(record.contract as ContractStage)
 			? (record.contract as ContractStage)
 			: 'available',
+		fragments,
 	};
 }
 

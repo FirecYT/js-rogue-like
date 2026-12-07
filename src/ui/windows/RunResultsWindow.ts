@@ -17,6 +17,7 @@ export class RunResultsWindow extends Window {
 	 * @param canvasHeight - Высота канваса
 	 * @param newRun - Обработчик «Новый забег»
 	 * @param toMenu - Обработчик «В меню»
+	 * @param outcome - Исход: смерть, победа или обычное завершение
 	 */
 	constructor(
 		stats: RunStats,
@@ -24,10 +25,16 @@ export class RunResultsWindow extends Window {
 		canvasWidth: number,
 		canvasHeight: number,
 		newRun: () => void,
-		toMenu: () => void
+		toMenu: () => void,
+		outcome: 'death' | 'victory' | 'exit' = died ? 'death' : 'exit'
 	) {
 		super();
-		this.title = died ? 'Забег завершён: сознание погасло' : 'Забег завершён';
+		this.title =
+			outcome === 'victory'
+				? 'Источник открыт'
+				: died
+					? 'Забег завершён: сознание погасло'
+					: 'Забег завершён';
 		this.causesPause = true;
 
 		const layout = new VerticalLayout();
@@ -38,6 +45,13 @@ export class RunResultsWindow extends Window {
 		layout.addChild(
 			new Label(`Время в руинах: ${Math.floor(total / 60)} мин ${total % 60} сек`)
 		);
+		if (outcome === 'victory') {
+			layout.addChild(
+				new Label(
+					'Все фрагменты памяти собраны. Источник открылся — и забрал то, что осталось от забега.'
+				)
+			);
+		}
 		layout.addChild(new Label(`Убийств: ${stats.killsTotal}, боссов: ${stats.bosses}`));
 		layout.addChild(new Label(`Предметов подобрано: ${stats.pickups}`));
 		layout.addChild(new Label(`Обменов бартера: ${stats.trades}`));

@@ -51,6 +51,9 @@ export class HudScreen extends Component {
 	private readonly statusStrip = new StatusStrip();
 	private scrapGetter: (() => number) | null = null;
 	private threatGetter: (() => number) | null = null;
+	private fragmentGetter:
+		| (() => { collected: number; total: number })
+		| null = null;
 
 	constructor(engine: Engine, getControlledEntity: () => Entity) {
 		super();
@@ -134,6 +137,16 @@ export class HudScreen extends Component {
 	 */
 	setThreatGetter(getter: () => number): void {
 		this.threatGetter = getter;
+	}
+
+	/**
+	 * Устанавливает геттер собранных фрагментов памяти.
+	 * @param getter - Функция, возвращающая счётчик и цель
+	 */
+	setFragmentGetter(
+		getter: () => { collected: number; total: number }
+	): void {
+		this.fragmentGetter = getter;
 	}
 
 	/**
@@ -319,6 +332,7 @@ export class HudScreen extends Component {
 		this.renderHealthBar(ctx, entity);
 		this.renderScrap(ctx);
 		this.renderThreat(ctx);
+		this.renderFragments(ctx);
 		this.renderWeaponState(ctx, entity);
 		this.weaponBar.render(ctx, 0, 0);
 
@@ -380,6 +394,22 @@ export class HudScreen extends Component {
 		ctx.textAlign = 'left';
 		ctx.textBaseline = 'top';
 		ctx.fillText(`Угроза: ${level} / 12`, 12, y);
+	}
+
+	/**
+	 * Счётчик фрагментов памяти: цель забега и повод идти в глубину.
+	 * @param ctx - Контекст канваса
+	 */
+	private renderFragments(ctx: CanvasRenderingContext2D): void {
+		if (!this.fragmentGetter) return;
+		const { collected, total } = this.fragmentGetter();
+		const y =
+			(this.zoneName && settingsState.current.hud.zoneLabel ? 46 : 26) + 36;
+		ctx.fillStyle = collected >= total ? '#f8fafc' : '#a5b4fc';
+		ctx.font = '13px Arial';
+		ctx.textAlign = 'left';
+		ctx.textBaseline = 'top';
+		ctx.fillText(`Фрагменты: ${collected} / ${total}`, 12, y);
 	}
 
 	/**

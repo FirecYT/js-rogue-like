@@ -9,6 +9,10 @@ import {
 	CONTRACT_STAGES,
 	type ContractStage,
 } from '../content/contracts';
+import {
+	TOTAL_FRAGMENTS,
+	getMemoryFragment,
+} from '../content/fragments';
 
 export interface WorldStateSnapshot {
 	/** id регионов, в которых алтарь уже пробуждён. */
@@ -21,6 +25,8 @@ export interface WorldStateSnapshot {
 	bunkerPowered?: boolean;
 	/** Этап городского контракта на чёрный ящик. */
 	contract?: ContractStage;
+	/** id собранных фрагментов памяти. */
+	fragments?: string[];
 }
 
 /** Пустой снимок мира (новый забег). */
@@ -31,6 +37,7 @@ export function emptyWorldState(): WorldStateSnapshot {
 		traders: {},
 		bunkerPowered: true,
 		contract: 'available',
+		fragments: [],
 	};
 }
 
@@ -44,6 +51,7 @@ export class WorldStateService {
 	private readonly traderOffers = new Map<string, (string | null)[]>();
 	private bunkerPowered = true;
 	private contract: ContractStage = 'available';
+	private readonly fragments = new Set<string>();
 
 	/**
 	 * Восстанавливает состояние из сохранения. Вызывается до генерации чанков,
@@ -54,12 +62,16 @@ export class WorldStateService {
 		this.usedAltars.clear();
 		this.looted.clear();
 		this.traderOffers.clear();
+		this.fragments.clear();
 		this.bunkerPowered = snapshot.bunkerPowered !== false;
 		this.contract = CONTRACT_STAGES.includes(snapshot.contract as ContractStage)
 			? (snapshot.contract as ContractStage)
 			: 'available';
 		for (const id of snapshot.altars) this.usedAltars.add(id);
 		for (const key of snapshot.looted) this.looted.add(key);
+		for (const id of snapshot.fragments ?? []) {
+			if (getMemoryFragment(id)) this.fragments.add(id);
+		}
 		for (const [key, offers] of Object.entries(snapshot.traders)) {
 			this.traderOffers.set(key, [...offers]);
 		}
@@ -78,6 +90,7 @@ export class WorldStateService {
 			),
 			bunkerPowered: this.bunkerPowered,
 			contract: this.contract,
+			fragments: [...this.fragments],
 		};
 	}
 
@@ -166,5 +179,36 @@ export class WorldStateService {
 	/** Сброс контракта (новый забег пересоздаёт сервис, метод — для тестов). */
 	resetContract(): void {
 		this.contract = 'available';
+	}
+
+	/**
+	 * Забирает фрагмент памяти у босса.
+	 * @param id - id фрагмента
+	 * @returns true, если фрагмент новый и теперь собран
+	 */
+	collectFragment(id: string): boolean {
+		if (!getMemoryFragment(id) || this.fragments.has(id)) return false;
+		this.fragments.add(id);
+		return true;
+	}
+
+	/** @param id - id фрагмента */
+	hasFragment(id: string): boolean {
+		return this.fragments.has(id);
+	}
+
+	/** Сколько фрагментов уже собрано. */
+	fragmentCount(): number {
+		return this.fragments.size;
+	}
+
+	/** Собранные фрагменты (снимок для HUD и отладки). */
+	getFragments(): string[] {
+		return [...this.fragments];
+	}
+
+	/** Все фрагменты на месте — Источник готов открыться. */
+	isSourceReady(): boolean {
+		return this.fragments.size >= TOTAL_FRAGMENTS;
 	}
 }
