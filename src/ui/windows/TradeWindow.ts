@@ -11,10 +11,10 @@ import type MouseInput from '../../components/MouseInput';
 import { eventBus } from '../../events/EventBus';
 
 /**
- * Окно бартера: прилавок торговца (3 предложения) и ряд предметов игрока
- * того же типа, что и выбранное предложение. Клик по предложению выбирает
- * его, клик по предмету игрока совершает обмен 1:1 (предметы меняются
- * слотами: прилавок ↔ слот инвентаря).
+ * Окно бартера: прилавок торговца (три места, а в городе — до пяти по
+ * репутации) и ряд предметов игрока того же типа, что и выбранное
+ * предложение. Клик по предложению выбирает его, клик по предмету игрока
+ * совершает обмен 1:1 (предметы меняются слотами: прилавок ↔ слот инвентаря).
  */
 export class TradeWindow extends Window {
 	private offerSlots: ItemSlot[] = [];
@@ -58,6 +58,14 @@ export class TradeWindow extends Window {
 		layout.padding = { top: 40, right: 20, bottom: 20, left: 20 };
 
 		layout.addChild(new Label('Прилавок (клик — выбрать):'));
+		if (this.trader.bonusSlots > 0) {
+			const places = this.trader.bonusSlots === 1 ? 'место' : 'места';
+			layout.addChild(
+				new Label(
+					`Репутация города: +${this.trader.bonusSlots} ${places} на прилавке`
+				)
+			);
+		}
 		const offerRow = new HorizontalLayout();
 		offerRow.spacing = 8;
 		for (const offer of this.trader.offers) {

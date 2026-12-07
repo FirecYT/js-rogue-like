@@ -2,7 +2,7 @@ import type Entity from '../entities/Entity';
 import type { SlotRef } from '../components/Inventory';
 import type { Item } from '../items/Item';
 import { PistolWeapon } from '../items/weapons/PistolWeapon';
-import { SCRAP_RULES, reputationPriceFactor, salvageValue } from '../content/economy';
+import { SCRAP_RULES, reputationPriceFactor, salvageValue, traderBonusSlots } from '../content/economy';
 
 /** Сохраняемая часть экономики забега. */
 export interface EconomySnapshot {
@@ -63,6 +63,11 @@ export class EconomyService {
 	/** Скидка города (0..0.25) для окон. */
 	getDiscount(): number {
 		return 1 - reputationPriceFactor(this.reputationAmount);
+	}
+
+	/** Дополнительные места на прилавке городского торговца (0..2). */
+	getTraderBonusSlots(): number {
+		return traderBonusSlots(this.reputationAmount);
 	}
 
 	/**

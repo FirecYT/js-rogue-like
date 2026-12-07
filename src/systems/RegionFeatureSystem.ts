@@ -553,6 +553,18 @@ export class RegionFeatureSystem implements ISystem {
 				);
 		const trader = new Trader(x, y, offers);
 		trader.worldKey = key;
+		// Новые места прилавка (репутация) добираются детерминированно:
+		// прилавок не должен зависеть от того, в каком порядке чанки грузились.
+		let restockSeed = this.runSeed >>> 0;
+		for (let i = 0; i < key.length; i++) {
+			restockSeed = (Math.imul(restockSeed, 31) + key.charCodeAt(i)) >>> 0;
+		}
+		trader.restock = (index: number) => {
+			const restockRng = new SeededRandom(
+				(restockSeed + Math.imul(index + 1, 0x9e3779b1)) >>> 0
+			);
+			return loot[Math.floor(restockRng.next() * loot.length)]();
+		};
 		trader.onTrade = (merchant, actor) => this.openTrade(merchant, actor);
 		this.entityWorld.spawn(trader);
 		this.debugStats.traders++;
@@ -565,6 +577,14 @@ export class RegionFeatureSystem implements ISystem {
 	 */
 	private openTrade(trader: Trader, actor: Entity): void {
 		this.journal?.unlock('n:trader');
+		// Город помнит заслуги: с ростом репутации прилавок расширяется,
+		// даже если торговец был обойдён раньше. Руины живут по старым правилам.
+		const region = this.regionMap.regionAtWorld(trader.x, trader.y);
+		trader.bonusSlots =
+			region.id === 'city' ? this.economy.getTraderBonusSlots() : 0;
+		if (trader.bonusSlots > 0) {
+			trader.ensureOffers(3 + trader.bonusSlots);
+		}
 		const win = new TradeWindow(
 			trader,
 			actor,

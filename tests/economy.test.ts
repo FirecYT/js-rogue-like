@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import Entity from '../src/entities/Entity';
 import { EconomyService } from '../src/services/EconomyService';
-import { killScrap } from '../src/content/economy';
+import { killScrap, traderBonusSlots } from '../src/content/economy';
+import { Trader } from '../src/entities/Trader';
+import type { Item } from '../src/items/Item';
 import { PistolWeapon } from '../src/items/weapons/PistolWeapon';
 import { DamagePlusModifier } from '../src/items/modifiers/catalog';
 import { HealChip } from '../src/items/chips/HealChip';
@@ -128,6 +130,33 @@ describe('Экономика лома', () => {
 		// Выше предела репутация не растёт.
 		expect(economy.addReputation(10)).toBe(0);
 		expect(economy.getDiscount()).toBeCloseTo(0.25);
+	});
+
+	it('репутация расширяет прилавок городского торговца', () => {
+		expect(traderBonusSlots(0)).toBe(0);
+		expect(traderBonusSlots(19)).toBe(0);
+		expect(traderBonusSlots(20)).toBe(1);
+		expect(traderBonusSlots(39)).toBe(1);
+		expect(traderBonusSlots(40)).toBe(2);
+		expect(traderBonusSlots(500)).toBe(2);
+		expect(traderBonusSlots(Number.NaN)).toBe(0);
+
+		expect(new EconomyService(0, 0, 40).getTraderBonusSlots()).toBe(2);
+
+		const item = (id: string): Item => ({ id, name: id, type: 'modifier' });
+		const trader = new Trader(0, 0, [item('a'), item('b'), item('c')]);
+		trader.restock = (index) => item(`extra-${index}`);
+		expect(trader.ensureOffers(3)).toBe(false);
+		expect(trader.ensureOffers(5)).toBe(true);
+		expect(trader.offers.map((offer) => offer?.id)).toEqual([
+			'a',
+			'b',
+			'c',
+			'extra-3',
+			'extra-4',
+		]);
+		// Повторный вызов не добавляет лишних мест.
+		expect(trader.ensureOffers(5)).toBe(false);
 	});
 
 	it('снимок экономики переживает сохранение и загрузку', () => {

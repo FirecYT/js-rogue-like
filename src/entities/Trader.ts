@@ -5,9 +5,10 @@ import type { Item } from '../items/Item';
 
 /**
  * Торговец руин: нейтральная точка бартера. Держит прилавок из трёх
- * предложений; обмен 1:1 — предмет игрока того же типа уходит на прилавок,
- * предложение торговца переходит игроку. Без валюты (лор: торговцы
- * пустошей не верят обещаниям, только вещам).
+ * предложений (в городе — до пяти, если игрок заработал репутацию);
+ * обмен 1:1 — предмет игрока того же типа уходит на прилавок, предложение
+ * торговца переходит игроку. Без валюты (лор: торговцы пустошей не верят
+ * обещаниям, только вещам).
  */
 export class Trader extends Entity implements HasPosition, Interactable {
 	public readonly interactLabel = 'Торговать (бартер)';
@@ -22,6 +23,10 @@ export class Trader extends Entity implements HasPosition, Interactable {
 	public onTrade: ((trader: Trader, actor: Entity) => void) | null = null;
 	/** Стабильный ключ прилавка в состоянии мира (для сейвов). */
 	public worldKey: string | null = null;
+	/** Сколько дополнительных мест дала репутация города (для окна). */
+	public bonusSlots = 0;
+	/** Достаёт предмет для нового места прилавка (ставит система фич). */
+	public restock: ((index: number) => Item | null) | null = null;
 
 	constructor(
 		x: number,
@@ -34,6 +39,20 @@ export class Trader extends Entity implements HasPosition, Interactable {
 		this.solid = true;
 		this.width = 16;
 		this.height = 16;
+	}
+
+	/**
+	 * Доставляет на прилавок места до нужного количества (репутация города).
+	 * @param count - Сколько мест должно быть всего
+	 * @returns true, если прилавок вырос
+	 */
+	ensureOffers(count: number): boolean {
+		let added = false;
+		while (this.offers.length < count) {
+			this.offers.push(this.restock?.(this.offers.length) ?? null);
+			added = true;
+		}
+		return added;
 	}
 
 	/**

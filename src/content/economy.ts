@@ -39,6 +39,10 @@ export const SCRAP_RULES = {
 	/** 1% скидки за очко репутации, но не больше 25%. */
 	discountPerReputation: 0.01,
 	maxDiscount: 0.25,
+	/** Каждые столько очков репутации городской торговец ставит ещё одно место. */
+	reputationSlotStep: 20,
+	/** Больше двух дополнительных мест прилавок не выдержит. */
+	maxReputationSlots: 2,
 } as const;
 
 /** Стволы, которые скупщик ценит выше обычного ширпотреба. */
@@ -103,4 +107,19 @@ export function reputationPriceFactor(reputation: number): number {
 		safe * SCRAP_RULES.discountPerReputation
 	);
 	return 1 - discount;
+}
+
+/**
+ * Сколько дополнительных мест городской торговец выставляет по репутации:
+ * каждые 20 очков — ещё одно, максимум два. Руинные торговцы живут по
+ * старым правилам и дополнительных мест не получают.
+ * @param reputation - Накопленная репутация города
+ * @returns 0..2 дополнительных места
+ */
+export function traderBonusSlots(reputation: number): number {
+	const safe = Number.isFinite(reputation) ? Math.max(0, reputation) : 0;
+	return Math.min(
+		SCRAP_RULES.maxReputationSlots,
+		Math.floor(safe / SCRAP_RULES.reputationSlotStep)
+	);
 }
