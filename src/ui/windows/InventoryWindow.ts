@@ -20,6 +20,16 @@ interface BoundSlot {
 }
 
 /**
+ * Строка характеристик текущего тела: HP, скорость и броня.
+ * @param entity - Тело, чей инвентарь открыт
+ */
+export function formatBodyStats(entity: Entity): string {
+	const hp = Math.ceil(entity.getHP());
+	const speed = entity.speed.toFixed(1);
+	return `HP ${hp}/${entity.maxHP} · скорость ${speed} · броня ${entity.armor}`;
+}
+
+/**
  * Окно инвентаря с перетаскиванием предметов.
  * Раскладка — три колонки: оружие | модификаторы оружия | чипы.
  * Слоты окна — чистое представление инвентаря сущности (single source of truth):
@@ -209,9 +219,7 @@ export class InventoryWindow extends Window {
 	 * Мутации и статусы выводятся отдельными рядами.
 	 */
 	private bodyStatsText(): string {
-		const hp = Math.ceil(this.entity.getHP());
-		const speed = this.entity.speed.toFixed(1);
-		return `HP ${hp}/${this.entity.maxHP} · скорость ${speed} · броня ${this.entity.armor}`;
+		return formatBodyStats(this.entity);
 	}
 
 	/** Начинает перетаскивание, если курсор над непустым слотом. */

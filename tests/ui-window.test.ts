@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Window } from '../src/ui/Window';
 import { Button } from '../src/ui/components/Button';
+import { formatBodyStats } from '../src/ui/windows/InventoryWindow';
+import Player from '../src/Player';
 import type MouseInput from '../src/components/MouseInput';
 
 /** Окно с одной кнопкой для проверки защиты от «зажатого» клика. */
@@ -87,5 +89,18 @@ describe('Колесо над окном', () => {
 		window.update(input);
 
 		expect(input.wheelDelta).toBe(1);
+	});
+});
+
+/** Инвентарь показывает живое состояние текущего тела. */
+describe('Характеристики тела в инвентаре', () => {
+	it('выводит HP, скорость и броню текущей сущности', () => {
+		const player = new Player(0, 0);
+		player.setHP(731);
+		player.armor = 7;
+		player.speedMultiplier = 1.5;
+		expect(formatBodyStats(player)).toBe(
+			`HP 731/${player.maxHP} · скорость ${player.speed.toFixed(1)} · броня 7`
+		);
 	});
 });
