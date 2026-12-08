@@ -54,6 +54,7 @@ function sampleSave(): SaveData {
 			contract: 'accepted',
 			fragments: ['fragment_ice'],
 		},
+		drops: [{ x: 300, y: 400, itemId: 'pistol' }],
 		stats: {
 			ticks: 10,
 			kills: { rust_grunt: 1 },
@@ -205,6 +206,19 @@ describe('SaveService', () => {
 		broken.controlled.maxHp = 40;
 		saveSave(4, broken);
 		expect(loadSave(4)?.controlled.maxHp).toBe(130);
+	});
+
+	it('хранит выброшенные предметы и отбрасывает битые записи', () => {
+		const save = sampleSave();
+		save.drops = [
+			{ x: 10, y: 20, itemId: 'pistol' },
+			{ x: Number.NaN, y: 30, itemId: 'dash' },
+			{ x: 40, y: 50, itemId: 7 },
+		] as unknown as typeof save.drops;
+		saveSave(4, save);
+		expect(loadSave(4)?.drops).toEqual([
+			{ x: 10, y: 20, itemId: 'pistol' },
+		]);
 	});
 
 	it('отбрасывает повреждённый сейв вместо падения', () => {

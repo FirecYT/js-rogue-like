@@ -72,6 +72,8 @@ import type { InputAction } from '../input/InputAction';
 import type { Modifier } from '../items/modifiers/Modifier';
 import type { Chip } from '../items/Chip';
 import type Entity from '../entities/Entity';
+import { PickupItem } from '../entities/PickupItem';
+import { createPickupFromItem } from '../utils';
 import { housesForChunk } from '../map/structures/houses';
 import {
 	regionFloorCanvas,
@@ -500,6 +502,15 @@ export class GameFactory {
 			journal,
 			effectSystem
 		);
+		// Выброшенные в мир предметы не выводятся из seed: возвращаем их
+		// на прежние места. Сгенерированный лут восстанавливают фичи чанков.
+		for (const drop of saveData?.drops ?? []) {
+			const definition = ITEM_DEFINITIONS[drop.itemId];
+			if (!definition) continue;
+			entityWorld.spawn(
+				createPickupFromItem(definition.factory(), drop.x, drop.y - 10)
+			);
+		}
 		// Вселённое тело из сейва: собираем по определению и передаём ему
 		// управление. Стартовый Player убираем, чтобы не оставлять двойника.
 		if (saveData?.controlled.definitionId) {
@@ -872,6 +883,18 @@ export class GameFactory {
 				data: economy.getData(),
 				calm: economy.getCalm(),
 				world: worldState.snapshot(),
+				drops: entityWorld.all
+					.filter(
+						(entity): entity is PickupItem =>
+							entity instanceof PickupItem &&
+							entity.worldKey === null &&
+							!entity.isDead()
+					)
+					.map((pickup) => ({
+						x: pickup.x,
+						y: pickup.y,
+						itemId: pickup.item.id,
+					})),
 				stats: stats.getRunStats(),
 			};
 		};

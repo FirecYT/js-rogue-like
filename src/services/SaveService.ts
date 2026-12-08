@@ -42,6 +42,14 @@ export interface SavedBody {
 	inventory: SavedInventory;
 }
 
+/** Выброшенный в мир предмет (не сгенерированный seed'ом лут). */
+export interface SavedDrop {
+	x: number;
+	y: number;
+	/** id предмета из `ITEM_DEFINITIONS`. */
+	itemId: string;
+}
+
 /** Снимок забега в слоте сохранения. */
 export interface SaveData {
 	version: 2;
@@ -66,6 +74,8 @@ export interface SaveData {
 	calm?: number;
 	/** Дельты мира: алтари, лут, прилавки. */
 	world: WorldStateSnapshot;
+	/** Выброшенные/потерянные предметы, лежащие в мире. */
+	drops?: SavedDrop[];
 	stats: RunStats;
 }
 
@@ -249,6 +259,24 @@ function readMutations(value: unknown): string[] {
 		: [];
 }
 
+/** Читает лежащие в мире предметы, отбрасывая битые записи. */
+function readDrops(value: unknown): SavedDrop[] {
+	if (!Array.isArray(value)) return [];
+	const drops: SavedDrop[] = [];
+	for (const entry of value) {
+		if (!isRecord(entry)) continue;
+		if (
+			!isNumber(entry.x) ||
+			!isNumber(entry.y) ||
+			typeof entry.itemId !== 'string'
+		) {
+			continue;
+		}
+		drops.push({ x: entry.x, y: entry.y, itemId: entry.itemId });
+	}
+	return drops;
+}
+
 /** Проверяет и нормализует снимок мира. */
 function readWorld(value: unknown): WorldStateSnapshot {
 	const record = isRecord(value) ? value : {};
@@ -334,6 +362,7 @@ function migrateV1(data: Record<string, unknown>): SaveData | null {
 		data: 0,
 		calm: 0,
 		world: emptyWorldState(),
+		drops: [],
 		stats: readStats(data.stats),
 	};
 }
@@ -387,6 +416,7 @@ function validateV2(data: Record<string, unknown>): SaveData | null {
 		data: readCount(data.data),
 		calm: readCount(data.calm),
 		world: readWorld(data.world),
+		drops: readDrops(data.drops),
 		stats: readStats(data.stats),
 	};
 }
