@@ -56,7 +56,6 @@ import {
 	type SaveData,
 	type SavedBody,
 	type SavedInventory,
-	type SavedModifier,
 } from '../services/SaveService';
 import { WorldStateService } from '../services/WorldStateService';
 import { EconomyService } from '../services/EconomyService';
@@ -77,7 +76,7 @@ import { RunResultsWindow } from '../ui/windows/RunResultsWindow';
 import { PauseWindow } from '../ui/windows/PauseWindow';
 import type { Window } from '../ui/Window';
 import type { InputAction } from '../input/InputAction';
-import type { Modifier } from '../items/modifiers/Modifier';
+import { restoreModifier } from '../items/modifiers/restore';
 import type { Chip } from '../items/Chip';
 import { isWeapon } from '../items/Weapon';
 import { collectTransientFactors } from '../items/transient';
@@ -536,7 +535,10 @@ export class GameFactory {
 			if (isWeapon(item)) {
 				drop.modifiers?.forEach((saved, index) => {
 					if (index >= item.modifierSlots.length) return;
-					const modifier = GameFactory.createModifier(saved ?? null);
+					const modifier = restoreModifier(
+						saved ?? null,
+						item.modifierSlots[index]
+					);
 					if (modifier) item.modifierSlots[index] = modifier;
 				});
 				if (drop.weaponRuntime) item.restoreRuntime(drop.weaponRuntime);
@@ -1055,22 +1057,6 @@ export class GameFactory {
 	}
 
 	/**
-	 * Создаёт карту модификатора из снимка и восстанавливает её состояние:
-	 * число копий мультикаста, разброс, бонус урона и прочие изменяемые поля.
-	 * Без состояния карта остаётся заводской.
-	 * @param saved - id карты и сохранённое состояние
-	 * @returns Карта или null, если id неизвестен или это не модификатор
-	 */
-	private static createModifier(saved: SavedModifier | null): Modifier | null {
-		if (!saved) return null;
-		const definition = ITEM_DEFINITIONS[saved.id];
-		if (definition?.kind !== 'modifier') return null;
-		const modifier = definition.factory() as Modifier;
-		modifier.restoreState?.(saved.state);
-		return modifier;
-	}
-
-	/**
 	 * Восстанавливает инвентарь тела из сейва: оружие, модификаторы, чипы,
 	 * а также их изменяемое состояние (улучшения, тепло, перезарядки).
 	 * @param target - Тело, которому ставим снаряжение
@@ -1087,7 +1073,10 @@ export class GameFactory {
 			target.inventory.weapon?.restoreRuntime(inv.weaponRuntime);
 		}
 		inv.modifiers.forEach((saved, index) => {
-			const modifier = GameFactory.createModifier(saved ?? null);
+			const modifier = restoreModifier(
+				saved ?? null,
+				target.inventory.weapon?.modifierSlots[index] ?? null
+			);
 			if (modifier) target.inventory.installModifier(modifier, index);
 		});
 		inv.chips.forEach((id, index) => {
