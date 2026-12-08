@@ -134,6 +134,29 @@ function readCount(value: unknown): number {
 	return isNumber(value) ? Math.max(0, Math.floor(value)) : 0;
 }
 
+/**
+ * Нормализует статистику забега: старые или частичные сейвы не должны
+ * превращать таймер и угрозу в NaN.
+ * @param value - Неизвестное значение из сейва
+ */
+function readStats(value: unknown): RunStats {
+	const record = isRecord(value) ? value : {};
+	const kills: Record<string, number> = {};
+	if (isRecord(record.kills)) {
+		for (const [id, count] of Object.entries(record.kills)) {
+			kills[id] = readCount(count);
+		}
+	}
+	return {
+		ticks: readCount(record.ticks),
+		kills,
+		killsTotal: readCount(record.killsTotal),
+		bosses: readCount(record.bosses),
+		pickups: readCount(record.pickups),
+		trades: readCount(record.trades),
+	};
+}
+
 /** Приводит значение к строке или null. */
 function stringOrNull(value: unknown): string | null {
 	return typeof value === 'string' ? value : null;
@@ -230,14 +253,14 @@ function migrateV1(data: Record<string, unknown>): SaveData | null {
 		data: 0,
 		calm: 0,
 		world: emptyWorldState(),
-		stats: (isRecord(data.stats) ? data.stats : {}) as unknown as RunStats,
+		stats: readStats(data.stats),
 	};
 }
 
 /** Проверяет и нормализует сейв версии 2. */
 function validateV2(data: Record<string, unknown>): SaveData | null {
 	if (!isNumber(data.seed)) return null;
-	const controlled = isRecord(data.controlled) ? data.controlled : null;
+		const controlled = isRecord(data.controlled) ? data.controlled : null;
 	if (
 		!controlled ||
 		!isNumber(controlled.x) ||
@@ -245,16 +268,25 @@ function validateV2(data: Record<string, unknown>): SaveData | null {
 	) {
 		return null;
 	}
+	const definitionId = stringOrNull(controlled.definitionId);
+	const hp = isNumber(controlled.hp) ? controlled.hp : 1;
+	// Стартовый Player живёт на 1000 HP; у вселённых тел максимум берём из
+	// сейва, но не ниже текущего HP. Иначе битый maxHp убивает загрузку.
+	const maxHp = isNumber(controlled.maxHp)
+		? Math.max(controlled.maxHp, hp)
+		: definitionId
+			? Math.max(1, hp)
+			: 1000;
 	return {
 		version: 2,
 		seed: data.seed,
 		date: typeof data.date === 'string' ? data.date : new Date().toISOString(),
 		controlled: {
-			definitionId: stringOrNull(controlled.definitionId),
+			definitionId,
 			x: controlled.x,
 			y: controlled.y,
-			hp: isNumber(controlled.hp) ? controlled.hp : 1,
-			maxHp: isNumber(controlled.maxHp) ? controlled.maxHp : 1,
+			hp,
+			maxHp,
 			team: readTeam(controlled.team),
 			inventory: readInventory(controlled.inventory),
 		},
@@ -266,6 +298,6 @@ function validateV2(data: Record<string, unknown>): SaveData | null {
 		data: readCount(data.data),
 		calm: readCount(data.calm),
 		world: readWorld(data.world),
-		stats: (isRecord(data.stats) ? data.stats : {}) as unknown as RunStats,
+		stats: readStats(data.stats),
 	};
 }

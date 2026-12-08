@@ -37,7 +37,14 @@ function sampleSave(): SaveData {
 			contract: 'accepted',
 			fragments: ['fragment_ice'],
 		},
-		stats: { ticks: 10 } as SaveData['stats'],
+		stats: {
+			ticks: 10,
+			kills: { rust_grunt: 1 },
+			killsTotal: 1,
+			bosses: 0,
+			pickups: 2,
+			trades: 1,
+		},
 	};
 }
 
@@ -114,6 +121,53 @@ describe('SaveService', () => {
 		expect(loadSave(4)?.reputation).toBe(0);
 		expect(loadSave(4)?.data).toBe(0);
 		expect(loadSave(4)?.calm).toBe(0);
+	});
+
+	it('старый сейв без статистики получает нулевой таймер вместо NaN', () => {
+		const save = sampleSave();
+		delete (save as Partial<SaveData>).stats;
+		saveSave(4, save);
+		const loaded = loadSave(4);
+		expect(loaded?.stats).toEqual({
+			ticks: 0,
+			kills: {},
+			killsTotal: 0,
+			bosses: 0,
+			pickups: 0,
+			trades: 0,
+		});
+	});
+
+	it('битая статистика нормализуется при загрузке', () => {
+		const save = sampleSave();
+		save.stats = {
+			ticks: Number.NaN,
+			kills: { rust_grunt: Number.NaN },
+			killsTotal: -4,
+			bosses: 0,
+			pickups: 0,
+			trades: 0,
+		} as unknown as SaveData['stats'];
+		saveSave(4, save);
+		const loaded = loadSave(4);
+		expect(loaded?.stats.ticks).toBe(0);
+		expect(loaded?.stats.kills).toEqual({ rust_grunt: 0 });
+		expect(loaded?.stats.killsTotal).toBe(0);
+	});
+
+	it('не теряет максимум HP стартового тела и чинит битый', () => {
+		const missing = sampleSave();
+		missing.controlled.definitionId = null;
+		missing.controlled.hp = 900;
+		delete (missing.controlled as Partial<SaveData['controlled']>).maxHp;
+		saveSave(4, missing);
+		expect(loadSave(4)?.controlled.maxHp).toBe(1000);
+
+		const broken = sampleSave();
+		broken.controlled.hp = 130;
+		broken.controlled.maxHp = 40;
+		saveSave(4, broken);
+		expect(loadSave(4)?.controlled.maxHp).toBe(130);
 	});
 
 	it('отбрасывает повреждённый сейв вместо падения', () => {

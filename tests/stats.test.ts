@@ -48,6 +48,24 @@ describe('StatsService', () => {
 		expect(run.trades).toBe(1);
 	});
 
+	it('восстанавливает статистику, не превращая битые поля в NaN', () => {
+		stats.restoreRun({
+			ticks: Number.NaN,
+			kills: { rust_grunt: Number.NaN, ice_shard: 3 },
+			killsTotal: -5,
+			bosses: Number.POSITIVE_INFINITY,
+			pickups: 2,
+			trades: 1,
+		});
+		const run = stats.getRunStats();
+		expect(run.ticks).toBe(0);
+		expect(run.kills).toEqual({ rust_grunt: 0, ice_shard: 3 });
+		expect(run.killsTotal).toBe(0);
+		expect(run.bosses).toBe(0);
+		expect(run.pickups).toBe(2);
+		expect(run.trades).toBe(1);
+	});
+
 	it('endRun однократно сливает забег в мету', () => {
 		const victim = { definition: { id: 'ice_shard' } } as unknown as Entity;
 		eventBus.emit('entityKilled', { killer: player, victim });

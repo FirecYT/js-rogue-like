@@ -74,15 +74,26 @@ export class StatsService implements ISystem {
 
 	/**
 	 * Восстанавливает статистику забега из сохранения (продолжение).
+	 * Битые или частично записанные поля не должны ломать таймер и угрозу,
+	 * поэтому всё нормализуется до неотрицательных целых.
 	 * @param saved - Снимок статистики из сейва
 	 */
 	restoreRun(saved: RunStats): void {
-		this.run.ticks = saved.ticks;
-		this.run.kills = { ...saved.kills };
-		this.run.killsTotal = saved.killsTotal;
-		this.run.bosses = saved.bosses;
-		this.run.pickups = saved.pickups;
-		this.run.trades = saved.trades;
+		const count = (value: unknown): number =>
+			typeof value === 'number' && Number.isFinite(value)
+				? Math.max(0, Math.floor(value))
+				: 0;
+		this.run.ticks = count(saved?.ticks);
+		this.run.kills = {};
+		if (saved?.kills && typeof saved.kills === 'object') {
+			for (const [id, value] of Object.entries(saved.kills)) {
+				this.run.kills[id] = count(value);
+			}
+		}
+		this.run.killsTotal = count(saved?.killsTotal);
+		this.run.bosses = count(saved?.bosses);
+		this.run.pickups = count(saved?.pickups);
+		this.run.trades = count(saved?.trades);
 	}
 
 	/** Снимок статистики забега (для экрана итогов и окна статистики). */

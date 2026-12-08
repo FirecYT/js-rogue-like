@@ -302,6 +302,7 @@ export class GameFactory {
 			player.x = saveData.controlled.x;
 			player.y = saveData.controlled.y;
 			if (!saveData.controlled.definitionId) {
+				player.maxHP = Math.max(1, Math.round(saveData.controlled.maxHp));
 				player.setHP(saveData.controlled.hp);
 				GameFactory.restoreInventory(
 					player,
@@ -508,6 +509,7 @@ export class GameFactory {
 			} catch {
 				// Определение из старого/битого сейва больше не существует:
 				// продолжаем за стартового игрока, но с сохранённым HP и лутом.
+				player.maxHP = Math.max(1, Math.round(saveData.controlled.maxHp));
 				player.setHP(saveData.controlled.hp);
 				GameFactory.restoreInventory(
 					player,
