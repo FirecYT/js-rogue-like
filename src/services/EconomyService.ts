@@ -2,7 +2,7 @@ import type Entity from '../entities/Entity';
 import type { SlotRef } from '../components/Inventory';
 import type { Item } from '../items/Item';
 import { PistolWeapon } from '../items/weapons/PistolWeapon';
-import { SCRAP_RULES, reputationPriceFactor, salvageValue, traderBonusSlots } from '../content/economy';
+import { SCRAP_RULES, DATA_RULES, reputationPriceFactor, salvageValue, traderBonusSlots } from '../content/economy';
 
 /** Сохраняемая часть экономики забега. */
 export interface EconomySnapshot {
@@ -11,6 +11,10 @@ export interface EconomySnapshot {
 	upgrades: number;
 	/** Репутация города: скидка на ремонт и укрепление. */
 	reputation: number;
+	/** Данные: второй ресурс, снятый с цифровых тел и терминалов. */
+	data: number;
+	/** Сколько раз брокер уже сбивал след (снижение угрозы). */
+	calm: number;
 }
 
 /** Приводит значение к неотрицательному целому. */
@@ -30,19 +34,31 @@ export class EconomyService {
 	private scrapAmount: number;
 	private upgradeCount: number;
 	private reputationAmount: number;
+	private dataAmount: number;
+	private calmCount: number;
 
 	/**
 	 * @param scrap - Стартовый запас лома
 	 * @param upgrades - Число уже купленных укреплений
 	 * @param reputation - Накопленная репутация города
+	 * @param data - Стартовый запас данных
+	 * @param calm - Сколько раз брокер уже сбивал след
 	 */
-	constructor(scrap = 0, upgrades = 0, reputation = 0) {
+	constructor(
+		scrap = 0,
+		upgrades = 0,
+		reputation = 0,
+		data = 0,
+		calm = 0
+	) {
 		this.scrapAmount = readAmount(scrap);
 		this.upgradeCount = readAmount(upgrades);
 		this.reputationAmount = Math.min(
 			SCRAP_RULES.maxReputation,
 			readAmount(reputation)
 		);
+		this.dataAmount = readAmount(data);
+		this.calmCount = Math.min(DATA_RULES.maxCalm, readAmount(calm));
 	}
 
 	/** Текущий запас лома. */
@@ -68,6 +84,62 @@ export class EconomyService {
 	/** Дополнительные места на прилавке городского торговца (0..2). */
 	getTraderBonusSlots(): number {
 		return traderBonusSlots(this.reputationAmount);
+	}
+
+	/** Текущий запас данных: чужая память и телеметрия. */
+	getData(): number {
+		return this.dataAmount;
+	}
+
+	/**
+	 * Начисляет данные (цифровые тела, терминалы, боссы, чёрный ящик).
+	 * @param amount - Сколько данных добавить
+	 * @returns Фактически добавленное количество
+	 */
+	addData(amount: number): number {
+		const added = readAmount(amount);
+		this.dataAmount += added;
+		return added;
+	}
+
+	/**
+	 * Списывает данные, если их хватает.
+	 * @param amount - Сколько данных нужно
+	 * @returns true, если списание прошло
+	 */
+	spendData(amount: number): boolean {
+		const cost = readAmount(amount);
+		if (cost > this.dataAmount) return false;
+		this.dataAmount -= cost;
+		return true;
+	}
+
+	/** Сколько раз брокер уже сбивал след. */
+	getCalm(): number {
+		return this.calmCount;
+	}
+
+	/** Цена следующей «тишины» у брокера. */
+	calmCost(): number {
+		return DATA_RULES.calmCost;
+	}
+
+	/** Сколько шагов угрозы уже отменено покупками тишины. */
+	getThreatRelief(): number {
+		return this.calmCount;
+	}
+
+	/**
+	 * Покупает «тишину»: брокер сбивает автоматику со следа и откатывает
+	 * один шаг угрозы до конца забега. Больше трёх раз автоматику не
+	 * обмануть, и каждая покупка стоит данных.
+	 * @returns true, если покупка прошла
+	 */
+	buyCalm(): boolean {
+		if (this.calmCount >= DATA_RULES.maxCalm) return false;
+		if (!this.spendData(this.calmCost())) return false;
+		this.calmCount++;
+		return true;
 	}
 
 	/**
@@ -202,6 +274,8 @@ export class EconomyService {
 			scrap: this.scrapAmount,
 			upgrades: this.upgradeCount,
 			reputation: this.reputationAmount,
+			data: this.dataAmount,
+			calm: this.calmCount,
 		};
 	}
 
@@ -215,6 +289,11 @@ export class EconomyService {
 		this.reputationAmount = Math.min(
 			SCRAP_RULES.maxReputation,
 			readAmount(snapshot?.reputation)
+		);
+		this.dataAmount = readAmount(snapshot?.data);
+		this.calmCount = Math.min(
+			DATA_RULES.maxCalm,
+			readAmount(snapshot?.calm)
 		);
 	}
 }

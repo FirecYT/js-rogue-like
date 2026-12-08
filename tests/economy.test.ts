@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import Entity from '../src/entities/Entity';
 import { EconomyService } from '../src/services/EconomyService';
-import { killScrap, cacheChance, cacheScrap, traderBonusSlots } from '../src/content/economy';
+import { killScrap, killData, cacheChance, cacheScrap, traderBonusSlots, DATA_RULES } from '../src/content/economy';
 import { Trader } from '../src/entities/Trader';
 import { ScrapCache } from '../src/entities/ScrapCache';
 import type { Item } from '../src/items/Item';
@@ -185,20 +185,67 @@ describe('Экономика лома', () => {
 		expect(looted).toBe(26);
 	});
 
+	it('данные капают с цифровых тел и тратятся на тишину', () => {
+		expect(killData(undefined)).toBe(0);
+		expect(killData({ dataYield: 4 })).toBe(4);
+		expect(killData({ dataYield: -2 })).toBe(0);
+		expect(killData({ dataYield: Number.NaN })).toBe(0);
+
+		const economy = new EconomyService(0, 0, 0, 16, 0);
+		expect(economy.getData()).toBe(16);
+		expect(economy.spendData(6)).toBe(true);
+		expect(economy.getData()).toBe(10);
+		expect(economy.spendData(11)).toBe(false);
+		expect(economy.getData()).toBe(10);
+
+		expect(economy.calmCost()).toBe(DATA_RULES.calmCost);
+		expect(economy.getThreatRelief()).toBe(0);
+		expect(economy.buyCalm()).toBe(true);
+		expect(economy.getData()).toBe(10 - DATA_RULES.calmCost);
+		expect(economy.getCalm()).toBe(1);
+		expect(economy.getThreatRelief()).toBe(1);
+
+		// Три покупки — предел, дальше брокер не помогает.
+		const rich = new EconomyService(0, 0, 0, 100, 0);
+		expect(rich.buyCalm()).toBe(true);
+		expect(rich.buyCalm()).toBe(true);
+		expect(rich.buyCalm()).toBe(true);
+		expect(rich.buyCalm()).toBe(false);
+		expect(rich.getCalm()).toBe(DATA_RULES.maxCalm);
+
+		// Без данных покупка не проходит.
+		expect(new EconomyService(0, 0, 0, 1, 0).buyCalm()).toBe(false);
+	});
+
 	it('снимок экономики переживает сохранение и загрузку', () => {
-		const economy = new EconomyService(37, 2, 12);
+		const economy = new EconomyService(37, 2, 12, 21, 2);
 		const restored = new EconomyService();
 		restored.restore(economy.snapshot());
 
 		expect(restored.getScrap()).toBe(37);
 		expect(restored.getUpgrades()).toBe(2);
 		expect(restored.getReputation()).toBe(12);
+		expect(restored.getData()).toBe(21);
+		expect(restored.getCalm()).toBe(2);
+		expect(restored.getThreatRelief()).toBe(2);
 		expect(restored.reinforceCost()).toBe(48);
 
 		// Битые данные не должны давать отрицательный баланс.
-		restored.restore({ scrap: -5, upgrades: Number.NaN, reputation: -1 });
+		restored.restore({
+			scrap: -5,
+			upgrades: Number.NaN,
+			reputation: -1,
+			data: -4,
+			calm: Number.NaN,
+		});
 		expect(restored.getScrap()).toBe(0);
 		expect(restored.getUpgrades()).toBe(0);
 		expect(restored.getReputation()).toBe(0);
+		expect(restored.getData()).toBe(0);
+		expect(restored.getCalm()).toBe(0);
+
+		// Тишина выше предела тоже клампится при загрузке.
+		restored.restore({ calm: 99 });
+		expect(restored.getCalm()).toBe(DATA_RULES.maxCalm);
 	});
 });

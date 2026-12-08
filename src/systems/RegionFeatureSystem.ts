@@ -645,6 +645,7 @@ export class RegionFeatureSystem implements ISystem {
 		const action = this.contractAction(stage, actor);
 		const win = new ContractWindow(
 			stage,
+			this.economy,
 			this.engine.canvas.width,
 			this.engine.canvas.height,
 			action

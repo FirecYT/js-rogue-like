@@ -62,8 +62,12 @@ export function threatLevelForTicks(ticks: number): number {
  * @param depth - Глубина региона (0 — безопасная пустота, 1 — самый злой)
  * @returns Готовый набор множителей
  */
-export function threatScale(ticks: number, depth = 0): ThreatScale {
-	const level = threatLevel(ticks, depth);
+export function threatScale(
+	ticks: number,
+	depth = 0,
+	relief = 0
+): ThreatScale {
+	const level = threatLevel(ticks, depth, relief);
 	return {
 		level,
 		hp: 1 + THREAT_RULES.hpPerLevel * level,
@@ -82,18 +86,23 @@ export function threatScale(ticks: number, depth = 0): ThreatScale {
 }
 
 /**
- * Итоговый шаг угрозы: время забега плюс глубина региона. Глубокие
- * регионы опасны сразу, не дожидаясь, пока игрок состарится.
+ * Итоговый шаг угрозы: время забега плюс глубина региона, минус «тишина»
+ * брокера. Глубокие регионы опасны сразу, не дожидаясь, пока игрок
+ * состарится, а данные позволяют откатить часть давления.
  * @param ticks - Длительность забега в тиках
  * @param depth - Глубина региона (0..1)
+ * @param relief - Сколько шагов угрозы уже отменено покупками тишины
  * @returns 0..THREAT_RULES.maxLevel
  */
-export function threatLevel(ticks: number, depth = 0): number {
+export function threatLevel(ticks: number, depth = 0, relief = 0): number {
 	const safeDepth = Number.isFinite(depth) ? Math.max(0, Math.min(1, depth)) : 0;
+	const safeRelief = Number.isFinite(relief)
+		? Math.max(0, Math.floor(relief))
+		: 0;
 	const depthBonus = Math.round(safeDepth * THREAT_RULES.depthLevels);
 	return Math.min(
 		THREAT_RULES.maxLevel,
-		threatLevelForTicks(ticks) + depthBonus
+		Math.max(0, threatLevelForTicks(ticks) + depthBonus - safeRelief)
 	);
 }
 

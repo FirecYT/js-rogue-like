@@ -51,7 +51,7 @@ import {
 } from '../services/SaveService';
 import { WorldStateService } from '../services/WorldStateService';
 import { EconomyService } from '../services/EconomyService';
-import { SCRAP_RULES, killScrap } from '../content/economy';
+import { SCRAP_RULES, DATA_RULES, killScrap, killData } from '../content/economy';
 import { AudioService } from '../services/AudioService';
 import { BunkerPowerService } from '../services/BunkerPowerService';
 import { HitStopService } from '../services/HitStopService';
@@ -116,12 +116,20 @@ export interface GameDebugHooks {
 	giveFragments: () => void;
 	/** Запас лома (смоук-тесты экономики). */
 	scrap: () => number;
+	/** Запас данных (смоук-тесты экономики). */
+	data: () => number;
 	/** Репутация города (смоук-тесты экономики). */
 	reputation: () => number;
 	/** Выдать тестовый лом (только debug-сцена). */
 	giveScrap: (amount: number) => void;
+	/** Выдать тестовые данные (только debug-сцена). */
+	giveData: (amount: number) => void;
 	/** Выдать тестовую репутацию (только debug-сцена). */
 	giveReputation: (amount: number) => void;
+	/** Сколько раз брокер уже сбивал след. */
+	calm: () => number;
+	/** Купить «тишину» у брокера (только debug-сцена). */
+	buyCalm: () => boolean;
 	/** Выдать тестовый чип управляемой сущности (только debug-сцена). */
 	giveChip: (id: 'dash') => void;
 	/** Выдать тестовый модификатор в слот 0 (только debug-сцена). */
@@ -195,7 +203,9 @@ export class GameFactory {
 		const economy = new EconomyService(
 			saveData?.scrap,
 			saveData?.upgrades,
-			saveData?.reputation
+			saveData?.reputation,
+			saveData?.data,
+			saveData?.calm
 		);
 		const settings = settingsState.current;
 
@@ -216,7 +226,21 @@ export class GameFactory {
 		const audio = new AudioService();
 		const bunkerPower = new BunkerPowerService(
 			worldState.isBunkerPowered(),
-			() => worldState.markBunkerUnpowered()
+			() => {
+				worldState.markBunkerUnpowered();
+				// Память терминала — это данные: брокер в городе знает,
+				// что с ними делать.
+				economy.addData(DATA_RULES.terminalReward);
+				const body = getControlled();
+				floatingTextSystem.add(
+					new FloatingText(
+						body.x,
+						body.y - 44,
+						`Данные: +${DATA_RULES.terminalReward}`,
+						150
+					)
+				);
+			}
 		);
 		const hitStop = new HitStopService();
 
@@ -328,7 +352,10 @@ export class GameFactory {
 		if (saveData) stats.restoreRun(saveData.stats);
 		// Угроза считается по длительности забега: после загрузки сейва
 		// давление сохраняется без отдельного поля.
-		const threat = new ThreatService(() => stats.getRunStats().ticks);
+		const threat = new ThreatService(
+			() => stats.getRunStats().ticks,
+			() => economy.getThreatRelief()
+		);
 		// Цель забега — сменяемый модуль: HUD, Источник и итоги читают
 		// прогресс через него, а не через фрагменты напрямую.
 		const goal = MEMORY_GOAL;
@@ -342,6 +369,7 @@ export class GameFactory {
 						id: string;
 						experience?: number;
 						journal?: string;
+						dataYield?: number;
 					};
 				}
 			).definition;
@@ -350,6 +378,20 @@ export class GameFactory {
 			// союзников и нейтралов экономику не кормят.
 			if (victim.team === 'enemy' && killer.team === 'player') {
 				economy.addScrap(killScrap(def));
+				// Данные снимают с цифровых тел отдельно от лома: это не
+				// металл, а телеметрия.
+				const data = killData(def);
+				if (data > 0) {
+					economy.addData(data);
+					floatingTextSystem.add(
+						new FloatingText(
+							victim.x,
+							victim.y - 56,
+							`Данные: +${data}`,
+							120
+						)
+					);
+				}
 				// Город уважает только предъявленные головы.
 				if (def?.journal === 'boss') {
 					economy.addReputation(SCRAP_RULES.reputationPerBoss);
@@ -370,9 +412,19 @@ export class GameFactory {
 			}
 		});
 		// Сданный контракт — единственная бумага, за которую город платит
-		// уважением: скидка остаётся на весь забег.
+		// уважением и данными: ящик — это чужая память.
 		eventBus.on('contractCompleted', () => {
 			economy.addReputation(SCRAP_RULES.reputationPerContract);
+			economy.addData(DATA_RULES.contractReward);
+			const body = getControlled();
+			floatingTextSystem.add(
+				new FloatingText(
+					body.x,
+					body.y - 44,
+					`Данные: +${DATA_RULES.contractReward}`,
+					160
+				)
+			);
 		});
 		eventBus.on('barterCompleted', ({ offerId, playerId }) => {
 			if (offerId) journal.unlockItem(offerId);
@@ -567,6 +619,7 @@ export class GameFactory {
 		// 8. Настройка HUD
 		screenManager.getHud().setPlayerProgression(playerProgression);
 		screenManager.getHud().setScrapGetter(() => economy.getScrap());
+		screenManager.getHud().setDataGetter(() => economy.getData());
 		screenManager.getHud().setGoalGetter(() => {
 			const progress = goal.progress(worldState);
 			return {
@@ -622,13 +675,19 @@ export class GameFactory {
 					}
 				},
 				scrap: () => economy.getScrap(),
+				data: () => economy.getData(),
 				reputation: () => economy.getReputation(),
 				giveScrap: (amount: number) => {
 					economy.addScrap(amount);
 				},
+				giveData: (amount: number) => {
+					economy.addData(amount);
+				},
 				giveReputation: (amount: number) => {
 					economy.addReputation(amount);
 				},
+				calm: () => economy.getCalm(),
+				buyCalm: () => economy.buyCalm(),
 				giveChip: (id: 'dash') => {
 					if (id === 'dash') {
 						getControlled().inventory.addChip(new DashChip());
@@ -776,6 +835,8 @@ export class GameFactory {
 				scrap: economy.getScrap(),
 				upgrades: economy.getUpgrades(),
 				reputation: economy.getReputation(),
+				data: economy.getData(),
+				calm: economy.getCalm(),
 				world: worldState.snapshot(),
 				stats: stats.getRunStats(),
 			};

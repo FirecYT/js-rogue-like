@@ -109,6 +109,28 @@ describe('Угроза долгого забега', () => {
 		expect(settler.maxHP).toBe(settlerHp);
 	});
 
+	it('тишина брокера откатывает шаги угрозы, но не ниже нуля', () => {
+		const ticks = THREAT_RULES.ticksPerLevel * 5;
+		expect(threatLevel(ticks, 0, 2)).toBe(3);
+		expect(threatLevel(ticks, 0, 0)).toBe(5);
+		// Глубина и тишина складываются, но уровень не уходит в минус.
+		expect(threatLevel(0, 1, 9)).toBe(0);
+		// Битая тишина не ломает кривую.
+		expect(threatLevel(ticks, 0, Number.NaN)).toBe(5);
+		expect(threatLevel(ticks, 0, -4)).toBe(5);
+
+		const relieved = threatScale(ticks, 0, 2);
+		expect(relieved.level).toBe(3);
+		expect(relieved.hp).toBeCloseTo(1.3);
+
+		const threat = new ThreatService(
+			() => ticks,
+			() => 1
+		);
+		expect(threat.getLevel()).toBe(4);
+		expect(threat.getScale().damage).toBeCloseTo(1.2);
+	});
+
 	it('сервис читает время забега извне и переживает загрузку', () => {
 		let ticks = 0;
 		const threat = new ThreatService(() => ticks);

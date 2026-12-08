@@ -45,6 +45,40 @@ export const SCRAP_RULES = {
 	maxReputationSlots: 2,
 } as const;
 
+/**
+ * Данные — второй ресурс, не валюта металла. Лом снимают с тел и плавят,
+ * данные вычитывают из цифровых тел, терминалов и чёрных ящиков. Тратится
+ * только у городского брокера: он умеет сбивать автоматику со следа и
+ * откатывать шаг угрозы.
+ */
+export const DATA_RULES = {
+	/** Данные за сданный чёрный ящик. */
+	contractReward: 10,
+	/** Данные за отключение питания бункера: память терминала. */
+	terminalReward: 6,
+	/** Цена одной «тишины» у брокера. */
+	calmCost: 8,
+	/** Больше трёх раз за забег автоматику не обмануть. */
+	maxCalm: 3,
+} as const;
+
+/** Минимум определения врага, нужный для данных. */
+export interface DataRewardSource {
+	dataYield?: number;
+}
+
+/**
+ * Сколько данных оставляет убитое тело. Данные задаются в определении
+ * сущности (`dataYield`), а не считаются от опыта: цифровое тело и
+ * мусорный пёс — не одно и то же.
+ * @param definition - Определение убитой сущности (может отсутствовать)
+ * @returns Неотрицательное целое число данных
+ */
+export function killData(definition?: DataRewardSource): number {
+	const value = definition?.dataYield ?? 0;
+	return Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
+}
+
 /** Стволы, которые скупщик ценит выше обычного ширпотреба. */
 const PREMIUM_WEAPONS = new Set([
 	'boss_cannon',

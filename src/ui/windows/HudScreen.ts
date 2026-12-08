@@ -50,6 +50,7 @@ export class HudScreen extends Component {
 	private readonly interactHintLabel = new Label('');
 	private readonly statusStrip = new StatusStrip();
 	private scrapGetter: (() => number) | null = null;
+	private dataGetter: (() => number) | null = null;
 	private threatGetter: (() => number) | null = null;
 	private goalGetter:
 		| (() => { label: string; collected: number; total: number })
@@ -129,6 +130,14 @@ export class HudScreen extends Component {
 	 */
 	setScrapGetter(getter: () => number): void {
 		this.scrapGetter = getter;
+	}
+
+	/**
+	 * Устанавливает геттер запаса данных (второй ресурс города).
+	 * @param getter - Функция, возвращающая текущие данные
+	 */
+	setDataGetter(getter: () => number): void {
+		this.dataGetter = getter;
 	}
 
 	/**
@@ -331,6 +340,7 @@ export class HudScreen extends Component {
 		this.renderExperienceBar(ctx);
 		this.renderHealthBar(ctx, entity);
 		this.renderScrap(ctx);
+		this.renderData(ctx);
 		this.renderThreat(ctx);
 		this.renderGoal(ctx);
 		this.renderWeaponState(ctx, entity);
@@ -381,14 +391,29 @@ export class HudScreen extends Component {
 	}
 
 	/**
-	 * Шаг угрозы под запасом лома: чем дольше забег, тем злее мир.
+	 * Запас данных под запасом лома: второй ресурс, снятый с цифровых тел.
+	 * @param ctx - Контекст канваса
+	 */
+	private renderData(ctx: CanvasRenderingContext2D): void {
+		if (!this.dataGetter) return;
+		const y =
+			(this.zoneName && settingsState.current.hud.zoneLabel ? 46 : 26) + 18;
+		ctx.fillStyle = '#67e8f9';
+		ctx.font = '13px Arial';
+		ctx.textAlign = 'left';
+		ctx.textBaseline = 'top';
+		ctx.fillText(`Данные: ${this.dataGetter()}`, 12, y);
+	}
+
+	/**
+	 * Шаг угрозы под запасом данных: чем дольше забег, тем злее мир.
 	 * @param ctx - Контекст канваса
 	 */
 	private renderThreat(ctx: CanvasRenderingContext2D): void {
 		if (!this.threatGetter) return;
 		const level = this.threatGetter();
 		const y =
-			(this.zoneName && settingsState.current.hud.zoneLabel ? 46 : 26) + 18;
+			(this.zoneName && settingsState.current.hud.zoneLabel ? 46 : 26) + 36;
 		ctx.fillStyle = level <= 3 ? '#86efac' : level <= 7 ? '#fbbf24' : '#f87171';
 		ctx.font = '13px Arial';
 		ctx.textAlign = 'left';
@@ -404,7 +429,7 @@ export class HudScreen extends Component {
 		if (!this.goalGetter) return;
 		const { label, collected, total } = this.goalGetter();
 		const y =
-			(this.zoneName && settingsState.current.hud.zoneLabel ? 46 : 26) + 36;
+			(this.zoneName && settingsState.current.hud.zoneLabel ? 46 : 26) + 54;
 		ctx.fillStyle = collected >= total ? '#f8fafc' : '#a5b4fc';
 		ctx.font = '13px Arial';
 		ctx.textAlign = 'left';

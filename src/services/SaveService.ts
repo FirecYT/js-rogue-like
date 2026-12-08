@@ -44,6 +44,10 @@ export interface SaveData {
 	upgrades?: number;
 	/** Репутация города: скидка на городские услуги. */
 	reputation?: number;
+	/** Данные: второй ресурс, снятый с цифровых тел и терминалов. */
+	data?: number;
+	/** Сколько раз брокер сбивал след (снижение угрозы). */
+	calm?: number;
 	/** Дельты мира: алтари, лут, прилавки. */
 	world: WorldStateSnapshot;
 	stats: RunStats;
@@ -214,6 +218,8 @@ function migrateV1(data: Record<string, unknown>): SaveData | null {
 		scrap: 0,
 		upgrades: 0,
 		reputation: 0,
+		data: 0,
+		calm: 0,
 		world: emptyWorldState(),
 		stats: (isRecord(data.stats) ? data.stats : {}) as unknown as RunStats,
 	};
@@ -248,6 +254,8 @@ function validateV2(data: Record<string, unknown>): SaveData | null {
 		scrap: readCount(data.scrap),
 		upgrades: readCount(data.upgrades),
 		reputation: readCount(data.reputation),
+		data: readCount(data.data),
+		calm: readCount(data.calm),
 		world: readWorld(data.world),
 		stats: (isRecord(data.stats) ? data.stats : {}) as unknown as RunStats,
 	};
