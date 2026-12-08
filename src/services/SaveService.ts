@@ -52,6 +52,10 @@ export interface SavedDrop {
 	y: number;
 	/** id предмета из `ITEM_DEFINITIONS`. */
 	itemId: string;
+	/** Установленные модификаторы оружия по слотам. */
+	modifiers?: (string | null)[];
+	/** Состояние оружия: урон, темп, тепло, топливо, перезарядка. */
+	weaponRuntime?: WeaponRuntime;
 }
 
 /** Снимок забега в слоте сохранения. */
@@ -278,7 +282,15 @@ function readDrops(value: unknown): SavedDrop[] {
 		) {
 			continue;
 		}
-		drops.push({ x: entry.x, y: entry.y, itemId: entry.itemId });
+		drops.push({
+			x: entry.x,
+			y: entry.y,
+			itemId: entry.itemId,
+			modifiers: Array.isArray(entry.modifiers)
+				? readItemIds(entry.modifiers)
+				: undefined,
+			weaponRuntime: readWeaponRuntime(entry.weaponRuntime),
+		});
 	}
 	return drops;
 }

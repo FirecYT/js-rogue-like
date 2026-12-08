@@ -23,6 +23,8 @@ export interface Chip extends Item {
 	onUpdate?(entity: Entity): void;
 	/** Активен ли эффект прямо сейчас (для последовательной цепочки чипов). */
 	isInUse?(): boolean;
+	/** Временные множители активной фазы (для сейва и снятия перед загрузкой). */
+	getTransientMultipliers?(): { speed?: number; damage?: number };
 }
 
 /**

@@ -57,11 +57,9 @@ export class EnemySpawnerSystem implements ISystem {
 	/** Минимальная дистанция спавна от игрока, px. */
 	private static readonly MIN_SPAWN_DISTANCE = 300;
 	/** Не больше стольких чанков заселяем за один проход. */
-	private static readonly CHUNKS_PER_PASS = 3;
+	private static readonly CHUNKS_PER_PASS = 16;
 	/** Как часто разбираем очередь чанков, тики. */
-	private static readonly POPULATE_INTERVAL = 12;
-	/** Радиус очереди вокруг игрока в чанках: дальние подождут. */
-	private static readonly QUEUE_RADIUS_CHUNKS = 4;
+	private static readonly POPULATE_INTERVAL = 6;
 	/** Как часто проверяем уже загруженные, но ещё не заселённые чанки. */
 	private static readonly SCAN_INTERVAL = 60;
 
@@ -104,29 +102,25 @@ export class EnemySpawnerSystem implements ISystem {
 		});
 	}
 
-	/** Наполняет очередь ближайшие к игроку загруженные чанки. */
+	/** Наполняет очередь все загруженные, но ещё не заселённые чанки. */
 	update(): void {
 		this.bunkerPower?.tick();
+		// Будим чанки у игрока и усыпляем далёкие каждый тик: это не даёт
+		// копиться симуляции и не создаёт «волну» врагов на границе региона.
+		this.chunkEntities?.stream();
 		this.scanTimer--;
 		if (this.scanTimer <= 0) {
 			this.scanTimer = EnemySpawnerSystem.SCAN_INTERVAL;
-			this.queueNearbyChunks();
+			this.queueLoadedChunks();
 		}
 		this.spawnTimer--;
 		if (this.spawnTimer > 0) return;
 		this.spawnTimer = EnemySpawnerSystem.POPULATE_INTERVAL;
-
-		const target = this.getTarget();
-		const region = this.regionMap.regionAtWorld(target.x, target.y);
-		if (region.safe) return;
-		if (countActiveEnemies(this.entityWorld) >= EnemySpawnerSystem.MAX_ACTIVE) {
-			return;
-		}
-		this.populatePending(target);
+		this.populatePending(this.getTarget());
 	}
 
-	/** Ставит в очередь загруженные чанки в радиусе вокруг игрока. */
-	private queueNearbyChunks(): void {
+	/** Ставит в очередь все загруженные чанки. */
+	private queueLoadedChunks(): void {
 		if (!this.chunkEntities) return;
 		for (const chunk of this.world.getLoadedChunks()) {
 			this.queueChunk(chunk.x, chunk.y);
@@ -139,15 +133,6 @@ export class EnemySpawnerSystem implements ISystem {
 		if (this.chunkEntities.isPopulated(chunkX, chunkY)) return;
 		const region = this.regionMap.regionAtChunk(chunkX, chunkY);
 		if (region.safe) return;
-		const target = this.getTarget();
-		const chunkPixels = this.world.config.chunkSize * this.world.config.tileSize;
-		const centerX = chunkX * chunkPixels + chunkPixels / 2;
-		const centerY = chunkY * chunkPixels + chunkPixels / 2;
-		const maxDistance =
-			chunkPixels * EnemySpawnerSystem.QUEUE_RADIUS_CHUNKS;
-		if (Math.hypot(centerX - target.x, centerY - target.y) > maxDistance) {
-			return;
-		}
 		const key = `${chunkX}:${chunkY}`;
 		if (this.pendingSet.has(key)) return;
 		this.pendingSet.add(key);
@@ -176,9 +161,6 @@ export class EnemySpawnerSystem implements ISystem {
 		for (let processed = 0; processed < EnemySpawnerSystem.CHUNKS_PER_PASS; ) {
 			const key = this.pending[0];
 			if (!key) return;
-			if (countActiveEnemies(this.entityWorld) >= EnemySpawnerSystem.MAX_ACTIVE) {
-				return;
-			}
 			this.pending.shift();
 			this.pendingSet.delete(key);
 			const [chunkX, chunkY] = key.split(':').map(Number);
@@ -229,12 +211,16 @@ export class EnemySpawnerSystem implements ISystem {
 		const originX = chunkX * chunkPixels;
 		const originY = chunkY * chunkPixels;
 		const pad = 48;
+		const near = marker.isNearChunk(chunkX, chunkY);
 		let spawned = 0;
 
 		for (let i = 0; i < count; i++) {
+			// Лимит активных касается только чанков рядом с игроком. Далёкие
+			// чанки заселяются в память полностью и сразу засыпают.
 			if (
+				near &&
 				countActiveEnemies(this.entityWorld) >=
-				EnemySpawnerSystem.MAX_ACTIVE
+					EnemySpawnerSystem.MAX_ACTIVE
 			) {
 				break;
 			}
@@ -257,6 +243,9 @@ export class EnemySpawnerSystem implements ISystem {
 			}
 		}
 		marker.markPopulated(chunkX, chunkY);
+		// Далёкий чанк уже заселён: убираем его сущности из симуляции до
+		// подхода игрока, чтобы они не копились и не появлялись «волной».
+		marker.settleChunk(chunkX, chunkY);
 		return true;
 	}
 

@@ -57,6 +57,11 @@ export class DashChip implements Chip {
 		return !this.activeCooldown.isReady();
 	}
 
+	/** Множитель скорости активной фазы (для сейва). */
+	getTransientMultipliers(): { speed?: number } {
+		return this.boostedEntity ? { speed: this.multiplier } : {};
+	}
+
 	/**
 	 * Снятие чипа: незамедлительно снимает множитель, если рывок активен.
 	 * @param entity - Сущность

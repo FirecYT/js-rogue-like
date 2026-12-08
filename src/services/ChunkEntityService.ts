@@ -61,6 +61,11 @@ export function chunkKey(chunkX: number, chunkY: number): string {
  * по которому система фич не создаёт дубль.
  */
 export class ChunkEntityService {
+	/** Радиус, в котором сохранённый чанк просыпается, в чанках. */
+	private static readonly WAKE_RADIUS_CHUNKS = 2;
+	/** Дальше этого радиуса живой чанк засыпает, в чанках. */
+	private static readonly SLEEP_RADIUS_CHUNKS = 3;
+
 	private readonly stored = new Map<string, SavedChunkEntity[]>();
 	private readonly storedKeys = new Set<string>();
 	private readonly populated = new Set<string>();
@@ -214,8 +219,78 @@ export class ChunkEntityService {
 		}
 	}
 
-	/** Восстанавливает сущностей загруженного чанка. */
+	/**
+	 * Восстанавливает сущностей загруженного чанка, если он рядом с игроком.
+	 * Далёкие чанки остаются в памяти и проснутся через `stream()`.
+	 */
 	private loadChunk(chunkX: number, chunkY: number): void {
+		if (!this.isNearChunk(chunkX, chunkY)) return;
+		this.spawnStoredChunk(chunkX, chunkY);
+	}
+
+	/**
+	 * Проверяет, находится ли чанк в радиусе пробуждения от игрока.
+	 * @param chunkX - Координата чанка X
+	 * @param chunkY - Координата чанка Y
+	 * @param radius - Радиус в чанках
+	 */
+	isNearChunk(
+		chunkX: number,
+		chunkY: number,
+		radius = ChunkEntityService.WAKE_RADIUS_CHUNKS
+	): boolean {
+		return this.chunkDistance(chunkX, chunkY) <= radius;
+	}
+
+	/**
+	 * Усыпляет только что заселённый далёкий чанк: сущности остаются в
+	 * памяти, но уходят из симуляции. Рядом с игроком чанк остаётся живым.
+	 */
+	settleChunk(chunkX: number, chunkY: number): void {
+		if (this.chunkDistance(chunkX, chunkY) <= ChunkEntityService.SLEEP_RADIUS_CHUNKS) {
+			return;
+		}
+		this.unloadChunk(chunkX, chunkY);
+	}
+
+	/**
+	 * Стриминг активных/спящих чанков: будит сохранённые чанки у игрока и
+	 * усыпляет живые, которые остались далеко. Вызывается каждый тик.
+	 */
+	stream(): void {
+		const target = this.getControlled();
+		const { chunkX, chunkY } = this.world.worldToChunk(target.x, target.y);
+		for (const key of [...this.stored.keys()]) {
+			const [x, y] = key.split(':').map(Number);
+			if (
+				Math.hypot(x - chunkX, y - chunkY) <=
+				ChunkEntityService.WAKE_RADIUS_CHUNKS
+			) {
+				this.spawnStoredChunk(x, y);
+			}
+		}
+
+		const far = new Set<string>();
+		for (const entity of this.entityWorld.all) {
+			if (!this.isPersistable(entity)) continue;
+			if (entity.bossOwner) continue;
+			const key = this.chunkKeyOf(entity);
+			const [x, y] = key.split(':').map(Number);
+			if (
+				Math.hypot(x - chunkX, y - chunkY) >
+				ChunkEntityService.SLEEP_RADIUS_CHUNKS
+			) {
+				far.add(key);
+			}
+		}
+		for (const key of far) {
+			const [x, y] = key.split(':').map(Number);
+			this.unloadChunk(x, y);
+		}
+	}
+
+	/** Восстанавливает сущностей конкретного сохранённого чанка. */
+	private spawnStoredChunk(chunkX: number, chunkY: number): void {
 		const key = chunkKey(chunkX, chunkY);
 		const entries = this.stored.get(key);
 		if (!entries) return;
@@ -351,6 +426,13 @@ export class ChunkEntityService {
 	private chunkKeyOf(entity: Entity): string {
 		const { chunkX, chunkY } = this.world.worldToChunk(entity.x, entity.y);
 		return chunkKey(chunkX, chunkY);
+	}
+
+	/** Расстояние от чанка до текущего чанка игрока, в чанках. */
+	private chunkDistance(chunkX: number, chunkY: number): number {
+		const target = this.getControlled();
+		const player = this.world.worldToChunk(target.x, target.y);
+		return Math.hypot(chunkX - player.chunkX, chunkY - player.chunkY);
 	}
 
 	private forgetLive(entity: Entity): void {

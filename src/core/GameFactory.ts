@@ -78,6 +78,8 @@ import type { Window } from '../ui/Window';
 import type { InputAction } from '../input/InputAction';
 import type { Modifier } from '../items/modifiers/Modifier';
 import type { Chip } from '../items/Chip';
+import { isWeapon } from '../items/Weapon';
+import { collectTransientFactors } from '../items/transient';
 import type Entity from '../entities/Entity';
 import { PickupItem } from '../entities/PickupItem';
 import { createPickupFromItem } from '../utils';
@@ -100,6 +102,10 @@ export interface GameDebugHooks {
 	screenManager: import('../ui/ScreenManager').ScreenManager;
 	/** Фасад тайлового мира (для смоук-тестов карты). */
 	worldService: import('../services/WorldService').WorldService;
+	/** Чанковый реестр: populated, sleeping, стабильные ключи (смоук-тесты). */
+	chunkEntities: import('../services/ChunkEntityService').ChunkEntityService;
+	/** Дельты мира и этапы контракта (смоук-тесты). */
+	worldState: import('../services/WorldStateService').WorldStateService;
 	/** Дома руин, пересекающие чанк (для смоук-тестов структур). */
 	housesAt: (chunkX: number, chunkY: number) => import('../map/structures/houses').HouseRect[];
 	/** Статистика системы фич зон (для смоук-тестов). */
@@ -520,12 +526,23 @@ export class GameFactory {
 		);
 		if (saveData) chunkEntities.restore(saveData.chunks);
 		// Выброшенные в мир предметы не выводятся из seed: возвращаем их
-		// на прежние места. Сгенерированный лут восстанавливают фичи чанков.
+		// на прежние места вместе с модификаторами и состоянием оружия.
+		// Сгенерированный лут восстанавливают фичи чанков.
 		for (const drop of saveData?.drops ?? []) {
 			const definition = ITEM_DEFINITIONS[drop.itemId];
 			if (!definition) continue;
+			const item = definition.factory();
+			if (isWeapon(item)) {
+				drop.modifiers?.forEach((id, index) => {
+					if (!id || index >= item.modifierSlots.length) return;
+					const modifier = ITEM_DEFINITIONS[id];
+					if (modifier?.kind !== 'modifier') return;
+					item.modifierSlots[index] = modifier.factory() as Modifier;
+				});
+				if (drop.weaponRuntime) item.restoreRuntime(drop.weaponRuntime);
+			}
 			entityWorld.spawn(
-				createPickupFromItem(definition.factory(), drop.x, drop.y - 10)
+				createPickupFromItem(item, drop.x, drop.y - 10)
 			);
 		}
 		// Вселённое тело из сейва: собираем по определению и передаём ему
@@ -560,8 +577,15 @@ export class GameFactory {
 		}
 		// Охрана комнатных спавнеров бункера: та же таблица региона, что и
 		// у чанкового спавна, с угрозой и элитными аффиксами.
-		const spawnBunkerGuard = (x: number, y: number): boolean => {
-			if (countActiveEnemies(entityWorld) >= EnemySpawnerSystem.MAX_ACTIVE) {
+		const spawnBunkerGuard = (
+			x: number,
+			y: number,
+			ignoreLimit = false
+		): boolean => {
+			if (
+				!ignoreLimit &&
+				countActiveEnemies(entityWorld) >= EnemySpawnerSystem.MAX_ACTIVE
+			) {
 				return false;
 			}
 			const region = regionMap.regionAtWorld(x, y);
@@ -731,6 +755,8 @@ export class GameFactory {
 				camera,
 				screenManager,
 				worldService,
+				chunkEntities,
+				worldState,
 				housesAt: (chunkX: number, chunkY: number) =>
 					housesForChunk(chunkX, chunkY, runSeed),
 				zoneStats: () => ({
@@ -884,6 +910,14 @@ export class GameFactory {
 			const definition = (
 				body as { definition?: { id: string } }
 			).definition;
+			const transient = GameFactory.transientFactors(body);
+			const weapon = body.inventory.weapon;
+			const weaponRuntime = weapon?.snapshotRuntime();
+			// Активные Dash/Overdrive/BloodCircuit не сохраняем как постоянные:
+			// после загрузки их таймеров нет, поэтому вычитаем множители.
+			if (weaponRuntime && transient.damage !== 1) {
+				weaponRuntime.damageMultiplier /= transient.damage;
+			}
 			return {
 				version: 2,
 				seed: runSeed,
@@ -897,17 +931,16 @@ export class GameFactory {
 					team: body.team,
 					mutations: [...body.mutations],
 					armor: body.armor,
-					speedMultiplier: body.speedMultiplier,
+					speedMultiplier: body.speedMultiplier / transient.speed,
 					inventory: {
-						weapon: body.inventory.weapon?.id ?? null,
-						modifiers: (
-							body.inventory.weapon?.modifierSlots ?? []
-						).map((modifier) => modifier?.id ?? null),
+						weapon: weapon?.id ?? null,
+						modifiers: (weapon?.modifierSlots ?? []).map(
+							(modifier) => modifier?.id ?? null
+						),
 						chips: body.inventory.chips.map(
 							(chip) => chip?.id ?? null
 						),
-						weaponRuntime:
-							body.inventory.weapon?.snapshotRuntime(),
+						weaponRuntime,
 						chipCooldowns: body.inventory.chips.map(
 							(chip) => chip?.cooldown?.snapshot() ?? null
 						),
@@ -929,11 +962,25 @@ export class GameFactory {
 							entity.worldKey === null &&
 							!entity.isDead()
 					)
-					.map((pickup) => ({
-						x: pickup.x,
-						y: pickup.y,
-						itemId: pickup.item.id,
-					})),
+					.map((pickup) => {
+						const item = pickup.item;
+						if (isWeapon(item)) {
+							return {
+								x: pickup.x,
+								y: pickup.y,
+								itemId: item.id,
+								modifiers: item.modifierSlots.map(
+									(modifier) => modifier?.id ?? null
+								),
+								weaponRuntime: item.snapshotRuntime(),
+							};
+						}
+						return {
+							x: pickup.x,
+							y: pickup.y,
+							itemId: item.id,
+						};
+					}),
 				stats: stats.getRunStats(),
 			};
 		};
@@ -1031,6 +1078,15 @@ export class GameFactory {
 				);
 			}
 		});
+	}
+
+	/**
+	 * Суммирует временные множители активных чипов, чтобы не записать их в
+	 * сейв как постоянные. Сами чипы продолжают работать в текущей сессии.
+	 * @param body - Управляемое тело
+	 */
+	private static transientFactors(body: Entity): { speed: number; damage: number } {
+		return collectTransientFactors(body.inventory.chips);
 	}
 
 	/**

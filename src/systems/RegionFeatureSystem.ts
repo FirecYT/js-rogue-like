@@ -79,8 +79,6 @@ export class RegionFeatureSystem implements ISystem {
 	private readonly bunkerTerminals = new Set<string>();
 	/** Регионы, где брокер уже поставлен (один на город). */
 	private readonly brokerRegions = new Set<string>();
-	/** Регионы, где чёрный ящик уже поставлен (один на бункер). */
-	private readonly blackBoxRegions = new Set<string>();
 	/** Регионы, где Источник уже поставлен (один на Пустоту). */
 	private readonly sourceRegions = new Set<string>();
 	/** Счётчики для отладки и смоук-тестов. */
@@ -97,6 +95,7 @@ export class RegionFeatureSystem implements ISystem {
 		terminals: 0,
 		cameras: 0,
 		spawners: 0,
+		patrols: 0,
 		brokers: 0,
 		blackBoxes: 0,
 		caches: 0,
@@ -128,7 +127,7 @@ export class RegionFeatureSystem implements ISystem {
 	 * @param goal - Цель забега
 	 * @param getMarketState - Сигналы рынка для городских заказов
 	 * @param chunkEntities - Реестр сущностей чанков (дедупликация NPC)
-	 * @param spawnBunkerGuard - Фабрика охраны для комнатных спавнеров
+	 * @param spawnBunkerGuard - Фабрика охраны для комнатных спавнеров и патрульных
 	 */
 	constructor(
 		private readonly entityWorld: EntityWorld,
@@ -147,10 +146,17 @@ export class RegionFeatureSystem implements ISystem {
 		private readonly goal: RunGoal = MEMORY_GOAL,
 		private readonly getMarketState?: () => MarketState,
 		private readonly chunkEntities?: ChunkEntityService,
-		private readonly spawnBunkerGuard?: (x: number, y: number) => boolean
+		private readonly spawnBunkerGuard?: (
+			x: number,
+			y: number,
+			ignoreLimit?: boolean
+		) => boolean
 	) {
 		this.unsubscribe = worldService.onChunkLoaded((chunkX, chunkY) => {
 			this.processChunk(chunkX, chunkY);
+			// Ящик проверяется на каждой загрузке чанка, а не только при
+			// первом обустройстве: чанк мог быть посещён до контракта.
+			this.ensureBlackBox();
 		}) as Unsubscribe;
 		// Запоминаем подобранные тайники, чтобы они не возрождались после загрузки.
 		this.lootUnsubscribe = eventBus.on('lootPicked', ({ key }) => {
@@ -349,6 +355,19 @@ export class RegionFeatureSystem implements ISystem {
 						)
 					);
 					this.debugStats.spawners++;
+
+					// Патрульный на комнату: ходит по залу с самого заселения
+					// чанка, поэтому камеры нельзя обойти, не встретив охрану.
+					// Берётся из таблицы спавна региона, как и прочие враги.
+					// Лимит активных не применяем: патрульный — часть комнаты.
+					const patrolSpot =
+						this.findPassableNear(spot.x + 100, spot.y, rng, 5) ??
+						spot;
+					if (
+						this.spawnBunkerGuard(patrolSpot.x, patrolSpot.y, true)
+					) {
+						this.debugStats.patrols++;
+					}
 				}
 			}
 		}
@@ -436,28 +455,9 @@ export class RegionFeatureSystem implements ISystem {
 		}
 
 		// Чёрный ящик: появляется в зале Смотрителя, только если контракт взят.
-		if (
-			region.id === 'bunker' &&
-			region.rect &&
-			this.worldState?.getContractStage() === 'accepted' &&
-			!this.blackBoxRegions.has(region.id)
-		) {
-			const center = regionCenterTile(region.rect);
-			const ccx = Math.floor(center.x / 16);
-			const ccy = Math.floor(center.y / 16);
-			if (ccx === chunkX && ccy === chunkY) {
-				const baseX = (center.x + 8) * 32 + 16;
-				const baseY = center.y * 32 + 16;
-				const spot = this.findPassableNear(baseX, baseY, rng, 3);
-				if (spot) {
-					this.blackBoxRegions.add(region.id);
-					const box = new BlackBox(spot.x, spot.y);
-					box.onTake = (taken, actor) => this.takeBlackBox(taken, actor);
-					this.entityWorld.spawn(box);
-					this.debugStats.blackBoxes++;
-				}
-			}
-		}
+		// Проверка вынесена в `ensureBlackBox()` и вызывается на каждой
+		// загрузке чанка, потому что `processed` помнит уже обустроенные
+		// чанки и не пускает сюда повторно.
 
 		// Тайники лута: во всех регионах с непустым пулом и шансом спавна
 		// (раньше шаг жил только в ветке руин — остальные регионы оставались без лута)
@@ -854,6 +854,9 @@ export class RegionFeatureSystem implements ISystem {
 		if (stage === 'available') {
 			return () => {
 				if (!this.worldState?.acceptContract()) return;
+				// Если бункер уже посещён, чанк зала больше не загрузится
+				// впервые — ящик нужно поставить сразу после взятия заказа.
+				this.ensureBlackBox();
 				this.floatingTextSystem.add(
 					new FloatingText(
 						actor.x,
@@ -868,6 +871,48 @@ export class RegionFeatureSystem implements ISystem {
 			return () => this.turnInContract(actor);
 		}
 		return null;
+	}
+
+	/**
+	 * Ставит чёрный ящик в зале Смотрителя, если контракт взят. Идемпотентно:
+	 * проверяет живого ящика в мире, а не флаг региона. Ящик не входит в
+	 * чанковый сейв (это не `DeclarativeEntity`), поэтому при возврате в
+	 * бункер после выгрузки он ставится заново — но только пока контракт
+	 * не сдан.
+	 */
+	private ensureBlackBox(): void {
+		if (this.worldState?.getContractStage() !== 'accepted') return;
+		if (
+			this.entityWorld.all.some(
+				(entity) => entity instanceof BlackBox && !entity.isDead()
+			)
+		) {
+			return;
+		}
+		const center = this.regionMap.regionCenterWorld('bunker');
+		if (!center) return;
+		// Далеко от игрока чанк зала ещё не сгенерирован: ставить ящик в
+		// пустоту нельзя. Он появится при загрузке чанка.
+		const chunk = this.worldService.worldToChunk(center.x, center.y);
+		const loaded = this.worldService
+			.getLoadedChunks()
+			.some(
+				(entry) =>
+					entry.x === chunk.chunkX && entry.y === chunk.chunkY
+			);
+		if (!loaded) return;
+		const size = this.worldService.config.tileSize;
+		const baseX = center.x + 8 * size;
+		const baseY = center.y;
+		const rng = new SeededRandom((this.runSeed ^ 0x5b1a) >>> 0);
+		const spot = this.findPassableNear(baseX, baseY, rng, 3) ?? {
+			x: baseX,
+			y: baseY,
+		};
+		const box = new BlackBox(spot.x, spot.y);
+		box.onTake = (taken, actor) => this.takeBlackBox(taken, actor);
+		this.entityWorld.spawn(box);
+		this.debugStats.blackBoxes++;
 	}
 
 	/**

@@ -44,6 +44,8 @@ export class InventoryWindow extends Window {
 	/** Ряд статусов с раскрывающимися подсказками. */
 	private readonly statusStrip = new StatusStrip();
 	private statusHint: Label | null = null;
+	/** Сводка характеристик текущего тела (HP, скорость, броня). */
+	private bodyStatsLabel: Label | null = null;
 
 	/**
 	 * @param entity - Сущность, чей инвентарь отображается
@@ -76,6 +78,16 @@ export class InventoryWindow extends Window {
 		const layout = new VerticalLayout();
 		layout.spacing = 10;
 		layout.padding = { top: 40, right: 20, bottom: 20, left: 20 };
+
+		// Характеристики текущего тела: после вселения это может быть не
+		// стартовый игрок, поэтому цифры берутся из живой сущности.
+		const bodyRow = new HorizontalLayout();
+		bodyRow.spacing = 10;
+		bodyRow.addChild(new Label('Тело:'));
+		this.bodyStatsLabel = new Label(this.bodyStatsText());
+		this.bodyStatsLabel.setColor('#cbd5e1');
+		bodyRow.addChild(this.bodyStatsLabel);
+		layout.addChild(bodyRow);
 
 		const inventory = this.entity.inventory;
 		const columns = new HorizontalLayout();
@@ -179,6 +191,7 @@ export class InventoryWindow extends Window {
 		this.statusHint?.setText(
 			this.entity.statuses.size > 0 ? '' : 'нет активных'
 		);
+		this.bodyStatsLabel?.setText(this.bodyStatsText());
 
 		if (mouse.pressed && !this.dragItem) {
 			this.startDrag(mouse);
@@ -189,6 +202,16 @@ export class InventoryWindow extends Window {
 		if (!mouse.pressed && this.dragItem) {
 			this.handleDrop();
 		}
+	}
+
+	/**
+	 * Строка характеристик текущего тела: HP, скорость и броня.
+	 * Мутации и статусы выводятся отдельными рядами.
+	 */
+	private bodyStatsText(): string {
+		const hp = Math.ceil(this.entity.getHP());
+		const speed = this.entity.speed.toFixed(1);
+		return `HP ${hp}/${this.entity.maxHP} · скорость ${speed} · броня ${this.entity.armor}`;
 	}
 
 	/** Начинает перетаскивание, если курсор над непустым слотом. */

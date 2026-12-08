@@ -229,7 +229,7 @@ describe('ChunkEntityService', () => {
 
 	it('спавнер заселяет новый чанк один раз и возвращает врагов после выгрузки', () => {
 		const entityWorld = new EntityWorld();
-		const player = new Player(12 * 512 + 256, 256);
+		const player = new Player(11 * 512 + 256, 256);
 		entityWorld.spawn(player);
 		const factory = new EntityFactory(
 			entityWorld,
@@ -284,6 +284,63 @@ describe('ChunkEntityService', () => {
 
 			world.load(9, 0);
 			expect(inChunk()).toBe(first);
+		} finally {
+			spawner.dispose();
+			service.dispose();
+		}
+	});
+
+	it('далёкий чанк заселяется в память и просыпается при подходе', () => {
+		const entityWorld = new EntityWorld();
+		const player = new Player(256, 256);
+		entityWorld.spawn(player);
+		const factory = new EntityFactory(
+			entityWorld,
+			{} as Pathfinder,
+			() => player
+		);
+		const world = makeWorld();
+		const service = new ChunkEntityService(
+			entityWorld,
+			factory,
+			world,
+			() => player
+		);
+		const regionMap = new RegionMap(16, 32);
+		const spawner = new EnemySpawnerSystem(
+			() => player,
+			entityWorld,
+			world,
+			regionMap,
+			factory,
+			() => [],
+			new ThreatService(() => 0),
+			undefined,
+			service,
+			42
+		);
+		const inChunk = (): number =>
+			entityWorld.all.filter(
+				(entity) =>
+					entity instanceof DeclarativeEntity &&
+					entity.x >= 9 * 512 &&
+					entity.x < 10 * 512 &&
+					entity.y >= 0 &&
+					entity.y < 512
+			).length;
+		try {
+			// Чанк загружен, но игрок ещё далеко: он заселяется и засыпает.
+			world.load(9, 0);
+			spawner.update();
+			expect(service.isPopulated(9, 0)).toBe(true);
+			expect(inChunk()).toBe(0);
+			const stored = service.snapshot().chunks['9:0'];
+			expect(stored.length).toBeGreaterThan(0);
+
+			// Подошли к чанку: сохранённые враги возвращаются в симуляцию.
+			player.x = 9 * 512 + 256;
+			spawner.update();
+			expect(inChunk()).toBe(stored.length);
 		} finally {
 			spawner.dispose();
 			service.dispose();

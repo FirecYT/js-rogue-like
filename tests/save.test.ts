@@ -193,6 +193,32 @@ describe('SaveService', () => {
 		expect(loadSave(4)?.world.tiles).toEqual({ '1:2': 0 });
 	});
 
+	it('хранит модификаторы и состояние выброшенного оружия', () => {
+		const save = sampleSave();
+		save.drops = [
+			{
+				x: 300,
+				y: 400,
+				itemId: 'shotgun',
+				modifiers: ['damage_plus', null],
+				weaponRuntime: {
+					fireRate: 10,
+					damageMultiplier: 1.4,
+					heat: 3,
+					overheated: false,
+					spin: 0,
+					idleTicks: 1,
+					lastShotTicks: 2,
+					fuel: 0,
+					fuelLocked: false,
+					cooldown: { duration: 10, remaining: 4 },
+				},
+			},
+		];
+		saveSave(5, save);
+		expect(loadSave(5)?.drops).toEqual(save.drops);
+	});
+
 	it('не теряет максимум HP стартового тела и чинит битый', () => {
 		const missing = sampleSave();
 		missing.controlled.definitionId = null;

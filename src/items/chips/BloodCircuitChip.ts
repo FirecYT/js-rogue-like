@@ -67,4 +67,14 @@ export class BloodCircuitChip implements Chip {
 	onUnequip(): void {
 		this.release();
 	}
+
+	/** Активна ли фаза усиления. */
+	isInUse(): boolean {
+		return this.boostedEntity !== null;
+	}
+
+	/** Временный множитель урона активной фазы (для сейва). */
+	getTransientMultipliers(): { damage?: number } {
+		return this.boostedEntity ? { damage: this.damageMultiplier } : {};
+	}
 }

@@ -55,6 +55,28 @@ jobs:
           cd release
           zip -r "../js-rogue-like-${RELEASE_TAG}.zip" js-rogue-like
 
+      - name: Собрать тело релиза из CHANGELOG.md
+        run: |
+          awk -v tag="$RELEASE_TAG" '
+            $0 == "## " tag { found = 1; next }
+            found && /^## / { exit }
+            found { print }
+          ' CHANGELOG.md > release-body.md
+          if [ ! -s release-body.md ]; then
+            echo "::error::CHANGELOG.md не содержит раздел ## $RELEASE_TAG"
+            exit 1
+          fi
+          {
+            echo ""
+            echo "## Как играть"
+            echo ""
+            echo "1. Скачайте \`js-rogue-like-${RELEASE_TAG}.zip\` ниже."
+            echo "2. Распакуйте архив."
+            echo "3. Откройте \`index.html\` в браузере."
+            echo ""
+            echo "Или играйте прямо в браузере: https://firecyt.github.io/js-rogue-like/"
+          } >> release-body.md
+
       - name: Опубликовать релиз
         uses: softprops/action-gh-release@v2
         with:
@@ -62,12 +84,5 @@ jobs:
           name: ${{ steps.meta.outputs.title }}
           files: js-rogue-like-${{ env.RELEASE_TAG }}.zip
           prerelease: ${{ steps.meta.outputs.prerelease == 'true' }}
-          generate_release_notes: true
-          body: |
-            ## Как играть
-
-            1. Скачайте `js-rogue-like-${{ env.RELEASE_TAG }}.zip` ниже.
-            2. Распакуйте архив.
-            3. Откройте `index.html` в браузере.
-
-            Или играйте прямо в браузере: https://firecyt.github.io/js-rogue-like/
+          generate_release_notes: false
+          body_path: release-body.md

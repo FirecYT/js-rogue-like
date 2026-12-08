@@ -64,4 +64,16 @@ export class OverdriveChip implements Chip {
 	onUnequip(): void {
 		this.release();
 	}
+
+	/** Активна ли фаза разгона. */
+	isInUse(): boolean {
+		return this.boostedEntity !== null;
+	}
+
+	/** Временные множители активной фазы (для сейва). */
+	getTransientMultipliers(): { speed?: number; damage?: number } {
+		return this.boostedEntity
+			? { speed: this.speedMultiplier, damage: this.damageMultiplier }
+			: {};
+	}
 }

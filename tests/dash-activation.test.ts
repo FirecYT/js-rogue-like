@@ -3,6 +3,7 @@ import Player from '../src/Player';
 import { DashChip } from '../src/items/chips/DashChip';
 import { activateDashChips } from '../src/controllers/ChipUsage';
 import { settingsState } from '../src/services/SettingsService';
+import { collectTransientFactors } from '../src/items/transient';
 
 /** Собирает игрока с заданным числом Dash-чипов. */
 function playerWithDashes(count: number): Player {
@@ -51,5 +52,29 @@ describe('Активация Dash-чипов', () => {
 		const player = playerWithDashes(1);
 		expect(activateDashChips(player)).toEqual([0]);
 		expect(activateDashChips(new Player(0, 0))).toEqual([]);
+	});
+
+	it('активный рывок попадает во временные множители сейва и снимается', () => {
+		settingsState.current.chipActivation = 'parallel';
+		const player = playerWithDashes(1);
+		expect(collectTransientFactors(player.inventory.chips)).toEqual({
+			speed: 1,
+			damage: 1,
+		});
+
+		activateDashChips(player);
+		// Сейв пишет базовую скорость: множитель вычитается из снимка тела.
+		expect(player.speedMultiplier).toBeCloseTo(3, 5);
+		expect(collectTransientFactors(player.inventory.chips).speed).toBeCloseTo(
+			3,
+			5
+		);
+
+		tick(player, 31);
+		expect(player.speedMultiplier).toBeCloseTo(1, 5);
+		expect(collectTransientFactors(player.inventory.chips)).toEqual({
+			speed: 1,
+			damage: 1,
+		});
 	});
 });
