@@ -18,7 +18,17 @@ export interface Modifier extends Item {
 	applyToCast(state: CastState): void;
 	/** Триггер боевого события (не влияет на снаряд). */
 	trigger?: TriggerSpec;
+	/**
+	 * Изменяемое состояние карты для сейва: count, spread, bonus, factor
+	 * и подобные поля, которые админ-панель или лут могут поменять.
+	 */
+	snapshotState?(): ModifierState;
+	/** Восстанавливает изменяемое состояние карты из сейва. */
+	restoreState?(state: ModifierState | undefined): void;
 }
+
+/** Числовые поля карты, которые переживают сохранение. */
+export type ModifierState = Record<string, number>;
 
 /**
  * Type guard: проверяет, является ли предмет картой модификатора.

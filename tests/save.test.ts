@@ -20,7 +20,7 @@ function sampleSave(): SaveData {
 			speedMultiplier: 0.88,
 			inventory: {
 				weapon: 'shotgun',
-				modifiers: ['damage_plus', null],
+				modifiers: [{ id: 'damage_plus' }, null],
 				chips: ['dash', null],
 				weaponRuntime: {
 					fireRate: 12,
@@ -200,7 +200,7 @@ describe('SaveService', () => {
 				x: 300,
 				y: 400,
 				itemId: 'shotgun',
-				modifiers: ['damage_plus', null],
+				modifiers: [{ id: 'damage_plus' }, null],
 				weaponRuntime: {
 					fireRate: 10,
 					damageMultiplier: 1.4,
@@ -217,6 +217,29 @@ describe('SaveService', () => {
 		];
 		saveSave(5, save);
 		expect(loadSave(5)?.drops).toEqual(save.drops);
+	});
+
+	it('хранит состояние карт-модификаторов и читает старые строки', () => {
+		const save = sampleSave();
+		save.controlled.inventory.modifiers = [
+			{ id: 'mod_multicast', state: { count: 3, spread: 0.5 } },
+			null,
+		];
+		saveSave(6, save);
+		expect(loadSave(6)?.controlled.inventory.modifiers).toEqual([
+			{ id: 'mod_multicast', state: { count: 3, spread: 0.5 } },
+			null,
+		]);
+
+		// Сейв до появления состояния хранил только строку id.
+		saveSave(7, save);
+		const stored = JSON.parse(localStorage.getItem('jsrl.save.7') ?? '{}');
+		stored.controlled.inventory.modifiers = ['mod_multicast', null];
+		localStorage.setItem('jsrl.save.7', JSON.stringify(stored));
+		expect(loadSave(7)?.controlled.inventory.modifiers).toEqual([
+			{ id: 'mod_multicast' },
+			null,
+		]);
 	});
 
 	it('не теряет максимум HP стартового тела и чинит битый', () => {

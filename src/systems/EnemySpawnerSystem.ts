@@ -211,7 +211,7 @@ export class EnemySpawnerSystem implements ISystem {
 		const originX = chunkX * chunkPixels;
 		const originY = chunkY * chunkPixels;
 		const pad = 48;
-		const near = marker.isNearChunk(chunkX, chunkY);
+		const near = marker.willStayActive(chunkX, chunkY);
 		let spawned = 0;
 
 		for (let i = 0; i < count; i++) {

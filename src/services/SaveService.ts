@@ -11,6 +11,7 @@ import type {
 } from './ChunkEntityService';
 import { CONTRACT_STAGES, type ContractStage } from '../content/contracts';
 import { getMemoryFragment } from '../content/fragments';
+import type { ModifierState } from '../items/modifiers/Modifier';
 
 /** Перезарядка в снимке: длительность и оставшиеся тики. */
 export interface SavedCooldown {
@@ -18,10 +19,20 @@ export interface SavedCooldown {
 	remaining: number;
 }
 
+/**
+ * Карта модификатора в снимке: id и её изменяемое состояние.
+ * Состояние хранит число копий мультикаста, разброс, бонус урона и прочие
+ * поля, которые иначе терялись бы при пересоздании карты из фабрики.
+ */
+export interface SavedModifier {
+	id: string;
+	state?: ModifierState;
+}
+
 /** Инвентарь управляемой сущности в снимке забега. */
 export interface SavedInventory {
 	weapon: string | null;
-	modifiers: (string | null)[];
+	modifiers: (SavedModifier | null)[];
 	chips: (string | null)[];
 	/** Изменяемое состояние оружия: урон, темп, тепло, топливо, перезарядка. */
 	weaponRuntime?: WeaponRuntime;
@@ -53,7 +64,7 @@ export interface SavedDrop {
 	/** id предмета из `ITEM_DEFINITIONS`. */
 	itemId: string;
 	/** Установленные модификаторы оружия по слотам. */
-	modifiers?: (string | null)[];
+	modifiers?: (SavedModifier | null)[];
 	/** Состояние оружия: урон, темп, тепло, топливо, перезарядка. */
 	weaponRuntime?: WeaponRuntime;
 }
@@ -204,6 +215,31 @@ function readItemIds(value: unknown): (string | null)[] {
 	return value.map((entry) => stringOrNull(entry));
 }
 
+/** Читает состояние карты: только конечные числа. */
+function readModifierState(value: unknown): ModifierState | undefined {
+	if (!isRecord(value)) return undefined;
+	const state: ModifierState = {};
+	for (const [key, entry] of Object.entries(value)) {
+		if (typeof entry === 'number' && Number.isFinite(entry)) {
+			state[key] = entry;
+		}
+	}
+	return Object.keys(state).length > 0 ? state : undefined;
+}
+
+/**
+ * Читает карты модификаторов. Старые сейвы хранили только строку id —
+ * такие записи принимаются как карта без состояния.
+ */
+function readModifiers(value: unknown): (SavedModifier | null)[] {
+	if (!Array.isArray(value)) return [];
+	return value.map((entry) => {
+		if (typeof entry === 'string') return { id: entry };
+		if (!isRecord(entry) || typeof entry.id !== 'string') return null;
+		return { id: entry.id, state: readModifierState(entry.state) };
+	});
+}
+
 /** Читает перезарядку из сейва; битое значение становится null. */
 function readCooldown(value: unknown): SavedCooldown | null {
 	if (!isRecord(value)) return null;
@@ -253,7 +289,7 @@ function readInventory(value: unknown): SavedInventory {
 		: null;
 	return {
 		weapon: stringOrNull(record.weapon),
-		modifiers: readItemIds(record.modifiers),
+		modifiers: readModifiers(record.modifiers),
 		chips,
 		weaponRuntime: readWeaponRuntime(record.weaponRuntime),
 		chipCooldowns: savedCooldowns
@@ -287,7 +323,7 @@ function readDrops(value: unknown): SavedDrop[] {
 			y: entry.y,
 			itemId: entry.itemId,
 			modifiers: Array.isArray(entry.modifiers)
-				? readItemIds(entry.modifiers)
+				? readModifiers(entry.modifiers)
 				: undefined,
 			weaponRuntime: readWeaponRuntime(entry.weaponRuntime),
 		});

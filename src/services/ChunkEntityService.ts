@@ -63,8 +63,12 @@ export function chunkKey(chunkX: number, chunkY: number): string {
 export class ChunkEntityService {
 	/** Радиус, в котором сохранённый чанк просыпается, в чанках. */
 	private static readonly WAKE_RADIUS_CHUNKS = 2;
-	/** Дальше этого радиуса живой чанк засыпает, в чанках. */
-	private static readonly SLEEP_RADIUS_CHUNKS = 3;
+	/**
+	 * Дальше этого радиуса живой чанк засыпает, в чанках. Больше радиуса
+	 * пробуждения: чанк не должен метаться между активным и спящим на
+	 * границе, а враги в глубине прогрузки остаются на своих местах.
+	 */
+	private static readonly SLEEP_RADIUS_CHUNKS = 6;
 
 	private readonly stored = new Map<string, SavedChunkEntity[]>();
 	private readonly storedKeys = new Set<string>();
@@ -243,11 +247,25 @@ export class ChunkEntityService {
 	}
 
 	/**
+	 * Останется ли чанк в активной симуляции: он ближе радиуса сна.
+	 * Спавнер использует это, чтобы лимит активных врагов действовал ровно
+	 * на те чанки, чьи сущности не будут усыплены в этом же проходе.
+	 * @param chunkX - Координата чанка X
+	 * @param chunkY - Координата чанка Y
+	 */
+	willStayActive(chunkX: number, chunkY: number): boolean {
+		return (
+			this.chunkDistance(chunkX, chunkY) <=
+			ChunkEntityService.SLEEP_RADIUS_CHUNKS
+		);
+	}
+
+	/**
 	 * Усыпляет только что заселённый далёкий чанк: сущности остаются в
 	 * памяти, но уходят из симуляции. Рядом с игроком чанк остаётся живым.
 	 */
 	settleChunk(chunkX: number, chunkY: number): void {
-		if (this.chunkDistance(chunkX, chunkY) <= ChunkEntityService.SLEEP_RADIUS_CHUNKS) {
+		if (this.willStayActive(chunkX, chunkY)) {
 			return;
 		}
 		this.unloadChunk(chunkX, chunkY);

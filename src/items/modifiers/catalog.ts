@@ -1,7 +1,12 @@
-import type { Modifier } from './Modifier';
+import type { Modifier, ModifierState } from './Modifier';
 import type { CastState } from '../CastState';
 import type { StatusApplication } from '../../combat/Status';
 import type { TriggerSpec } from '../../combat/Triggers';
+
+/** Конечное число из сейва или текущее значение (битые данные не ломают карту). */
+function savedNumber(value: number | undefined, fallback: number): number {
+	return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+}
 
 /** Карта статуса: добавляет снаряду наложение статуса при попадании. */
 class StatusModifier implements Modifier {
@@ -286,6 +291,16 @@ export class DamagePlusModifier implements Modifier {
 	applyToCast(state: CastState): void {
 		state.damageAdd += this.bonus;
 	}
+
+	/** @returns Прибавка урона для сейва */
+	snapshotState(): ModifierState {
+		return { bonus: this.bonus };
+	}
+
+	/** @param state - Сохранённая прибавка урона */
+	restoreState(state: ModifierState | undefined): void {
+		this.bonus = savedNumber(state?.bonus, this.bonus);
+	}
 }
 
 /** Множитель урона снаряда. */
@@ -299,6 +314,16 @@ export class DamageMultModifier implements Modifier {
 
 	applyToCast(state: CastState): void {
 		state.damageMult *= this.factor;
+	}
+
+	/** @returns Множитель урона для сейва */
+	snapshotState(): ModifierState {
+		return { factor: this.factor };
+	}
+
+	/** @param state - Сохранённый множитель урона */
+	restoreState(state: ModifierState | undefined): void {
+		this.factor = savedNumber(state?.factor, this.factor);
 	}
 }
 
@@ -328,6 +353,17 @@ export class SinusoidalModifier implements Modifier {
 	applyToCast(state: CastState): void {
 		state.wave = { amplitude: this.amplitude, frequency: this.frequency };
 	}
+
+	/** @returns Параметры волны для сейва */
+	snapshotState(): ModifierState {
+		return { amplitude: this.amplitude, frequency: this.frequency };
+	}
+
+	/** @param state - Сохранённые амплитуда и частота */
+	restoreState(state: ModifierState | undefined): void {
+		this.amplitude = savedNumber(state?.amplitude, this.amplitude);
+		this.frequency = savedNumber(state?.frequency, this.frequency);
+	}
 }
 
 /**
@@ -352,6 +388,21 @@ export class MulticastModifier implements Modifier {
 	applyToCast(state: CastState): void {
 		state.copies *= this.count;
 		state.spread += this.spread;
+	}
+
+	/** @returns Число копий и разброс для сейва */
+	snapshotState(): ModifierState {
+		return { count: this.count, spread: this.spread };
+	}
+
+	/** @param state - Сохранённые число копий и разброс */
+	restoreState(state: ModifierState | undefined): void {
+		this.count = Math.max(1, Math.round(savedNumber(state?.count, this.count)));
+		this.spread = Math.max(0, savedNumber(state?.spread, this.spread));
+		// Имя собирается из числа копий: иначе карта с босса (×3) после
+		// загрузки показывалась бы как базовая ×2.
+		this.name = `Мультикаст ×${this.count}`;
+		this.description = `Снаряд выпускается веером из ${this.count} копий.`;
 	}
 }
 
@@ -405,5 +456,16 @@ export class SplitModifier implements Modifier {
 	applyToCast(state: CastState): void {
 		state.copies *= this.count;
 		state.spread += this.spread;
+	}
+
+	/** @returns Число копий и разброс для сейва */
+	snapshotState(): ModifierState {
+		return { count: this.count, spread: this.spread };
+	}
+
+	/** @param state - Сохранённые число копий и разброс */
+	restoreState(state: ModifierState | undefined): void {
+		this.count = Math.max(1, Math.round(savedNumber(state?.count, this.count)));
+		this.spread = Math.max(0, savedNumber(state?.spread, this.spread));
 	}
 }

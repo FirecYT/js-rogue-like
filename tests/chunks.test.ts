@@ -86,6 +86,17 @@ function makeService(): {
 describe('ChunkEntityService', () => {
 	afterEach(() => eventBus.clear());
 
+	it('держит в симуляции чанки до радиуса сна 6 и дальше усыпляет', () => {
+		const { service } = makeService();
+		try {
+			expect(service.willStayActive(0, 0)).toBe(true);
+			expect(service.willStayActive(6, 0)).toBe(true);
+			expect(service.willStayActive(7, 0)).toBe(false);
+		} finally {
+			service.dispose();
+		}
+	});
+
 	it('возвращает врага с тем же HP и элитным аффиксом', () => {
 		const { entityWorld, factory, world, service } = makeService();
 		try {

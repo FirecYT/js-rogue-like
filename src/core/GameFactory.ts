@@ -56,6 +56,7 @@ import {
 	type SaveData,
 	type SavedBody,
 	type SavedInventory,
+	type SavedModifier,
 } from '../services/SaveService';
 import { WorldStateService } from '../services/WorldStateService';
 import { EconomyService } from '../services/EconomyService';
@@ -533,11 +534,10 @@ export class GameFactory {
 			if (!definition) continue;
 			const item = definition.factory();
 			if (isWeapon(item)) {
-				drop.modifiers?.forEach((id, index) => {
-					if (!id || index >= item.modifierSlots.length) return;
-					const modifier = ITEM_DEFINITIONS[id];
-					if (modifier?.kind !== 'modifier') return;
-					item.modifierSlots[index] = modifier.factory() as Modifier;
+				drop.modifiers?.forEach((saved, index) => {
+					if (index >= item.modifierSlots.length) return;
+					const modifier = GameFactory.createModifier(saved ?? null);
+					if (modifier) item.modifierSlots[index] = modifier;
 				});
 				if (drop.weaponRuntime) item.restoreRuntime(drop.weaponRuntime);
 			}
@@ -935,7 +935,13 @@ export class GameFactory {
 					inventory: {
 						weapon: weapon?.id ?? null,
 						modifiers: (weapon?.modifierSlots ?? []).map(
-							(modifier) => modifier?.id ?? null
+							(modifier) =>
+								modifier
+									? {
+											id: modifier.id,
+											state: modifier.snapshotState?.(),
+										}
+									: null
 						),
 						chips: body.inventory.chips.map(
 							(chip) => chip?.id ?? null
@@ -969,8 +975,13 @@ export class GameFactory {
 								x: pickup.x,
 								y: pickup.y,
 								itemId: item.id,
-								modifiers: item.modifierSlots.map(
-									(modifier) => modifier?.id ?? null
+								modifiers: item.modifierSlots.map((modifier) =>
+									modifier
+										? {
+												id: modifier.id,
+												state: modifier.snapshotState?.(),
+											}
+										: null
 								),
 								weaponRuntime: item.snapshotRuntime(),
 							};
@@ -1044,6 +1055,22 @@ export class GameFactory {
 	}
 
 	/**
+	 * Создаёт карту модификатора из снимка и восстанавливает её состояние:
+	 * число копий мультикаста, разброс, бонус урона и прочие изменяемые поля.
+	 * Без состояния карта остаётся заводской.
+	 * @param saved - id карты и сохранённое состояние
+	 * @returns Карта или null, если id неизвестен или это не модификатор
+	 */
+	private static createModifier(saved: SavedModifier | null): Modifier | null {
+		if (!saved) return null;
+		const definition = ITEM_DEFINITIONS[saved.id];
+		if (definition?.kind !== 'modifier') return null;
+		const modifier = definition.factory() as Modifier;
+		modifier.restoreState?.(saved.state);
+		return modifier;
+	}
+
+	/**
 	 * Восстанавливает инвентарь тела из сейва: оружие, модификаторы, чипы,
 	 * а также их изменяемое состояние (улучшения, тепло, перезарядки).
 	 * @param target - Тело, которому ставим снаряжение
@@ -1059,13 +1086,9 @@ export class GameFactory {
 			);
 			target.inventory.weapon?.restoreRuntime(inv.weaponRuntime);
 		}
-		inv.modifiers.forEach((id, index) => {
-			if (id && ITEM_DEFINITIONS[id]) {
-				target.inventory.installModifier(
-					ITEM_DEFINITIONS[id].factory() as Modifier,
-					index
-				);
-			}
+		inv.modifiers.forEach((saved, index) => {
+			const modifier = GameFactory.createModifier(saved ?? null);
+			if (modifier) target.inventory.installModifier(modifier, index);
 		});
 		inv.chips.forEach((id, index) => {
 			if (id && ITEM_DEFINITIONS[id]) {

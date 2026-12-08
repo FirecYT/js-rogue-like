@@ -107,6 +107,15 @@ describe('Настраиваемые параметры предметов', () 
 		expect(state.copies).toBe(5);
 		expect(state.spread).toBe(1);
 
+		// Снимок карты с босса (×3) не должен превращаться в базовую ×2.
+		const bossCard = new MulticastModifier(3, 0.5);
+		const snapshot = bossCard.snapshotState();
+		const restoredCard = new MulticastModifier();
+		restoredCard.restoreState(snapshot);
+		expect(restoredCard.count).toBe(3);
+		expect(restoredCard.spread).toBe(0.5);
+		expect(restoredCard.name).toBe('Мультикаст ×3');
+
 		const wave = new SinusoidalModifier();
 		wave.amplitude = 60;
 		wave.frequency = 0.5;
