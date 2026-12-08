@@ -271,8 +271,8 @@ stats, createPauseWindow, createResultsWindow`.
 | `CombatFeedbackSystem` | Effects | Искры выстрелов/попаданий (лимит 240), следы смертей (лимит 120), телеграфы атак из `attackTelegraph`, кольца окна уязвимости из `bossWindow`; рендер в мировых координатах |
 | `PickupSystem` | Pickup | Подбор пикапов на E; при занятых слотах — PickupWindow; эмитит `itemPicked` |
 | `InteractSystem` | Pickup | Ближайший `Interactable` в радиусе → подсказка `[E] <interactLabel>` в HUD; вызов `interact()` по E |
-| `EnemySpawnerSystem` | Spawner | Периодический спавн мобов вокруг игрока: кольцо **300–500 px**, 6 попыток; интервал и шанс элиты берутся из `ThreatService` (180 кадров в начале, 108 на пределе; 12% → 34% элит); фильтры: регион не `safe`, тайл проходим, вне безопасных зон (+**240 px** отступа для FSM-врагов — блуждающий патруль не заходит в дома); выбор `defId` по весам таблицы региона; в бункере учитывает питание: после отключения — двойной спавн на время тревоги, затем тишина |
-| `RegionFeatureSystem` | Spawner | Структуры по загрузке чанка: дома руин (поселенцы, торговцы, медики), ячейки города, брокер и контракт на чёрный ящик, городской ремонтник и скупщик лома, алтари боссов в центрах алтарных регионов, терминал питания и камеры охраны в бункере, тайники лута, костры и бродячие мусорщики в диких регионах; безопасные зоны; объявление смены региона + открытие региона в журнале; скан встреч для журнала (см. §14); `debugStats` |
+| `EnemySpawnerSystem` | Spawner | Заселение **новых чанков**, а не кольца вокруг игрока: при `chunkLoaded` чанк попадает в очередь, ближайшие 3 чанка за проход получают 1–5 врагов (детерминировано seed'ом чанка; `danger` региона + кривая угрозы задают число и элиту 12% → 34%). Заселённый чанк помечается в `ChunkEntityService` и не наполняется заново; выгруженные враги сохраняются и возвращаются с тем же HP. Лимит **80** рядовых; бункер не заселяется чанково — там работают комнатные `BunkerSpawner` |
+| `RegionFeatureSystem` | Spawner | Структуры по загрузке чанка: дома руин (поселенцы, торговцы, медики), ячейки города, брокер и контракт на чёрный ящик, городской ремонтник и скупщик лома, алтари боссов в центрах алтарных регионов, терминал питания, камеры охраны и комнатные спавнеры бункера, тайники лута, костры и бродячие мусорщики в диких регионах; безопасные зоны; объявление смены региона + открытие региона в журнале; скан встреч для журнала (см. §14); `debugStats`. Поселенцы и мусорщики получают `stableKey` и не дублируются после загрузки |
 | `RegionHazardSystem` | Spawner | Угрозы по чанкам диких регионов: кристаллы (взрыв 16, радиус 72, шок), стекло (взрыв 24, радиус 58), лёд (взрыв 8, радиус 82, заморозка), ржавые обломки (взрыв 20, радиус 66, коррозия), пепел (аура замедления 84 px каждые 30 тиков). Угрозы нейтральны и лопаются от любого попадания; раскладка детерминирована seed'ом |
 | `ChoiceGateSystem` | Spawner | Гейт темпа: считает осмысленные выборы (`levelUpChoice`, `itemPicked`, `barterCompleted`, `contractCompleted`), целевой интервал — **130 с**. При отставании ставит рядом «Обломок памяти» (`MemoryCache`) с тремя программами с ценой; обломок живёт **120 с**, максимум **4** за забег. Сводка — `getSummary()` / `__debug.choiceGate()` |
 | `CleanupSystem` | Cleanup | Удаляет мёртвых из EntityWorld; защищает управляемую сущность и `persistent` |
@@ -297,9 +297,11 @@ stats, createPauseWindow, createResultsWindow`.
 | `setTileAt(worldX, worldY, tile)` | Обратная установка тайла (гермодвери бункера) |
 | `getPassableNeighbors(...)` | Проходимые соседи тайла (для A*) |
 | `worldToTile / tileToWorld` | Преобразования координат |
+| `worldToChunk(worldX, worldY)` | Мировые пиксели → координаты чанка |
 | `config` | `{ chunkSize: 16, tileSize: 32 }` |
 | `update(x, y)` | Центрирование догрузки чанков |
-| `onChunkLoaded(cb)` | Подписка на догрузку чанка (использует RegionFeatureSystem) |
+| `onChunkLoaded(cb)` | Подписка на догрузку чанка (фичи, восстановление сущностей, очередь спавна) |
+| `onChunkUnloaded(cb)` | Подписка на выгрузку чанка (сохранение живых врагов/NPC) |
 | `getLoadedChunks()` | Загруженные чанки |
 
 ### Pathfinder
@@ -322,6 +324,21 @@ A* по тайлам: `findPath({ start, end, maxNodes }): Path` (`Path = WorldC
   `segmentGap`) и/или охрана (`BossSpec.escorts`: id + смещение); сегменты
   гибнут вместе с головой, пилоны — самостоятельные сущности.
 - Конструктор: `new EntityFactory(entityWorld, pathfinder, getTarget, journal?, effectSystem?)`.
+
+### ChunkEntityService — сущности по чанкам
+
+Хранит врагов, боссов и NPC в привязке к чанкам:
+
+- на `chunkUnloaded` снимает **HP/maxHP**, позицию, элитный аффикс, броню,
+  скорость, `weaponRuntime`, состояние FSM и домашнюю точку, убирает сущность
+  из `EntityWorld` и хранит снимок до повторной загрузки;
+- на `chunkLoaded` восстанавливает сущностей **до** `RegionFeatureSystem`,
+  поэтому живые NPC с `stableKey` не дублируются домами/алтарями;
+- босс сохраняется головой: свита и сегменты (`bossOwner`) убираются и
+  пересобираются `EntityFactory.spawnBoss`, раненый босс возвращается с тем же HP;
+- заселённые чанки (`markPopulated`) не наполняются спавнером повторно;
+- `deadStableKeys` не дают возродить убитого уникального NPC после загрузки;
+- `snapshot()/restore()` кладут состояние в `SaveData.chunks`.
 
 ### ControlSwitchService
 
@@ -405,6 +422,11 @@ totalTrades, totalPickups, bossesKilled }`.
            bunkerPowered?: boolean, fragments?: string[],
            contract: 'available'|'accepted'|'box_taken'|'completed' },
   drops?: { x, y, itemId }[], // выброшенные/потерянные предметы в мире
+  chunks?: { populated: string[], deadStableKeys: string[],
+             chunks: Record<string, {
+               defId, x, y, hp, maxHp, eliteAffix?, speedMultiplier?, armor?,
+               weaponRuntime?, stableKey?, boss?, aiState?, homeX?, homeY?
+             }[]> },
   stats: RunStats }
 ```
 `listSlots(): SlotInfo[]` (`exists, date, level, ticks`) для окна выбора слота.
@@ -431,8 +453,13 @@ totalTrades, totalPickups, bossesKilled }`.
 оставил после бартера, возвращается на координаты. Подобранный предмет из
 `entityWorld` исчезает и в следующий сейв не попадает.
 
-Ещё не в сейве: обычные враги и прочие сущности по чанкам — это следующий
-шаг вместе с чанковым спавном.
+Сущности чанков (`chunks`) хранят то, что нельзя вывести из seed: раненых
+врагов, элиту, боссов и поселенцев. `populated` запрещает повторное заселение
+зачищенного чанка, `deadStableKeys` — возрождение убитого уникального NPC.
+При выгрузке чанка `ChunkEntityService` снимает HP/позицию/оружие/FSM и убирает
+сущность из мира; при загрузке возвращает её до расстановки фич. Босс
+восстанавливается головой вместе со свитой и сегментами. Лимит активных
+рядовых врагов — 80; дальние чанки живут в снимке, а не в симуляции.
 
 ### EconomyService — лом, данные и городские услуги
 
@@ -1197,7 +1224,9 @@ totalDeaths, bestRunTicks, totalTrades, totalPickups, bossesKilled }`.
 купленные укрепления корпуса, статистика забега, seed мира и дельты мира
 (`WorldStateService`: использованные алтари, подобранные тайники, изменённые
 прилавки торговцев, отключённое питание бункера, этап контракта на чёрный
-ящик). Загрузка воссоздаёт мир из seed и накладывает дельты.
+ящик, сломанные стены), выброшенные предметы и сущности по чанкам (враги,
+элита, боссы, поселенцы). Загрузка воссоздаёт мир из seed, накладывает
+дельты и возвращает в загруженные чанки их живых обитателей.
 
 ---
 
@@ -1211,7 +1240,7 @@ totalDeaths, bestRunTicks, totalTrades, totalPickups, bossesKilled }`.
 | `weaponFired` | `{ source, specs: ProjectileSpec[] }` | `Weapon.fire` | EffectSystem, TriggerSystem, CombatFeedbackSystem |
 | `weaponRecoil` | `{ source, fromX, fromY, toX, toY, distance }` | `Weapon.fire` (после смещения отдачей) | CombatFeedbackSystem, AudioService, GameFactory (тряска камеры) |
 | `entityHit` | `{ source, target, damage }` | `Effect.applyStatuses` | TriggerSystem, CombatFeedbackSystem |
-| `entityDied` | `{ entity }` | `Entity.takeDamage` (всегда при смерти) | RebirthSystem, CombatFeedbackSystem |
+| `entityDied` | `{ entity }` | `Entity.takeDamage` (всегда при смерти) | RebirthSystem, CombatFeedbackSystem, ChunkEntityService (память о погибших NPC) |
 | `attackTelegraph` | `{ x, y, angle, ticks, color? }` | TurretController (замах турели/босса) | CombatFeedbackSystem |
 | `bossWindow` | `{ x, y, stage, ticks }` | TurretController (окно уязвимости босса) | CombatFeedbackSystem |
 | `chipUsed` | `{ entity, chipId }` | `Inventory.useChip` | TriggerSystem |

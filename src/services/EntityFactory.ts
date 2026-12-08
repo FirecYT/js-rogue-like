@@ -77,7 +77,8 @@ export class EntityFactory {
 		// Пилоны/охрана босса: отдельные сущности со своими контроллерами,
 		// которые не тянутся за головой, а стоят на своих позициях.
 		for (const escort of boss.escorts ?? []) {
-			this.spawn(escort.id, x + escort.dx, y + escort.dy);
+			const guard = this.spawn(escort.id, x + escort.dx, y + escort.dy);
+			guard.bossOwner = head;
 		}
 
 		if (boss.segments <= 0) return head;
@@ -97,6 +98,7 @@ export class EntityFactory {
 				() => chain[leaderIndex] ?? null,
 				gap
 			);
+			segment.bossOwner = head;
 			chain.push(segment);
 		}
 

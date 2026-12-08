@@ -55,6 +55,9 @@ import {
 import { isChip } from '../items/Chip';
 import { isModifier } from '../items/modifiers/Modifier';
 import type { BunkerPowerService } from '../services/BunkerPowerService';
+import type { ChunkEntityService } from '../services/ChunkEntityService';
+import { BunkerSpawner } from '../entities/BunkerSpawner';
+import { BUNKER_ROOM_TILES } from '../map/generation/BunkerGenerator';
 
 /** Радиус безопасной зоны дома (спавн врагов запрещён). */
 const HOUSE_SAFE_RADIUS = 256;
@@ -93,6 +96,7 @@ export class RegionFeatureSystem implements ISystem {
 		campfires: 0,
 		terminals: 0,
 		cameras: 0,
+		spawners: 0,
 		brokers: 0,
 		blackBoxes: 0,
 		caches: 0,
@@ -117,6 +121,14 @@ export class RegionFeatureSystem implements ISystem {
 	 * @param engine - Движок (размеры канваса для окон)
 	 * @param floatingTextSystem - Система всплывающих текстов (имя региона)
 	 * @param getControlled - Функция получения управляемой сущности
+	 * @param economy - Экономика города
+	 * @param journal - Журнал встреч
+	 * @param worldState - Дельты мира
+	 * @param bunkerPower - Питание и тревога бункера
+	 * @param goal - Цель забега
+	 * @param getMarketState - Сигналы рынка для городских заказов
+	 * @param chunkEntities - Реестр сущностей чанков (дедупликация NPC)
+	 * @param spawnBunkerGuard - Фабрика охраны для комнатных спавнеров
 	 */
 	constructor(
 		private readonly entityWorld: EntityWorld,
@@ -133,7 +145,9 @@ export class RegionFeatureSystem implements ISystem {
 		private readonly worldState?: WorldStateService,
 		private readonly bunkerPower?: BunkerPowerService,
 		private readonly goal: RunGoal = MEMORY_GOAL,
-		private readonly getMarketState?: () => MarketState
+		private readonly getMarketState?: () => MarketState,
+		private readonly chunkEntities?: ChunkEntityService,
+		private readonly spawnBunkerGuard?: (x: number, y: number) => boolean
 	) {
 		this.unsubscribe = worldService.onChunkLoaded((chunkX, chunkY) => {
 			this.processChunk(chunkX, chunkY);
@@ -298,6 +312,47 @@ export class RegionFeatureSystem implements ISystem {
 			}
 		}
 
+		// Комнатные спавнеры бункера: по одному на комнату (2×2 чанка).
+		// Тревога камер запирает двери, а спавнер наполняет комнату охраной.
+		if (
+			region.id === 'bunker' &&
+			region.rect &&
+			this.bunkerPower &&
+			this.spawnBunkerGuard &&
+			chunkX % 2 === 0 &&
+			chunkY % 2 === 0
+		) {
+			const arena = regionCenterTile(region.rect);
+			const arenaCellX = Math.floor(arena.x / BUNKER_ROOM_TILES);
+			const arenaCellY = Math.floor(arena.y / BUNKER_ROOM_TILES);
+			const cellX = Math.floor((chunkX * 16) / BUNKER_ROOM_TILES);
+			const cellY = Math.floor((chunkY * 16) / BUNKER_ROOM_TILES);
+			if (cellX !== arenaCellX || cellY !== arenaCellY) {
+				const size = this.worldService.config.tileSize;
+				const centerX =
+					(cellX * BUNKER_ROOM_TILES + BUNKER_ROOM_TILES / 2) * size +
+					size / 2;
+				const centerY =
+					(cellY * BUNKER_ROOM_TILES + BUNKER_ROOM_TILES / 2) * size +
+					size / 2;
+				const spot = this.findPassableNear(centerX, centerY, rng, 6);
+				if (spot) {
+					this.entityWorld.spawn(
+						new BunkerSpawner(
+							spot.x,
+							spot.y,
+							this.bunkerPower,
+							this.worldService,
+							this.getControlled,
+							this.spawnBunkerGuard,
+							() => this.entityWorld.all
+						)
+					);
+					this.debugStats.spawners++;
+				}
+			}
+		}
+
 		// Городской брокер: один на город, в центральном чанке.
 		if (
 			region.id === 'city' &&
@@ -455,8 +510,16 @@ export class RegionFeatureSystem implements ISystem {
 			const origin = this.chunkOrigin(chunkX, chunkY);
 			const spot = this.findSpot(rng, origin.x, origin.y);
 			if (spot) {
-				this.entityFactory.spawn('scavenger', spot.x, spot.y);
-				this.debugStats.scavengers++;
+				const key = `scavenger:${chunkX}:${chunkY}`;
+				if (!this.chunkEntities?.isGone(key)) {
+					const scavenger = this.entityFactory.spawn(
+						'scavenger',
+						spot.x,
+						spot.y
+					);
+					this.chunkEntities?.register(scavenger, key);
+					this.debugStats.scavengers++;
+				}
 			}
 		}
 
@@ -503,11 +566,14 @@ export class RegionFeatureSystem implements ISystem {
 			// NPC заселяются один раз — при регистрации дома
 			const settlers = 1 + (rng.next() < 0.5 ? 1 : 0);
 			for (let i = 0; i < settlers; i++) {
-				this.entityFactory.spawn(
-					'settler',
-					wx + (rng.next() - 0.5) * 96,
-					wy + (rng.next() - 0.5) * 64
-				);
+				// Позиция тянется из rng всегда: пропуск погибшего NPC не
+				// должен сдвигать раскладку торговца и медика.
+				const x = wx + (rng.next() - 0.5) * 96;
+				const y = wy + (rng.next() - 0.5) * 64;
+				const key = `settler:${hkey}:${i}`;
+				if (this.chunkEntities?.isGone(key)) continue;
+				const settler = this.entityFactory.spawn('settler', x, y);
+				this.chunkEntities?.register(settler, key);
 				this.debugStats.settlers++;
 			}
 			if (rng.next() < 0.6 && loot.length) {
@@ -538,11 +604,12 @@ export class RegionFeatureSystem implements ISystem {
 		const wy = (cellY * 4 + 2) * 512;
 		const settlers = 1 + (rng.next() < 0.6 ? 1 : 0);
 		for (let i = 0; i < settlers; i++) {
-			this.entityFactory.spawn(
-				'settler',
-				wx + (rng.next() - 0.5) * 256,
-				wy + (rng.next() - 0.5) * 256
-			);
+			const x = wx + (rng.next() - 0.5) * 256;
+			const y = wy + (rng.next() - 0.5) * 256;
+			const key = `settler:city:${cellX}:${cellY}:${i}`;
+			if (this.chunkEntities?.isGone(key)) continue;
+			const settler = this.entityFactory.spawn('settler', x, y);
+			this.chunkEntities?.register(settler, key);
 			this.debugStats.settlers++;
 		}
 		if (rng.next() < 0.5 && loot.length) {

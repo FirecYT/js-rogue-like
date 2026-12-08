@@ -221,6 +221,58 @@ describe('SaveService', () => {
 		]);
 	});
 
+	it('хранит чанковых врагов, заселённые чанки и погибших NPC', () => {
+		const save = sampleSave();
+		save.chunks = {
+			populated: ['0:0', 'bad-key'],
+			deadStableKeys: ['settler:1:2:0'],
+			chunks: {
+				'0:0': [
+					{
+						defId: 'rust_grunt',
+						x: 100,
+						y: 120,
+						hp: 7,
+						maxHp: 12,
+						eliteAffix: 'swift',
+						speedMultiplier: 1.35,
+						armor: 3,
+						stableKey: 'boss:rust_worm:100:100',
+						boss: true,
+						aiState: 'chase',
+						homeX: 90,
+						homeY: 110,
+						weaponRuntime: {
+							fireRate: 12,
+							damageMultiplier: 1.8,
+							heat: 14,
+							overheated: false,
+							spin: 0.4,
+							idleTicks: 3,
+							lastShotTicks: 20,
+							fuel: 0,
+							fuelLocked: false,
+							cooldown: { duration: 12, remaining: 5 },
+						},
+					},
+				],
+				broken: [{ defId: 'rust_grunt', x: 1, y: 1, hp: 1, maxHp: 1 }],
+				'1:1': [
+					{ defId: '', x: 1, y: 1, hp: 1, maxHp: 1 },
+					{ defId: 'rust_grunt', x: Number.NaN, y: 1, hp: 1, maxHp: 1 },
+				],
+			},
+		};
+		saveSave(4, save);
+		const loaded = loadSave(4);
+		expect(loaded?.chunks?.populated).toEqual(['0:0']);
+		expect(loaded?.chunks?.deadStableKeys).toEqual(['settler:1:2:0']);
+		expect(Object.keys(loaded?.chunks?.chunks ?? {})).toEqual(['0:0']);
+		expect(loaded?.chunks?.chunks['0:0']).toHaveLength(1);
+		expect(loaded?.chunks?.chunks['0:0'][0].hp).toBe(7);
+		expect(loaded?.chunks?.chunks['0:0'][0].boss).toBe(true);
+	});
+
 	it('отбрасывает повреждённый сейв вместо падения', () => {
 		localStorage.setItem('jsrl.save.3', '{not json');
 		expect(loadSave(3)).toBeNull();

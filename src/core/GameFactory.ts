@@ -15,12 +15,16 @@ import { CombatFeedbackSystem } from '../systems/CombatFeedbackSystem';
 import { CleanupSystem } from '../systems/CleanupSystem';
 import { EffectSystem } from '../systems/EffectSystem';
 import { PickupSystem } from '../systems/PickupSystem';
-import { EnemySpawnerSystem } from '../systems/EnemySpawnerSystem';
+import {
+	EnemySpawnerSystem,
+	countActiveEnemies,
+} from '../systems/EnemySpawnerSystem';
 import { UISystem } from '../systems/UISystem';
 import { ProgressionSystem } from '../systems/ProgressionSystem';
 import { CutsceneSystem } from '../systems/CutsceneSystem';
 import { ControlSwitchService } from '../services/ControlSwitchService';
 import { EntityFactory } from '../services/EntityFactory';
+import { ChunkEntityService } from '../services/ChunkEntityService';
 import { DashChip } from '../items/chips/DashChip';
 import {
 	DamagePlusModifier,
@@ -37,6 +41,9 @@ import {
 } from '../systems/ChoiceGateSystem';
 import type { BootOptions } from './BootOptions';
 import type { ThreatScale } from '../content/threat';
+import { applyThreatScale } from '../content/threat';
+import { applyRandomEliteAffix } from '../content/elites';
+import { pickWeightedSpawn } from '../content/spawns';
 import { navigateTo } from './BootOptions';
 import { GameFlow } from './GameFlow';
 import { eventBus } from '../events/EventBus';
@@ -502,6 +509,16 @@ export class GameFactory {
 			journal,
 			effectSystem
 		);
+		// Чанковые сущности: подписка на загрузку/выгрузку должна быть
+		// раньше системы фич, чтобы NPC и боссы восстанавливались до
+		// расстановки домов и алтарей.
+		const chunkEntities = new ChunkEntityService(
+			entityWorld,
+			entityFactory,
+			worldService,
+			getControlled
+		);
+		if (saveData) chunkEntities.restore(saveData.chunks);
 		// Выброшенные в мир предметы не выводятся из seed: возвращаем их
 		// на прежние места. Сгенерированный лут восстанавливают фичи чанков.
 		for (const drop of saveData?.drops ?? []) {
@@ -541,6 +558,23 @@ export class GameFactory {
 				GameFactory.restoreBodyRuntime(player, saveData.controlled);
 			}
 		}
+		// Охрана комнатных спавнеров бункера: та же таблица региона, что и
+		// у чанкового спавна, с угрозой и элитными аффиксами.
+		const spawnBunkerGuard = (x: number, y: number): boolean => {
+			if (countActiveEnemies(entityWorld) >= EnemySpawnerSystem.MAX_ACTIVE) {
+				return false;
+			}
+			const region = regionMap.regionAtWorld(x, y);
+			const defId = pickWeightedSpawn(region.spawns);
+			if (!defId) return false;
+			const spawned = entityFactory.spawn(defId, x, y);
+			const scale = threat.getScale(region.danger ?? 0);
+			applyThreatScale(spawned, scale);
+			if (Math.random() < scale.eliteChance) {
+				applyRandomEliteAffix(spawned);
+			}
+			return true;
+		};
 		const interactSystem = new InteractSystem(entityWorld, getControlled, input);
 		systemManager.register(interactSystem);
 		const regionFeatureSystem = new RegionFeatureSystem(
@@ -567,7 +601,9 @@ export class GameFactory {
 					contract: worldState.getContractStage(),
 					fragments: goal.progress(worldState).current,
 				};
-			}
+			},
+			chunkEntities,
+			spawnBunkerGuard
 		);
 		systemManager.register(regionFeatureSystem);
 		const hazardSystem = new RegionHazardSystem(
@@ -597,7 +633,9 @@ export class GameFactory {
 				entityFactory,
 				() => regionFeatureSystem.getSafeZones(),
 				threat,
-				bunkerPower
+				bunkerPower,
+				chunkEntities,
+				runSeed
 			)
 		);
 		// 7.5. Админ-панель полигона (F9): живое редактирование сущностей,
@@ -883,6 +921,7 @@ export class GameFactory {
 				data: economy.getData(),
 				calm: economy.getCalm(),
 				world: worldState.snapshot(),
+				chunks: chunkEntities.snapshot(),
 				drops: entityWorld.all
 					.filter(
 						(entity): entity is PickupItem =>

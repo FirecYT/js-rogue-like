@@ -5,6 +5,10 @@ import {
 	emptyWorldState,
 	type WorldStateSnapshot,
 } from './WorldStateService';
+import type {
+	ChunkSaveData,
+	SavedChunkEntity,
+} from './ChunkEntityService';
 import { CONTRACT_STAGES, type ContractStage } from '../content/contracts';
 import { getMemoryFragment } from '../content/fragments';
 
@@ -76,6 +80,8 @@ export interface SaveData {
 	world: WorldStateSnapshot;
 	/** Выброшенные/потерянные предметы, лежащие в мире. */
 	drops?: SavedDrop[];
+	/** Заселённые чанки и сохранённые в них враги, боссы и NPC. */
+	chunks?: ChunkSaveData;
 	stats: RunStats;
 }
 
@@ -277,6 +283,71 @@ function readDrops(value: unknown): SavedDrop[] {
 	return drops;
 }
 
+/** Читает одну сущность чанка; битые записи отбрасываются. */
+function readChunkEntity(value: unknown): SavedChunkEntity | null {
+	if (!isRecord(value)) return null;
+	if (
+		typeof value.defId !== 'string' ||
+		value.defId.length === 0 ||
+		!isNumber(value.x) ||
+		!isNumber(value.y) ||
+		!isNumber(value.hp) ||
+		!isNumber(value.maxHp)
+	) {
+		return null;
+	}
+	const maxHp = Math.max(1, value.maxHp);
+	const entity: SavedChunkEntity = {
+		defId: value.defId,
+		x: value.x,
+		y: value.y,
+		hp: Math.max(0, Math.min(value.hp, maxHp)),
+		maxHp,
+		eliteAffix: stringOrNull(value.eliteAffix),
+		speedMultiplier:
+			isNumber(value.speedMultiplier) && value.speedMultiplier > 0
+				? value.speedMultiplier
+				: undefined,
+		armor: isNumber(value.armor) ? Math.max(0, value.armor) : undefined,
+		weaponRuntime: readWeaponRuntime(value.weaponRuntime),
+		stableKey: stringOrNull(value.stableKey) ?? undefined,
+		boss: value.boss === true,
+		aiState: stringOrNull(value.aiState) ?? undefined,
+		homeX: isNumber(value.homeX) ? value.homeX : undefined,
+		homeY: isNumber(value.homeY) ? value.homeY : undefined,
+	};
+	return entity;
+}
+
+/** Читает состояние чанков; отсутствие данных — нормальный старый сейв. */
+function readChunks(value: unknown): ChunkSaveData | undefined {
+	if (!isRecord(value)) return undefined;
+	const populated = Array.isArray(value.populated)
+		? value.populated.filter(
+				(key): key is string =>
+					typeof key === 'string' && /^-?\d+:-?\d+$/.test(key)
+			)
+		: [];
+	const deadStableKeys = Array.isArray(value.deadStableKeys)
+		? value.deadStableKeys.filter(
+				(key): key is string => typeof key === 'string'
+			)
+		: [];
+	const chunks: Record<string, SavedChunkEntity[]> = {};
+	if (isRecord(value.chunks)) {
+		for (const [key, list] of Object.entries(value.chunks)) {
+			if (!/^-?\d+:-?\d+$/.test(key) || !Array.isArray(list)) continue;
+			const entities: SavedChunkEntity[] = [];
+			for (const entry of list) {
+				const parsed = readChunkEntity(entry);
+				if (parsed) entities.push(parsed);
+			}
+			if (entities.length > 0) chunks[key] = entities;
+		}
+	}
+	return { populated, deadStableKeys, chunks };
+}
+
 /** Проверяет и нормализует снимок мира. */
 function readWorld(value: unknown): WorldStateSnapshot {
 	const record = isRecord(value) ? value : {};
@@ -387,6 +458,7 @@ function validateV2(data: Record<string, unknown>): SaveData | null {
 		: definitionId
 			? Math.max(1, hp)
 			: 1000;
+	const chunks = readChunks(data.chunks);
 	return {
 		version: 2,
 		seed: data.seed,
@@ -417,6 +489,7 @@ function validateV2(data: Record<string, unknown>): SaveData | null {
 		calm: readCount(data.calm),
 		world: readWorld(data.world),
 		drops: readDrops(data.drops),
+		...(chunks ? { chunks } : {}),
 		stats: readStats(data.stats),
 	};
 }

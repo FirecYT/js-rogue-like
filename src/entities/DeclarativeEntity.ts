@@ -22,6 +22,8 @@ export class DeclarativeEntity
 	public colorOverride: string | null = null;
 	/** Элитный аффикс, если враг родился элитой. */
 	public eliteAffix: string | null = null;
+	/** Голова босса, которой принадлежит сегмент/охрана (для сейва группы). */
+	public bossOwner: DeclarativeEntity | null = null;
 
 	/**
 	 * @param definition - Декларативное описание сущности

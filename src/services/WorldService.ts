@@ -64,6 +64,20 @@ export class WorldService {
 	}
 
 	/**
+	 * Подписывается на выгрузку чанка. Нужна, чтобы сохранить живущих
+	 * в нём сущностей и убрать их из симуляции до повторной загрузки.
+	 * @param callback - Обработчик с координатами чанка
+	 * @returns Функция отписки
+	 */
+	onChunkUnloaded(
+		callback: (chunkX: number, chunkY: number) => void
+	): () => void {
+		return this.world.events.on('chunkUnloaded', (event) => {
+			callback(event.chunkX, event.chunkY);
+		});
+	}
+
+	/**
 	 * Разрушает тайл в мировых координатах до пола: на месте стены
 	 * остаётся проходимый пол, а не дыра в текстурах.
 	 * @param worldX - Мировая координата X
@@ -196,6 +210,20 @@ export class WorldService {
 	): TileCoord[] {
 		const passibleNeighbors = this.world.getPassableNeighbors(tileX, tileY, diagonals);
 		return passibleNeighbors.map(({x, y}) => ({tileX: x, tileY: y}));
+	}
+
+	/**
+	 * Преобразует мировые пиксели в координаты чанка.
+	 * @param worldX - Мировая координата X в пикселях
+	 * @param worldY - Мировая координата Y в пикселях
+	 * @returns Координаты чанка
+	 */
+	worldToChunk(worldX: number, worldY: number): { chunkX: number; chunkY: number } {
+		const chunkPixels = this.config.chunkSize * this.config.tileSize;
+		return {
+			chunkX: Math.floor(worldX / chunkPixels),
+			chunkY: Math.floor(worldY / chunkPixels),
+		};
 	}
 
 	/**
