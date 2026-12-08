@@ -170,6 +170,14 @@ function readWorld(value: unknown): WorldStateSnapshot {
 			traders[traderKey] = readItemIds(offers);
 		}
 	}
+	const marketOrders: Record<string, string[]> = {};
+	if (isRecord(record.marketOrders)) {
+		for (const [traderKey, orders] of Object.entries(record.marketOrders)) {
+			marketOrders[traderKey] = readItemIds(orders).filter(
+				(id): id is string => id !== null
+			);
+		}
+	}
 	const fragments = Array.isArray(record.fragments)
 		? record.fragments.filter(
 				(id): id is string => typeof id === 'string' && !!getMemoryFragment(id)
@@ -179,6 +187,7 @@ function readWorld(value: unknown): WorldStateSnapshot {
 		altars,
 		looted,
 		traders,
+		marketOrders,
 		bunkerPowered: record.bunkerPowered !== false,
 		contract: CONTRACT_STAGES.includes(record.contract as ContractStage)
 			? (record.contract as ContractStage)

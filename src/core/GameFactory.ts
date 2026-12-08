@@ -530,7 +530,18 @@ export class GameFactory {
 			economy,
 			journal,
 			worldState,
-			bunkerPower
+			bunkerPower,
+			goal,
+			() => {
+				const controlled = getControlled();
+				const region = regionMap.regionAtWorld(controlled.x, controlled.y);
+				return {
+					threat: threat.getLevel(region.danger ?? 0),
+					bosses: stats.getRunStats().bosses,
+					contract: worldState.getContractStage(),
+					fragments: goal.progress(worldState).current,
+				};
+			}
 		);
 		systemManager.register(regionFeatureSystem);
 		const hazardSystem = new RegionHazardSystem(

@@ -25,6 +25,14 @@ export class Trader extends Entity implements HasPosition, Interactable {
 	public worldKey: string | null = null;
 	/** Сколько дополнительных мест дала репутация города (для окна). */
 	public bonusSlots = 0;
+	/** Городской ли это прилавок (для заголовка окна и подписей). */
+	public isCity = false;
+	/** Заказы города по событиям забега: id предметов по порядку мест. */
+	public marketItems: string[] = [];
+	/** Сколько заказов города уже заняло места (для расчёта прилавка). */
+	public marketCount = 0;
+	/** Подписи активных заказов города (для окна торговли). */
+	public marketNote: string | null = null;
 	/** Достаёт предмет для нового места прилавка (ставит система фич). */
 	public restock: ((index: number) => Item | null) | null = null;
 

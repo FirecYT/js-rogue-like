@@ -43,6 +43,7 @@ import { Salvager } from '../entities/Salvager';
 import { Source } from '../entities/Source';
 import { ScrapCache } from '../entities/ScrapCache';
 import { MEMORY_GOAL, type RunGoal } from '../content/goals';
+import { marketSignals, type MarketState } from '../content/market';
 import { cacheChance, cacheScrap } from '../content/economy';
 import { ContractWindow } from '../ui/windows/ContractWindow';
 import { RepairWindow } from '../ui/windows/RepairWindow';
@@ -131,7 +132,8 @@ export class RegionFeatureSystem implements ISystem {
 		private readonly journal?: JournalService,
 		private readonly worldState?: WorldStateService,
 		private readonly bunkerPower?: BunkerPowerService,
-		private readonly goal: RunGoal = MEMORY_GOAL
+		private readonly goal: RunGoal = MEMORY_GOAL,
+		private readonly getMarketState?: () => MarketState
 	) {
 		this.unsubscribe = worldService.onChunkLoaded((chunkX, chunkY) => {
 			this.processChunk(chunkX, chunkY);
@@ -582,6 +584,7 @@ export class RegionFeatureSystem implements ISystem {
 				);
 		const trader = new Trader(x, y, offers);
 		trader.worldKey = key;
+		trader.marketCount = this.worldState?.countMarketOrders(key) ?? 0;
 		// Новые места прилавка (репутация) добираются детерминированно:
 		// прилавок не должен зависеть от того, в каком порядке чанки грузились.
 		let restockSeed = this.runSeed >>> 0;
@@ -609,10 +612,41 @@ export class RegionFeatureSystem implements ISystem {
 		// Город помнит заслуги: с ростом репутации прилавок расширяется,
 		// даже если торговец был обойдён раньше. Руины живут по старым правилам.
 		const region = this.regionMap.regionAtWorld(trader.x, trader.y);
-		trader.bonusSlots =
-			region.id === 'city' ? this.economy.getTraderBonusSlots() : 0;
-		if (trader.bonusSlots > 0) {
-			trader.ensureOffers(3 + trader.bonusSlots);
+		trader.isCity = region.id === 'city';
+		trader.bonusSlots = trader.isCity
+			? this.economy.getTraderBonusSlots()
+			: 0;
+		// Городские заказы: прилавок отвечает на контракт, угрозу и боссов.
+		// В руинах слухи не ходят — там только случайный лут.
+		const signals =
+			trader.isCity && this.getMarketState
+				? marketSignals(this.getMarketState())
+				: [];
+		trader.marketItems = signals.map((signal) => signal.itemId);
+		trader.marketNote = signals.length
+			? signals.map((signal) => signal.label).join('; ')
+			: null;
+		// Сначала добираем места по репутации, потом докладываем заказы:
+		// прилавок только растёт, а выданный заказ живёт на нём как обычный
+		// товар и повторно не появляется даже после бартера.
+		trader.ensureOffers(3 + trader.bonusSlots + trader.marketCount);
+		if (trader.isCity && trader.worldKey && this.worldState) {
+			for (const signal of signals) {
+				if (this.worldState.hasMarketOrder(trader.worldKey, signal.id)) {
+					continue;
+				}
+				const def = ITEM_DEFINITIONS[signal.itemId];
+				if (!def) continue;
+				trader.offers.push(def.factory());
+				trader.marketCount++;
+				this.worldState.markMarketOrder(trader.worldKey, signal.id);
+			}
+			// Прилавок фиксируем сразу: выданный заказ не должен потеряться,
+			// если игрок закроет игру, не закрыв окно бартера.
+			this.worldState.setTraderOffers(
+				trader.worldKey,
+				trader.offers.map((offer) => offer?.id ?? null)
+			);
 		}
 		const win = new TradeWindow(
 			trader,

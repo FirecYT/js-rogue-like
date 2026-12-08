@@ -32,6 +32,7 @@ function sampleSave(): SaveData {
 			altars: ['ruins'],
 			looted: ['1:2:loot'],
 			traders: { 'trader:10:20': ['pistol', null, 'dash'] },
+			marketOrders: { 'trader:10:20': ['contract', 'threat'] },
 			bunkerPowered: true,
 			contract: 'accepted',
 			fragments: ['fragment_ice'],

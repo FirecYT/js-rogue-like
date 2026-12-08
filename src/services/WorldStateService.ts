@@ -21,6 +21,8 @@ export interface WorldStateSnapshot {
 	looted: string[];
 	/** Прилавки торговцев по стабильному ключу: id предметов или null. */
 	traders: Record<string, (string | null)[]>;
+	/** Выданные городом заказы по ключу торговца: id сигналов рынка. */
+	marketOrders?: Record<string, string[]>;
 	/** Питание бункера: false — терминал уже выключен. */
 	bunkerPowered?: boolean;
 	/** Этап городского контракта на чёрный ящик. */
@@ -35,6 +37,7 @@ export function emptyWorldState(): WorldStateSnapshot {
 		altars: [],
 		looted: [],
 		traders: {},
+		marketOrders: {},
 		bunkerPowered: true,
 		contract: 'available',
 		fragments: [],
@@ -49,6 +52,7 @@ export class WorldStateService {
 	private readonly usedAltars = new Set<string>();
 	private readonly looted = new Set<string>();
 	private readonly traderOffers = new Map<string, (string | null)[]>();
+	private readonly marketOrders = new Map<string, string[]>();
 	private bunkerPowered = true;
 	private contract: ContractStage = 'available';
 	private readonly fragments = new Set<string>();
@@ -62,6 +66,7 @@ export class WorldStateService {
 		this.usedAltars.clear();
 		this.looted.clear();
 		this.traderOffers.clear();
+		this.marketOrders.clear();
 		this.fragments.clear();
 		this.bunkerPowered = snapshot.bunkerPowered !== false;
 		this.contract = CONTRACT_STAGES.includes(snapshot.contract as ContractStage)
@@ -75,6 +80,11 @@ export class WorldStateService {
 		for (const [key, offers] of Object.entries(snapshot.traders)) {
 			this.traderOffers.set(key, [...offers]);
 		}
+		for (const [key, orders] of Object.entries(
+			snapshot.marketOrders ?? {}
+		)) {
+			this.marketOrders.set(key, [...orders]);
+		}
 	}
 
 	/**
@@ -87,6 +97,9 @@ export class WorldStateService {
 			looted: [...this.looted],
 			traders: Object.fromEntries(
 				[...this.traderOffers].map(([key, offers]) => [key, [...offers]])
+			),
+			marketOrders: Object.fromEntries(
+				[...this.marketOrders].map(([key, orders]) => [key, [...orders]])
 			),
 			bunkerPowered: this.bunkerPowered,
 			contract: this.contract,
@@ -129,6 +142,31 @@ export class WorldStateService {
 	 */
 	getTraderOffers(key: string): (string | null)[] | undefined {
 		return this.traderOffers.get(key);
+	}
+
+	/**
+	 * Отмечает, что городской заказ уже выдан на прилавок. Повторно тот же
+	 * заказ не появляется, даже если игрок обменял его.
+	 * @param key - Стабильный ключ торговца
+	 * @param signalId - id сигнала рынка (`MarketSignal.id`)
+	 */
+	markMarketOrder(key: string, signalId: string): void {
+		const orders = this.marketOrders.get(key);
+		if (!orders) {
+			this.marketOrders.set(key, [signalId]);
+			return;
+		}
+		if (!orders.includes(signalId)) orders.push(signalId);
+	}
+
+	/** @param key - Стабильный ключ торговца @param signalId - id сигнала рынка */
+	hasMarketOrder(key: string, signalId: string): boolean {
+		return this.marketOrders.get(key)?.includes(signalId) ?? false;
+	}
+
+	/** Сколько городских заказов уже заняло места на прилавке. */
+	countMarketOrders(key: string): number {
+		return this.marketOrders.get(key)?.length ?? 0;
 	}
 
 	/** Есть ли питание в бункере. */

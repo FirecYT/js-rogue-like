@@ -35,7 +35,9 @@ export class TradeWindow extends Window {
 	) {
 		super();
 
-		this.title = 'Бартер торговца руин';
+		this.title = trader.isCity
+			? 'Бартер в городе Смотрителей'
+			: 'Бартер торговца руин';
 		this.causesPause = true;
 		this.lastCanvasWidth = canvasWidth;
 		this.lastCanvasHeight = canvasHeight;
@@ -58,6 +60,11 @@ export class TradeWindow extends Window {
 		layout.padding = { top: 40, right: 20, bottom: 20, left: 20 };
 
 		layout.addChild(new Label('Прилавок (клик — выбрать):'));
+		if (this.trader.marketNote) {
+			layout.addChild(
+				new Label(`Городские заказы: ${this.trader.marketNote}`)
+			);
+		}
 		if (this.trader.bonusSlots > 0) {
 			const places = this.trader.bonusSlots === 1 ? 'место' : 'места';
 			layout.addChild(
