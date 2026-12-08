@@ -92,7 +92,7 @@ export class EnemyFsmController implements IController {
 	) {}
 
 	update(entity: Entity, world: WorldService): void {
-		const target = this.resolveTarget(entity);
+		const target = this.resolveTarget(entity, world);
 		const targetAlive = !target.isDead();
 		const dist = Math.hypot(target.x - entity.x, target.y - entity.y);
 		const distHome = Math.hypot(
@@ -145,8 +145,9 @@ export class EnemyFsmController implements IController {
 	 * чужого клана (или игрок). Пересмотр редкий, чтобы враг не дёргался
 	 * между двумя равноудалёнными целями каждый кадр.
 	 * @param entity - Враг, который выбирает цель
+	 * @param world - Сервис мира (проверка видимости)
 	 */
-	private resolveTarget(entity: Entity): Entity {
+	private resolveTarget(entity: Entity, world: WorldService): Entity {
 		const base = this.getTarget();
 		this.updateGrudge(entity);
 		if (this.grudge && !this.grudge.isDead()) return this.grudge;
@@ -164,7 +165,7 @@ export class EnemyFsmController implements IController {
 				return this.chosenTarget;
 			}
 		}
-		this.chosenTarget = this.findHostileTarget(entity, base, getEntities);
+		this.chosenTarget = this.findHostileTarget(entity, base, getEntities, world);
 		this.scanTimer = TARGET_SCAN_FRAMES;
 		return this.chosenTarget;
 	}
@@ -204,11 +205,13 @@ export class EnemyFsmController implements IController {
 	 * @param entity - Враг, который ищет цель
 	 * @param base - Цель по умолчанию (управляемая сущность)
 	 * @param getEntities - Все сущности мира
+	 * @param world - Сервис мира (проверка видимости)
 	 */
 	private findHostileTarget(
 		entity: Entity,
 		base: Entity,
-		getEntities: () => readonly Entity[]
+		getEntities: () => readonly Entity[],
+		world: WorldService
 	): Entity {
 		const aggroRange = this.profile.aggroRange ?? 500;
 		const scanRange = aggroRange * 1.25;
@@ -225,6 +228,14 @@ export class EnemyFsmController implements IController {
 			}
 			const dist = Math.hypot(candidate.x - entity.x, candidate.y - entity.y);
 			if (dist > scanRange) continue;
+			// Чужой клан за стеной — не повод игнорировать игрока перед
+			// носом. Цель по умолчанию проверяется в update().
+			if (
+				!isBase &&
+				!world.hasLineOfSight(entity.x, entity.y, candidate.x, candidate.y, scanRange)
+			) {
+				continue;
+			}
 			const score = isBase ? dist * PLAYER_PRIORITY : dist;
 			if (score < bestScore) {
 				best = candidate;
