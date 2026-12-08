@@ -92,6 +92,9 @@ describe('ChunkEntityService', () => {
 			expect(service.willStayActive(0, 0)).toBe(true);
 			expect(service.willStayActive(6, 0)).toBe(true);
 			expect(service.willStayActive(7, 0)).toBe(false);
+			// Пробуждение чуть раньше сна: между 5 и 6 работает гистерезис.
+			expect(service.isNearChunk(5, 0)).toBe(true);
+			expect(service.isNearChunk(6, 0)).toBe(false);
 		} finally {
 			service.dispose();
 		}

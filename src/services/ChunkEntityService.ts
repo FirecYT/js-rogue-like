@@ -62,11 +62,11 @@ export function chunkKey(chunkX: number, chunkY: number): string {
  */
 export class ChunkEntityService {
 	/** Радиус, в котором сохранённый чанк просыпается, в чанках. */
-	private static readonly WAKE_RADIUS_CHUNKS = 2;
+	private static readonly WAKE_RADIUS_CHUNKS = 5;
 	/**
-	 * Дальше этого радиуса живой чанк засыпает, в чанках. Больше радиуса
-	 * пробуждения: чанк не должен метаться между активным и спящим на
-	 * границе, а враги в глубине прогрузки остаются на своих местах.
+	 * Дальше этого радиуса живой чанк засыпает, в чанках. Между 5 и 6
+	 * работает гистерезис: проснувшийся чанк не мигает на границе, а
+	 * враги в глубине прогрузки остаются на своих местах.
 	 */
 	private static readonly SLEEP_RADIUS_CHUNKS = 6;
 
