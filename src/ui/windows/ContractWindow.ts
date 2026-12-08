@@ -73,7 +73,6 @@ export class ContractWindow extends Window {
 		layout.spacing = 12;
 		layout.padding = { top: 40, right: 24, bottom: 20, left: 24 };
 
-		layout.addChild(new Label(`Брокер: «${BLACK_BOX_CONTRACT.giver}»`));
 		layout.addChild(new Label(STAGE_TEXT[this.stage], TEXT_WIDTH));
 
 		const actionLabel = STAGE_ACTION[this.stage];
