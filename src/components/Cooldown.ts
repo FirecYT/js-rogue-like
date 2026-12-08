@@ -60,6 +60,34 @@ export default class Cooldown {
 	}
 
 	/**
+	 * Снимок перезарядки для сейва: длительность и оставшиеся тики.
+	 */
+	snapshot(): { duration: number; remaining: number } {
+		return {
+			duration: this.maxFrames,
+			remaining: this.currentFrames,
+		};
+	}
+
+	/**
+	 * Восстанавливает перезарядку из сейва (после загрузки или вселения).
+	 * @param data - Длительность и оставшиеся тики
+	 * @returns this для цепочки вызовов
+	 */
+	restore(data?: { duration?: unknown; remaining?: unknown }): this {
+		const duration = data?.duration;
+		if (typeof duration === 'number' && Number.isFinite(duration)) {
+			this.maxFrames = Math.max(0, duration);
+		}
+		const remaining = data?.remaining;
+		this.currentFrames =
+			typeof remaining === 'number' && Number.isFinite(remaining)
+				? Math.max(0, Math.min(remaining, this.maxFrames))
+				: 0;
+		return this;
+	}
+
+	/**
 	 * Обновляет счётчик на один кадр; при достижении 0 вызывает onReady.
 	 */
 	update(): void {

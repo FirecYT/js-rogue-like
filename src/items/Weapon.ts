@@ -7,6 +7,23 @@ import type { ProjectileSpec } from './CastState';
 import { freshCastState } from './CastState';
 import type { StatusApplication } from '../combat/Status';
 
+/** Состояние оружия, которое переживает сохранение и загрузку. */
+export interface WeaponRuntime {
+	/** Текущий интервал между выстрелами с учётом улучшений. */
+	fireRate: number;
+	/** Множитель урона от улучшений. */
+	damageMultiplier: number;
+	heat: number;
+	overheated: boolean;
+	spin: number;
+	idleTicks: number;
+	lastShotTicks: number;
+	fuel: number;
+	fuelLocked: boolean;
+	/** Перезарядка: длительность и оставшиеся тики. */
+	cooldown: { duration: number; remaining: number };
+}
+
 /**
  * Оружие-оболочка: корпус с характеристиками (fireRate, damageMultiplier),
  * СОБСТВЕННЫЙ неизменяемый снаряд и упорядоченные слоты модификаторов.
@@ -274,6 +291,61 @@ export abstract class Weapon implements Item {
 			});
 		}
 		return specs;
+	}
+
+	/**
+	 * Снимок изменяемого состояния оружия для сейва: улучшения, тепло,
+	 * топливо, раскрутка, заряд и текущая перезарядка.
+	 */
+	snapshotRuntime(): WeaponRuntime {
+		return {
+			fireRate: this.fireRate,
+			damageMultiplier: this.damageMultiplier,
+			heat: this.heat,
+			overheated: this.overheated,
+			spin: this.spin,
+			idleTicks: this.idleTicks,
+			lastShotTicks: this.lastShotTicks,
+			fuel: this.fuel,
+			fuelLocked: this.fuelLocked,
+			cooldown: this.cooldown.snapshot(),
+		};
+	}
+
+	/**
+	 * Восстанавливает состояние оружия после загрузки. Отсутствующие/битые
+	 * поля остаются текущими — старый сейв не ломает механику.
+	 * @param data - Снимок из сейва
+	 */
+	restoreRuntime(data?: Partial<WeaponRuntime> | null): void {
+		if (!data) return;
+		const num = (value: unknown, fallback: number): number =>
+			typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+		this.fireRate = Math.max(1, num(data.fireRate, this.fireRate));
+		this.damageMultiplier = Math.max(
+			0,
+			num(data.damageMultiplier, this.damageMultiplier)
+		);
+		this.heat = Math.max(0, Math.min(num(data.heat, this.heat), this.maxHeat));
+		this.overheated =
+			typeof data.overheated === 'boolean' ? data.overheated : this.overheated;
+		this.spin = Math.max(0, Math.min(1, num(data.spin, this.spin)));
+		this.idleTicks = Math.max(0, num(data.idleTicks, this.idleTicks));
+		this.lastShotTicks = Math.max(
+			0,
+			num(data.lastShotTicks, this.lastShotTicks)
+		);
+		if (this.maxFuel > 0) {
+			this.fuel = Math.max(
+				0,
+				Math.min(num(data.fuel, this.fuel), this.maxFuel)
+			);
+			this.fuelInitialized = true;
+		}
+		if (typeof data.fuelLocked === 'boolean') {
+			this.fuelLocked = data.fuelLocked;
+		}
+		this.cooldown.restore(data.cooldown);
 	}
 }
 

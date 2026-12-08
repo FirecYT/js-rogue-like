@@ -47,6 +47,7 @@ import {
 	loadSave,
 	saveSave,
 	type SaveData,
+	type SavedBody,
 	type SavedInventory,
 } from '../services/SaveService';
 import { WorldStateService } from '../services/WorldStateService';
@@ -308,6 +309,7 @@ export class GameFactory {
 					player,
 					saveData.controlled.inventory
 				);
+				GameFactory.restoreBodyRuntime(player, saveData.controlled);
 			}
 		}
 		entityWorld.spawn(player);
@@ -504,6 +506,7 @@ export class GameFactory {
 					body,
 					saveData.controlled.inventory
 				);
+				GameFactory.restoreBodyRuntime(body, saveData.controlled);
 				entityWorld.remove(player);
 				controlSwitch.switchTo(body);
 			} catch {
@@ -515,6 +518,7 @@ export class GameFactory {
 					player,
 					saveData.controlled.inventory
 				);
+				GameFactory.restoreBodyRuntime(player, saveData.controlled);
 			}
 		}
 		const interactSystem = new InteractSystem(entityWorld, getControlled, input);
@@ -833,6 +837,9 @@ export class GameFactory {
 					hp: body.getHP(),
 					maxHp: body.maxHP,
 					team: body.team,
+					mutations: [...body.mutations],
+					armor: body.armor,
+					speedMultiplier: body.speedMultiplier,
 					inventory: {
 						weapon: body.inventory.weapon?.id ?? null,
 						modifiers: (
@@ -840,6 +847,11 @@ export class GameFactory {
 						).map((modifier) => modifier?.id ?? null),
 						chips: body.inventory.chips.map(
 							(chip) => chip?.id ?? null
+						),
+						weaponRuntime:
+							body.inventory.weapon?.snapshotRuntime(),
+						chipCooldowns: body.inventory.chips.map(
+							(chip) => chip?.cooldown?.snapshot() ?? null
 						),
 					},
 				},
@@ -914,9 +926,10 @@ export class GameFactory {
 	}
 
 	/**
-	 * Восстанавливает инвентарь тела из сейва: оружие, модификаторы, чипы.
+	 * Восстанавливает инвентарь тела из сейва: оружие, модификаторы, чипы,
+	 * а также их изменяемое состояние (улучшения, тепло, перезарядки).
 	 * @param target - Тело, которому ставим снаряжение
-	 * @param inv - Сохранённые id предметов
+	 * @param inv - Сохранённые id предметов и их состояние
 	 */
 	private static restoreInventory(
 		target: Entity,
@@ -926,6 +939,7 @@ export class GameFactory {
 			target.inventory.setWeapon(
 				ITEM_DEFINITIONS[inv.weapon].factory() as never
 			);
+			target.inventory.weapon?.restoreRuntime(inv.weaponRuntime);
 		}
 		inv.modifiers.forEach((id, index) => {
 			if (id && ITEM_DEFINITIONS[id]) {
@@ -941,8 +955,33 @@ export class GameFactory {
 					ITEM_DEFINITIONS[id].factory() as Chip,
 					index
 				);
+				target.inventory.chips[index]?.cooldown?.restore(
+					inv.chipCooldowns?.[index] ?? undefined
+				);
 			}
 		});
+	}
+
+	/**
+	 * Возвращает телу постоянные бонусы, которые не выводятся из инвентаря:
+	 * мутации, броню и скорость. Сами мутации уже вложены в сохранённые
+	 * maxHP/armor/speed, поэтому здесь только флаги и итоговые статы.
+	 * @param target - Восстановленное тело
+	 * @param body - Снимок тела из сейва
+	 */
+	private static restoreBodyRuntime(target: Entity, body: SavedBody): void {
+		target.mutations.clear();
+		for (const id of body.mutations ?? []) target.mutations.add(id);
+		if (typeof body.armor === 'number' && Number.isFinite(body.armor)) {
+			target.armor = Math.max(0, body.armor);
+		}
+		if (
+			typeof body.speedMultiplier === 'number' &&
+			Number.isFinite(body.speedMultiplier) &&
+			body.speedMultiplier > 0
+		) {
+			target.speedMultiplier = body.speedMultiplier;
+		}
 	}
 
 	/**

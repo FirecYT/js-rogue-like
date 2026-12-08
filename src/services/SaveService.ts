@@ -1,5 +1,6 @@
 import type { RunStats } from './StatsService';
 import type { Team } from '../types/Team';
+import type { WeaponRuntime } from '../items/Weapon';
 import {
 	emptyWorldState,
 	type WorldStateSnapshot,
@@ -7,11 +8,21 @@ import {
 import { CONTRACT_STAGES, type ContractStage } from '../content/contracts';
 import { getMemoryFragment } from '../content/fragments';
 
+/** Перезарядка в снимке: длительность и оставшиеся тики. */
+export interface SavedCooldown {
+	duration: number;
+	remaining: number;
+}
+
 /** Инвентарь управляемой сущности в снимке забега. */
 export interface SavedInventory {
 	weapon: string | null;
 	modifiers: (string | null)[];
 	chips: (string | null)[];
+	/** Изменяемое состояние оружия: урон, темп, тепло, топливо, перезарядка. */
+	weaponRuntime?: WeaponRuntime;
+	/** Перезарядки чипов по слотам. */
+	chipCooldowns?: (SavedCooldown | null)[];
 }
 
 /** Управляемое тело: обычный игрок или вселённая сущность конвейера. */
@@ -23,6 +34,11 @@ export interface SavedBody {
 	hp: number;
 	maxHp: number;
 	team: Team;
+	/** Мутации тела: применяются к статам один раз, в сейве — только флаги. */
+	mutations?: string[];
+	/** Броня и скорость с учётом мутаций и улучшений уровня. */
+	armor?: number;
+	speedMultiplier?: number;
 	inventory: SavedInventory;
 }
 
@@ -168,14 +184,69 @@ function readItemIds(value: unknown): (string | null)[] {
 	return value.map((entry) => stringOrNull(entry));
 }
 
+/** Читает перезарядку из сейва; битое значение становится null. */
+function readCooldown(value: unknown): SavedCooldown | null {
+	if (!isRecord(value)) return null;
+	if (!isNumber(value.duration) || !isNumber(value.remaining)) return null;
+	const duration = Math.max(0, value.duration);
+	return {
+		duration,
+		remaining: Math.max(0, Math.min(value.remaining, duration)),
+	};
+}
+
+/**
+ * Читает состояние оружия. Без базовых полей возвращает undefined:
+ * новое оружие из фабрики останется со своими заводскими настройками.
+ */
+function readWeaponRuntime(value: unknown): WeaponRuntime | undefined {
+	if (!isRecord(value)) return undefined;
+	if (!isNumber(value.fireRate) || !isNumber(value.damageMultiplier)) {
+		return undefined;
+	}
+	const cooldown = readCooldown(value.cooldown) ?? {
+		duration: 0,
+		remaining: 0,
+	};
+	const clamp01 = (input: unknown): number =>
+		isNumber(input) ? Math.max(0, Math.min(1, input)) : 0;
+	return {
+		fireRate: Math.max(1, value.fireRate),
+		damageMultiplier: Math.max(0, value.damageMultiplier),
+		heat: isNumber(value.heat) ? Math.max(0, value.heat) : 0,
+		overheated: value.overheated === true,
+		spin: clamp01(value.spin),
+		idleTicks: readCount(value.idleTicks),
+		lastShotTicks: readCount(value.lastShotTicks),
+		fuel: isNumber(value.fuel) ? Math.max(0, value.fuel) : 0,
+		fuelLocked: value.fuelLocked === true,
+		cooldown,
+	};
+}
+
 /** Читает инвентарь из неизвестного значения. */
 function readInventory(value: unknown): SavedInventory {
 	const record = isRecord(value) ? value : {};
+	const chips = readItemIds(record.chips);
+	const savedCooldowns = Array.isArray(record.chipCooldowns)
+		? record.chipCooldowns
+		: null;
 	return {
 		weapon: stringOrNull(record.weapon),
 		modifiers: readItemIds(record.modifiers),
-		chips: readItemIds(record.chips),
+		chips,
+		weaponRuntime: readWeaponRuntime(record.weaponRuntime),
+		chipCooldowns: savedCooldowns
+			? chips.map((_, index) => readCooldown(savedCooldowns[index]))
+			: undefined,
 	};
+}
+
+/** Читает мутации тела: только строки, порядок сохраняется. */
+function readMutations(value: unknown): string[] {
+	return Array.isArray(value)
+		? value.filter((id): id is string => typeof id === 'string')
+		: [];
 }
 
 /** Проверяет и нормализует снимок мира. */
@@ -243,6 +314,7 @@ function migrateV1(data: Record<string, unknown>): SaveData | null {
 			hp: isNumber(player.hp) ? player.hp : 1000,
 			maxHp: 1000,
 			team: 'player',
+			mutations: [],
 			inventory: readInventory(data.inventory),
 		},
 		level: isNumber(player.level) ? player.level : 1,
@@ -288,6 +360,14 @@ function validateV2(data: Record<string, unknown>): SaveData | null {
 			hp,
 			maxHp,
 			team: readTeam(controlled.team),
+			mutations: readMutations(controlled.mutations),
+			armor: isNumber(controlled.armor)
+				? Math.max(0, controlled.armor)
+				: undefined,
+			speedMultiplier:
+				isNumber(controlled.speedMultiplier) && controlled.speedMultiplier > 0
+					? controlled.speedMultiplier
+					: undefined,
 			inventory: readInventory(controlled.inventory),
 		},
 		level: isNumber(data.level) ? data.level : 1,

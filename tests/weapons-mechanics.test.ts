@@ -94,4 +94,25 @@ describe('Механики оружия', () => {
 		shotgun.fire(player, 0);
 		expect(player.x).toBeCloseTo(100 - shotgun.recoil, 5);
 	});
+
+	it('состояние оружия переживает снимок и восстановление', () => {
+		const laser = new LaserGunWeapon();
+		laser.damageMultiplier = 1.8;
+		laser.fireRate = 12;
+		for (let i = 0; i < 5; i++) laser.registerShot();
+		laser.cooldown.start();
+		const before = laser.snapshotRuntime();
+
+		const restored = new LaserGunWeapon();
+		restored.restoreRuntime(before);
+
+		expect(restored.damageMultiplier).toBe(1.8);
+		expect(restored.fireRate).toBe(12);
+		expect(restored.heat).toBe(before.heat);
+		expect(restored.cooldown.getMaximum()).toBe(before.cooldown.duration);
+		expect(restored.cooldown.snapshot().remaining).toBe(
+			before.cooldown.remaining
+		);
+		expect(restored.cooldown.isReady()).toBe(false);
+	});
 });

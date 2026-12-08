@@ -387,7 +387,14 @@ totalTrades, totalPickups, bossesKilled }`.
   controlled: {
     definitionId: string|null, // null — стартовый Player, иначе вселённое тело
     x, y, hp, maxHp, team,
-    inventory: { weapon: string|null, modifiers: (string|null)[], chips: (string|null)[] }
+    mutations?: string[], armor?: number, speedMultiplier?: number,
+    inventory: {
+      weapon: string|null, modifiers: (string|null)[], chips: (string|null)[],
+      weaponRuntime?: { fireRate, damageMultiplier, heat, overheated, spin,
+                        idleTicks, lastShotTicks, fuel, fuelLocked,
+                        cooldown: { duration, remaining } },
+      chipCooldowns?: ({ duration, remaining }|null)[]
+    }
   },
   level: number, experience: number, // прогресс сознания (переживает смену тела)
   scrap?: number, upgrades?: number, reputation?: number, // лом, укрепления и репутация города
@@ -401,6 +408,18 @@ totalTrades, totalPickups, bossesKilled }`.
 Мир детерминированно воссоздаётся из `seed`; предметы — из `ITEM_DEFINITIONS` по id.
 Сейвы версии 1 автоматически мигрируют в версию 2 при загрузке. Старые сейвы
 без `scrap`/`upgrades` получают нули, отрицательные и битые значения клампятся.
+
+Изменяемое состояние тела тоже переживает загрузку: улучшения урона и темпа
+оружия (`weaponRuntime`), тепло, топливо, раскрутка, заряд и текущая
+перезарядка, перезарядки чипов по слотам, флаги мутаций, броня и скорость.
+Мутации восстанавливаются как флаги: их статы уже вложены в сохранённые
+`maxHp`/`armor`/`speedMultiplier`, поэтому повторного применения нет. Битые
+`stats` нормализуются (`readStats`), иначе таймер забега и угроза получали NaN.
+Кратковременные боевые статусы (горение, заморозка) и активные эффекты чипов
+не сохраняются — после загрузки тело начинает тик с чистого состояния.
+
+Ещё не в сейве: изменения тайлов (сломанные стены) и лежащие в мире предметы —
+это следующий шаг вместе с чанковым спавном.
 
 ### EconomyService — лом, данные и городские услуги
 
