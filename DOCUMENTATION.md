@@ -400,6 +400,8 @@ totalTrades, totalPickups, bossesKilled }`.
   scrap?: number, upgrades?: number, reputation?: number, // лом, укрепления и репутация города
   data?: number, calm?: number, // данные и купленная у брокера «тишина»
   world: { altars: string[], looted: string[], traders: Record<string, (string|null)[]>,
+           marketOrders?: Record<string, string[]>,
+           tiles?: Record<string, number>, // `tileX:tileY` → id тайла (сломанные стены)
            bunkerPowered?: boolean, fragments?: string[],
            contract: 'available'|'accepted'|'box_taken'|'completed' },
   stats: RunStats }
@@ -418,8 +420,13 @@ totalTrades, totalPickups, bossesKilled }`.
 Кратковременные боевые статусы (горение, заморозка) и активные эффекты чипов
 не сохраняются — после загрузки тело начинает тик с чистого состояния.
 
-Ещё не в сейве: изменения тайлов (сломанные стены) и лежащие в мире предметы —
-это следующий шаг вместе с чанковым спавном.
+Сломанные стены сохраняются как дельты тайлов: `WorldService.destroyTile`
+сообщает координаты и `WorldStateService` хранит `tileX:tileY → tile`. При
+загрузке чанка дельты применяются до расстановки фич, поэтому бункер и руины
+не «зарастают» обратно. Обратимые гермодвери в дельты не попадают.
+
+Ещё не в сейве: лежащие в мире предметы и сущности по чанкам — это следующий
+шаг вместе с чанковым спавном врагов.
 
 ### EconomyService — лом, данные и городские услуги
 

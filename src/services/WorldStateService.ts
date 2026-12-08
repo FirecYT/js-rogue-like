@@ -23,6 +23,8 @@ export interface WorldStateSnapshot {
 	traders: Record<string, (string | null)[]>;
 	/** Выданные городом заказы по ключу торговца: id сигналов рынка. */
 	marketOrders?: Record<string, string[]>;
+	/** Изменённые тайлы (сломанные стены): `tileX:tileY` → id тайла. */
+	tiles?: Record<string, number>;
 	/** Питание бункера: false — терминал уже выключен. */
 	bunkerPowered?: boolean;
 	/** Этап городского контракта на чёрный ящик. */
@@ -38,6 +40,7 @@ export function emptyWorldState(): WorldStateSnapshot {
 		looted: [],
 		traders: {},
 		marketOrders: {},
+		tiles: {},
 		bunkerPowered: true,
 		contract: 'available',
 		fragments: [],
@@ -53,6 +56,7 @@ export class WorldStateService {
 	private readonly looted = new Set<string>();
 	private readonly traderOffers = new Map<string, (string | null)[]>();
 	private readonly marketOrders = new Map<string, string[]>();
+	private readonly tileDeltas = new Map<string, number>();
 	private bunkerPowered = true;
 	private contract: ContractStage = 'available';
 	private readonly fragments = new Set<string>();
@@ -67,6 +71,7 @@ export class WorldStateService {
 		this.looted.clear();
 		this.traderOffers.clear();
 		this.marketOrders.clear();
+		this.tileDeltas.clear();
 		this.fragments.clear();
 		this.bunkerPowered = snapshot.bunkerPowered !== false;
 		this.contract = CONTRACT_STAGES.includes(snapshot.contract as ContractStage)
@@ -85,6 +90,9 @@ export class WorldStateService {
 		)) {
 			this.marketOrders.set(key, [...orders]);
 		}
+		for (const [key, tile] of Object.entries(snapshot.tiles ?? {})) {
+			if (Number.isFinite(tile)) this.tileDeltas.set(key, tile);
+		}
 	}
 
 	/**
@@ -101,6 +109,7 @@ export class WorldStateService {
 			marketOrders: Object.fromEntries(
 				[...this.marketOrders].map(([key, orders]) => [key, [...orders]])
 			),
+			tiles: Object.fromEntries(this.tileDeltas),
 			bunkerPowered: this.bunkerPowered,
 			contract: this.contract,
 			fragments: [...this.fragments],
@@ -167,6 +176,30 @@ export class WorldStateService {
 	/** Сколько городских заказов уже заняло места на прилавке. */
 	countMarketOrders(key: string): number {
 		return this.marketOrders.get(key)?.length ?? 0;
+	}
+
+	/**
+	 * Запоминает изменение тайла (сломанная стена). Пол на месте стены —
+	 * это дельта мира, которую нельзя восстановить из seed.
+	 * @param tileX - Глобальная тайловая координата X
+	 * @param tileY - Глобальная тайловая координата Y
+	 * @param tile - Новый id тайла
+	 */
+	setTile(tileX: number, tileY: number, tile: number): void {
+		this.tileDeltas.set(`${tileX}:${tileY}`, tile);
+	}
+
+	/**
+	 * Применяет сохранённые изменения тайлов к загруженным чанкам.
+	 * Вызывается на каждую загрузку чанка: незагруженные тайлы модуль
+	 * игнорирует, а при повторной загрузке дельта применится снова.
+	 * @param apply - Функция установки тайла
+	 */
+	applyTiles(apply: (tileX: number, tileY: number, tile: number) => void): void {
+		for (const [key, tile] of this.tileDeltas) {
+			const [x, y] = key.split(':').map(Number);
+			if (Number.isFinite(x) && Number.isFinite(y)) apply(x, y, tile);
+		}
 	}
 
 	/** Есть ли питание в бункере. */

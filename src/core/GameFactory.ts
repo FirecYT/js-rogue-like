@@ -283,7 +283,16 @@ export class GameFactory {
 		});
 
 		// 4. Сервисы
-		const worldService = new WorldService(world);
+		const worldService = new WorldService(world, (tileX, tileY, tile) => {
+			worldState.setTile(tileX, tileY, tile);
+		});
+		// Сломанные стены — дельта мира: применяем их к каждому загруженному
+		// чанку до расстановки фич, иначе после загрузки стены «зарастают».
+		worldService.onChunkLoaded(() => {
+			worldState.applyTiles((tileX, tileY, tile) =>
+				worldService.setTileAtTile(tileX, tileY, tile)
+			);
+		});
 		const pathfinder = new Pathfinder(worldService);
 		const systemManager = new SystemManager();
 		const entityWorld = new EntityWorld();

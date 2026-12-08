@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { loadSave, saveSave, type SaveData } from '../src/services/SaveService';
-import { emptyWorldState } from '../src/services/WorldStateService';
+import { emptyWorldState, WorldStateService } from '../src/services/WorldStateService';
 
 /** Снимок забега версии 2 для проверки сериализации. */
 function sampleSave(): SaveData {
@@ -49,6 +49,7 @@ function sampleSave(): SaveData {
 			looted: ['1:2:loot'],
 			traders: { 'trader:10:20': ['pistol', null, 'dash'] },
 			marketOrders: { 'trader:10:20': ['contract', 'threat'] },
+			tiles: { '10:15': 0, '-3:7': 1 },
 			bunkerPowered: true,
 			contract: 'accepted',
 			fragments: ['fragment_ice'],
@@ -169,6 +170,26 @@ describe('SaveService', () => {
 		expect(loaded?.stats.ticks).toBe(0);
 		expect(loaded?.stats.kills).toEqual({ rust_grunt: 0 });
 		expect(loaded?.stats.killsTotal).toBe(0);
+	});
+
+	it('хранит сломанные стены и отбрасывает битые ключи тайлов', () => {
+		const world = new WorldStateService();
+		world.setTile(4, 7, 0);
+		expect(world.snapshot().tiles).toEqual({ '4:7': 0 });
+
+		const restored = new WorldStateService();
+		restored.restore(world.snapshot());
+		const applied: [number, number, number][] = [];
+		restored.applyTiles((x, y, tile) => applied.push([x, y, tile]));
+		expect(applied).toEqual([[4, 7, 0]]);
+
+		const save = sampleSave();
+		save.world.tiles = { '1:2': 0, broken: 1, '3:4': Number.NaN } as Record<
+			string,
+			number
+		>;
+		saveSave(4, save);
+		expect(loadSave(4)?.world.tiles).toEqual({ '1:2': 0 });
 	});
 
 	it('не теряет максимум HP стартового тела и чинит битый', () => {

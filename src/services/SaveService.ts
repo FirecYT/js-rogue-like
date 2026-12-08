@@ -272,6 +272,14 @@ function readWorld(value: unknown): WorldStateSnapshot {
 			);
 		}
 	}
+	const tiles: Record<string, number> = {};
+	if (isRecord(record.tiles)) {
+		for (const [tileKey, tile] of Object.entries(record.tiles)) {
+			if (/^-?\d+:-?\d+$/.test(tileKey) && isNumber(tile)) {
+				tiles[tileKey] = Math.floor(tile);
+			}
+		}
+	}
 	const fragments = Array.isArray(record.fragments)
 		? record.fragments.filter(
 				(id): id is string => typeof id === 'string' && !!getMemoryFragment(id)
@@ -282,6 +290,7 @@ function readWorld(value: unknown): WorldStateSnapshot {
 		looted,
 		traders,
 		marketOrders,
+		tiles,
 		bunkerPowered: record.bunkerPowered !== false,
 		contract: CONTRACT_STAGES.includes(record.contract as ContractStage)
 			? (record.contract as ContractStage)

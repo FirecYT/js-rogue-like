@@ -17,6 +17,13 @@ export interface WorldCoord {
 	y: number;
 }
 
+/** Подписчик на необратимое изменение тайла (разрушение стены). */
+export type TileDestroyedListener = (
+	tileX: number,
+	tileY: number,
+	tile: number
+) => void;
+
 /**
  * Фасад над World из @firec/map-module.
  * Предоставляет методы коллизий, проходимости и преобразования координат.
@@ -25,8 +32,12 @@ export interface WorldCoord {
 export class WorldService {
 	/**
 	 * @param world - Экземпляр World из @firec/map-module
+	 * @param onTileDestroyed - Подписчик на разрушенные тайлы (для сейва)
 	 */
-	constructor(private readonly world: World) {}
+	constructor(
+		private readonly world: World,
+		private readonly onTileDestroyed?: TileDestroyedListener
+	) {}
 
 	/**
 	 * Проверяет, проходима ли позиция в мировых координатах (пикселях).
@@ -60,7 +71,17 @@ export class WorldService {
 	 * @returns true, если чанк загружен и тайл изменён
 	 */
 	destroyTile(worldX: number, worldY: number): boolean {
-		return this.world.setTileAt(worldX, worldY, TILES.FLOOR);
+		const before = this.world.getTileAt(worldX, worldY);
+		const changed = this.world.setTileAt(worldX, worldY, TILES.FLOOR);
+		// В сейв попадают только реально сломанные тайлы: пол, уже лежащий
+		// на месте, и обратимые двери бункера дельт не создают.
+		if (changed && before !== TILES.FLOOR) {
+			const grid = this.world.coords.worldToGrid(worldX, worldY);
+			if (grid) {
+				this.onTileDestroyed?.(grid.tileX, grid.tileY, TILES.FLOOR);
+			}
+		}
+		return changed;
 	}
 
 	/**
@@ -73,6 +94,15 @@ export class WorldService {
 	 */
 	setTileAt(worldX: number, worldY: number, tile: number): boolean {
 		return this.world.setTileAt(worldX, worldY, tile);
+	}
+
+	/**
+	 * Ставит тайл по глобальным тайловым координатам (применение дельт сейва).
+	 * @returns true, если чанк загружен и тайл изменён
+	 */
+	setTileAtTile(tileX: number, tileY: number, tile: number): boolean {
+		const point = this.world.coords.tileToWorld(tileX, tileY);
+		return this.world.setTileAt(point.x, point.y, tile);
 	}
 
 	/**
