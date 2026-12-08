@@ -1,4 +1,5 @@
 import type { Team } from '../../types/Team';
+import type { FactionId } from '../factions';
 import type { Weapon } from '../../items/Weapon';
 import type { Chip } from '../../items/Chip';
 import type { Modifier } from '../../items/modifiers/Modifier';
@@ -182,6 +183,8 @@ export interface EntityDefinition {
 	/** Размер хитбокса (и базы внешности) в пикселях. */
 	size: number;
 	team: Team;
+	/** Клан сущности: матрица вражды между кланами (по умолчанию — по команде). */
+	faction?: FactionId;
 	solid?: boolean;
 	targetable?: boolean;
 	persistent?: boolean;
@@ -219,6 +222,7 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		speed: 1.2,
 		size: 8,
 		team: 'enemy',
+		faction: 'rust',
 		experience: 5,
 		appearance: { shape: 'rect', size: 8, color: '#f90', showHpBar: true },
 		ai: {
@@ -248,6 +252,7 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		speed: 1.7,
 		size: 24,
 		team: 'enemy',
+		faction: 'rust',
 		experience: 120,
 		controlScheme: 'tank',
 		appearance: {
@@ -289,6 +294,7 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		speed: 1.6,
 		size: 8,
 		team: 'enemy',
+		faction: 'glass',
 		experience: 6,
 		appearance: { shape: 'rect', size: 8, color: '#a5f3fc', showHpBar: true },
 		ai: {
@@ -314,6 +320,7 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		speed: 2.4,
 		size: 6,
 		team: 'enemy',
+		faction: 'glass',
 		experience: 4,
 		appearance: { shape: 'circle', size: 6, color: '#e0f2fe', showHpBar: true },
 		ai: {
@@ -338,6 +345,7 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		speed: 0.6,
 		size: 9,
 		team: 'player',
+		faction: 'town',
 		appearance: { shape: 'circle', size: 9, color: '#93c5fd', showHpBar: false },
 		ai: { kind: 'settler' },
 		loadout: { weapon: () => new PistolWeapon() },
@@ -353,6 +361,7 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		speed: 1.4,
 		size: 8,
 		team: 'enemy',
+		faction: 'frost',
 		experience: 6,
 		appearance: { shape: 'rect', size: 8, color: '#bfdbfe', showHpBar: true },
 		ai: {
@@ -386,6 +395,7 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		size: 20,
 		armor: 1,
 		team: 'enemy',
+		faction: 'frost',
 		experience: 140,
 		appearance: {
 			shape: 'circle',
@@ -440,6 +450,7 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		speed: 0,
 		size: 22,
 		team: 'enemy',
+		faction: 'glass',
 		experience: 100,
 		controlScheme: 'tank',
 		appearance: {
@@ -480,6 +491,7 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		speed: 2.2,
 		size: 16,
 		team: 'enemy',
+		faction: 'rust',
 		appearance: { shape: 'circle', size: 16, color: '#92400e', showHpBar: true },
 		ai: { kind: 'follower', followDistance: 26 },
 	},
@@ -494,6 +506,7 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		speed: 2.2,
 		size: 7,
 		team: 'enemy',
+		faction: 'scrap',
 		experience: 4,
 		appearance: { shape: 'rect', size: 7, color: '#d97706', showHpBar: true },
 		ai: {
@@ -518,6 +531,7 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		speed: 1.0,
 		size: 10,
 		team: 'enemy',
+		faction: 'ash',
 		experience: 7,
 		appearance: { shape: 'rect', size: 10, color: '#78716c', outline: '#a8a29e', showHpBar: true },
 		ai: {
@@ -542,6 +556,7 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		speed: 2.6,
 		size: 6,
 		team: 'enemy',
+		faction: 'ash',
 		experience: 3,
 		appearance: { shape: 'circle', size: 6, color: '#fb923c', outline: '#fde047', showHpBar: true },
 		ai: {
@@ -568,6 +583,7 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		speed: 0.9,
 		size: 8,
 		team: 'enemy',
+		faction: 'rust',
 		experience: 8,
 		appearance: { shape: 'rect', size: 8, color: '#94a3b8', showHpBar: true },
 		ai: {
@@ -593,6 +609,7 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		size: 18,
 		armor: 5,
 		team: 'enemy',
+		faction: 'rust',
 		experience: 22,
 		appearance: {
 			shape: 'rect',
@@ -627,6 +644,7 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		size: 14,
 		armor: 2,
 		team: 'enemy',
+		faction: 'rust',
 		experience: 65,
 		appearance: {
 			shape: 'circle',
@@ -665,6 +683,7 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		size: 13,
 		armor: 1,
 		team: 'enemy',
+		faction: 'rust',
 		experience: 30,
 		appearance: {
 			shape: 'rect',
@@ -702,6 +721,7 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		speed: 0,
 		size: 10,
 		team: 'enemy',
+		faction: 'rust',
 		experience: 8,
 		appearance: {
 			shape: 'rect',
@@ -733,6 +753,7 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		size: 28,
 		armor: 3,
 		team: 'enemy',
+		faction: 'rust',
 		experience: 220,
 		appearance: {
 			shape: 'circle',
@@ -799,6 +820,7 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		speed: 0,
 		size: 14,
 		team: 'enemy',
+		faction: 'rust',
 		experience: 18,
 		appearance: {
 			shape: 'rect',
@@ -827,6 +849,7 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		speed: 1.1,
 		size: 9,
 		team: 'enemy',
+		faction: 'crystal',
 		experience: 8,
 		appearance: { shape: 'rect', size: 9, color: '#c084fc', outline: '#e9d5ff', showHpBar: true },
 		ai: {
@@ -854,6 +877,7 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		speed: 0,
 		size: 24,
 		team: 'enemy',
+		faction: 'scrap',
 		experience: 150,
 		controlScheme: 'tank',
 		appearance: {
@@ -907,6 +931,7 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		speed: 2.0,
 		size: 20,
 		team: 'enemy',
+		faction: 'crystal',
 		experience: 130,
 		controlScheme: 'tank',
 		appearance: {
@@ -947,6 +972,7 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		speed: 2.4,
 		size: 14,
 		team: 'enemy',
+		faction: 'crystal',
 		appearance: { shape: 'circle', size: 14, color: '#a78bfa', showHpBar: true },
 		ai: { kind: 'follower', followDistance: 22 },
 	},
@@ -961,6 +987,7 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		speed: 0.7,
 		size: 9,
 		team: 'player',
+		faction: 'town',
 		appearance: { shape: 'circle', size: 9, color: '#a3e635', showHpBar: false },
 		ai: { kind: 'settler' },
 	},

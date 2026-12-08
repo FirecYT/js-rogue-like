@@ -4,6 +4,7 @@ import type { Team } from '../types/Team';
 import type { SpatialHash } from '../world/SpatialHash';
 import type { StatusApplication } from '../combat/Status';
 import { eventBus } from '../events/EventBus';
+import { areFactionsHostile } from '../content/factions';
 
 /**
  * Базовый класс игрового эффекта (снаряд, луч, зона, взрыв): позиция, угол, источник, урон, update/render/isDead.
@@ -31,16 +32,30 @@ export abstract class Effect {
 
 	/**
 	 * Проверяет, может ли эффект поразить сущность: живая, поражаемая,
-	 * не источник выстрела и враждебной фракции.
+	 * не источник выстрела и враждебной фракции. Игрок и нейтральные
+	 * объекты сохраняют старые правила; два врага разных кланов задевают
+	 * друг друга только при вражде в матрице фракций.
 	 * @param entity - Кандидат на поражение
 	 */
 	canHit(entity: Entity): boolean {
-		return (
-			entity !== this.source &&
-			!entity.isDead() &&
-			entity.targetable &&
-			entity.team !== this.team
-		);
+		if (
+			entity === this.source ||
+			entity.isDead() ||
+			!entity.targetable
+		) {
+			return false;
+		}
+		// Игрок и нейтральные объекты (угрозы регионов) бьют по старой
+		// схеме команд: свои не задеваются, чужие — да.
+		if (this.team === 'player' || entity.team === 'player') {
+			return entity.team !== this.team;
+		}
+		if (this.team === 'neutral' || entity.team === 'neutral') {
+			return entity.team !== this.team;
+		}
+		// Оба — враги: дружественный огонь разрешён только между кланами,
+		// которые враждуют по матрице.
+		return areFactionsHostile(this.source.faction, entity.faction);
 	}
 
 	/**

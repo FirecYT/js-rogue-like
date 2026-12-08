@@ -23,6 +23,7 @@ export default class Player
 		super(x, y, 1000);
 		this.speed = 3;
 		this.team = 'player';
+		this.faction = 'player';
 	}
 
 	/**

@@ -2,6 +2,7 @@ import GameObject from '../components/GameObject';
 import { Inventory } from '../components/Inventory';
 import { eventBus } from '../events/EventBus';
 import type { Team } from '../types/Team';
+import type { FactionId } from '../content/factions';
 import {
 	applyStatus as applyStatusTo,
 	statusDamageTakenFactor,
@@ -54,6 +55,11 @@ export default abstract class Entity extends GameObject {
 	public readonly persistent: boolean = false;
 	/** Фракция сущности (кто её союзники и противники). */
 	public team: Team = 'neutral';
+	/**
+	 * Клан сущности: команда задаёт «свой/чужой» для игрока, а матрица
+	 * фракций — кто ещё враждует между собой (ржавые со стеклянными и т.п.).
+	 */
+	public faction: FactionId = 'wild';
 	/** Может ли сущность быть поражена снарядами/зонами урона. */
 	public targetable = true;
 	/** Debug-флаг: сущность не получает урон (используется debug-сценой). */

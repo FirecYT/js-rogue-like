@@ -2,6 +2,7 @@ import Entity from './Entity';
 import type { Controllable, HasPosition, HasSpeed } from '../types/EntityTraits';
 import type { IController } from '../controllers/Controller';
 import type { EntityDefinition } from '../content/entities/definitions';
+import { defaultFaction } from '../content/factions';
 import { settingsState } from '../services/SettingsService';
 
 /**
@@ -37,6 +38,7 @@ export class DeclarativeEntity
 		this.width = definition.size;
 		this.height = definition.size;
 		this.team = definition.team;
+		this.faction = definition.faction ?? defaultFaction(definition.team);
 		this.experience = definition.experience ?? 0;
 		this.armor = definition.armor ?? 0;
 		if (definition.solid !== undefined) this.solid = definition.solid;

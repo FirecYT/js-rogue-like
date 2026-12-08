@@ -148,7 +148,8 @@ export class EntityFactory {
 					this.pathfinder,
 					ai,
 					this.effectSystem,
-					(defId, x, y) => this.spawn(defId, x, y)
+					(defId, x, y) => this.spawn(defId, x, y),
+					() => this.entityWorld.all
 				);
 			case 'worm':
 				return new WormController(this.getTarget, ai);

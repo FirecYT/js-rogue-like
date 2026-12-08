@@ -5,6 +5,7 @@ import type { Pathfinder, Path } from '../services/Pathfinder';
 import type { AiProfile } from '../content/entities/definitions';
 import type { EffectSystem } from '../systems/EffectSystem';
 import { ExplosionEffect } from '../effects/ExplosionEffect';
+import { areFactionsHostile } from '../content/factions';
 
 /**
  * Состояния FSM-врага:
@@ -22,6 +23,12 @@ const MEMORY_FRAMES = 180;
 const SEARCH_FRAMES = 240;
 /** Сколько кадров помним, что нас ударили (аггро по атакующему). */
 const DAMAGE_MEMORY_FRAMES = 300;
+/** Как часто враг пересматривает цель среди чужих кланов, кадров. */
+const TARGET_SCAN_FRAMES = 24;
+/** Сколько кадров мстим конкретному обидчику. */
+const GRUDGE_FRAMES = 300;
+/** Игрок приоритетнее случайного соседа: его дистанция считается меньше. */
+const PLAYER_PRIORITY = 0.8;
 
 /**
  * Полноценный ИИ рядовых врагов (этап 10): конечный автомат состояний с
@@ -32,6 +39,16 @@ const DAMAGE_MEMORY_FRAMES = 300;
 export class EnemyFsmController implements IController {
 	/** Текущее состояние (публично для отладки и смоук-тестов). */
 	public state: EnemyFsmState = 'idle';
+
+	/**
+	 * Текущая цель для отладки и тестов: личная обида, выбранный чужак
+	 * или цель по умолчанию.
+	 */
+	get targetEntity(): Entity {
+		return this.grudge && !this.grudge.isDead()
+			? this.grudge
+			: (this.chosenTarget ?? this.getTarget());
+	}
 
 	private path: Path = [];
 	private repathCooldown = 0;
@@ -47,6 +64,15 @@ export class EnemyFsmController implements IController {
 	private deployTimer = 0;
 	/** Живые установки деплойера (для лимита). */
 	private deployed: Entity[] = [];
+	/** Выбранная цель среди чужих кланов; null — цель по умолчанию. */
+	private chosenTarget: Entity | null = null;
+	/** Таймер пересмотра цели, кадров. */
+	private scanTimer = 0;
+	private scanInitialized = false;
+	/** Личная обида: кто ударил последним и как долго это помним. */
+	private grudge: Entity | null = null;
+	private grudgeTimer = 0;
+	private seenAttacker: Entity | null = null;
 
 	/**
 	 * @param getTarget - Функция получения текущей цели (управляемая сущность)
@@ -54,17 +80,19 @@ export class EnemyFsmController implements IController {
 	 * @param profile - Декларативный профиль поведения из определения
 	 * @param effectSystem - Система эффектов (взрыв камикадзе)
 	 * @param deploy - Фабрика размещаемой сущности (деплойер)
+	 * @param getEntities - Все сущности мира (поиск целей чужих кланов)
 	 */
 	constructor(
 		private readonly getTarget: () => Entity,
 		private readonly pathfinder: Pathfinder,
 		public readonly profile: AiProfile,
 		private readonly effectSystem?: EffectSystem,
-		private readonly deploy?: (defId: string, x: number, y: number) => Entity | null
+		private readonly deploy?: (defId: string, x: number, y: number) => Entity | null,
+		private readonly getEntities?: () => readonly Entity[]
 	) {}
 
 	update(entity: Entity, world: WorldService): void {
-		const target = this.getTarget();
+		const target = this.resolveTarget(entity);
 		const targetAlive = !target.isDead();
 		const dist = Math.hypot(target.x - entity.x, target.y - entity.y);
 		const distHome = Math.hypot(
@@ -110,6 +138,100 @@ export class EnemyFsmController implements IController {
 				this.updateReturn(entity, world, distHome, aggro, leashRange);
 				break;
 		}
+	}
+
+	/**
+	 * Выбирает цель: личная обида важнее всего, иначе — ближайший враг из
+	 * чужого клана (или игрок). Пересмотр редкий, чтобы враг не дёргался
+	 * между двумя равноудалёнными целями каждый кадр.
+	 * @param entity - Враг, который выбирает цель
+	 */
+	private resolveTarget(entity: Entity): Entity {
+		const base = this.getTarget();
+		this.updateGrudge(entity);
+		if (this.grudge && !this.grudge.isDead()) return this.grudge;
+		const getEntities = this.getEntities;
+		if (!getEntities) return base;
+
+		if (!this.scanInitialized) {
+			this.scanInitialized = true;
+			// Разные враги сканируют в разные кадры, а не хором.
+			this.scanTimer = Math.abs(entity.spawnX + entity.spawnY) % TARGET_SCAN_FRAMES;
+		}
+		if (this.scanTimer > 0) {
+			this.scanTimer--;
+			if (this.chosenTarget && !this.chosenTarget.isDead()) {
+				return this.chosenTarget;
+			}
+		}
+		this.chosenTarget = this.findHostileTarget(entity, base, getEntities);
+		this.scanTimer = TARGET_SCAN_FRAMES;
+		return this.chosenTarget;
+	}
+
+	/**
+	 * Запоминает обидчика, если он из враждебного клана. Игрок тоже
+	 * попадает сюда, но он и так цель по умолчанию.
+	 * @param entity - Враг, которого ударили
+	 */
+	private updateGrudge(entity: Entity): void {
+		const attacker = entity.lastAttacker;
+		if (attacker && attacker !== this.seenAttacker) {
+			this.seenAttacker = attacker;
+			if (
+				attacker !== entity &&
+				!attacker.isDead() &&
+				areFactionsHostile(entity.faction, attacker.faction)
+			) {
+				this.grudge = attacker;
+				this.grudgeTimer = GRUDGE_FRAMES;
+			}
+		}
+		if (this.grudgeTimer > 0) {
+			this.grudgeTimer--;
+			if (!this.grudge || this.grudge.isDead()) {
+				this.grudgeTimer = 0;
+				this.grudge = null;
+			}
+		} else {
+			this.grudge = null;
+		}
+	}
+
+	/**
+	 * Ближайшая враждебная цель в радиусе агро. Игрок получает небольшой
+	 * приоритет, чтобы клановые разборки не отменяли угрозу для игрока.
+	 * @param entity - Враг, который ищет цель
+	 * @param base - Цель по умолчанию (управляемая сущность)
+	 * @param getEntities - Все сущности мира
+	 */
+	private findHostileTarget(
+		entity: Entity,
+		base: Entity,
+		getEntities: () => readonly Entity[]
+	): Entity {
+		const aggroRange = this.profile.aggroRange ?? 500;
+		const scanRange = aggroRange * 1.25;
+		let best = base;
+		let bestScore = Infinity;
+
+		for (const candidate of getEntities()) {
+			if (candidate === entity || candidate.isDead() || !candidate.targetable) {
+				continue;
+			}
+			const isBase = candidate === base;
+			if (!isBase && !areFactionsHostile(entity.faction, candidate.faction)) {
+				continue;
+			}
+			const dist = Math.hypot(candidate.x - entity.x, candidate.y - entity.y);
+			if (dist > scanRange) continue;
+			const score = isBase ? dist * PLAYER_PRIORITY : dist;
+			if (score < bestScore) {
+				best = candidate;
+				bestScore = score;
+			}
+		}
+		return best;
 	}
 
 	/** Покой: блуждание у точки спавна с случайными паузами. */
