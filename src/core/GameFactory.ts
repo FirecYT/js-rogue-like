@@ -274,7 +274,6 @@ export class GameFactory {
 			for (let variant = 0; variant < 3; variant++) {
 				imagePaths.push(`images/regions/${region.id}_floor_${variant}.png`);
 			}
-			imagePaths.push(`images/regions/${region.id}_walls.png`);
 		}
 		await engine.loadImages(imagePaths);
 
@@ -1213,7 +1212,6 @@ export class GameFactory {
 		visuals.set(TILES.FLOOR, floor);
 
 		visuals.set(TILES.WALL, (ctx: TileVisualContext): TileVisual => {
-			const wallRegion = regionMap.regionAtChunk(ctx.chunk.x, ctx.chunk.y);
 			const { globalTileX: worldX, globalTileY: worldY } = ctx;
 			const tileSize = world.config.tileSize;
 			const gap = 1;
@@ -1232,12 +1230,10 @@ export class GameFactory {
 			const spriteY = Math.floor(index / 4) * (tileSize + gap);
 
 			return {
-				// Атлас 4×4: вариант выбирается по соседям N/E/S/W.
-				sprite: engine.getImage(
-					wallRegion.imageTiles
-						? 'images/walls.png'
-						: `images/regions/${wallRegion.id}_walls.png`
-				),
+				// Любой TILES.WALL в любом регионе — один общий атлас 4×4:
+				// вариант выбирается по соседям N/E/S/W. Так стены остаются
+				// одинаковыми, где бы игрок их ни поставил.
+				sprite: engine.getImage('images/walls.png'),
 				spriteRect: {
 					x: spriteX,
 					y: spriteY,
