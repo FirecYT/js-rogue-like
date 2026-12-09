@@ -3,6 +3,12 @@ import { eventBus, type Unsubscribe } from '../events/EventBus';
 /** Радиус слышимости в мировых пикселях. Дальше — тишина. */
 export const HEARING_RANGE = 900;
 
+/** Громкость мастер-шины: общая для WebAudio и запасного проигрывания. */
+const MASTER_GAIN = 0.5;
+
+/** Сколько запасных голосов можно держать одновременно. */
+const FALLBACK_VOICES = 12;
+
 /** Имена готовых звуковых файлов из `audio/`. */
 type SampleName =
 	| 'shot_default'
@@ -80,6 +86,7 @@ export class AudioService {
 	private lastRecoilAt = 0;
 	private listenerX = 0;
 	private listenerY = 0;
+	private fallbackVoices = 0;
 
 	constructor() {
 		this.unsubscribes.push(
@@ -146,15 +153,19 @@ export class AudioService {
 		x?: number,
 		y?: number
 	): void {
-		const ctx = this.ensureContext();
-		if (!ctx) return;
-		const buffer = this.buffers.get(name);
-		// Первые секунды после старта сэмплы ещё декодируются: тишина
-		// лучше, чем синтез на лету.
-		if (!buffer) return;
 		const spatial = this.spatial(x, y);
 		const loudness = volume * spatial.gain;
 		if (loudness <= 0.0004) return;
+
+		const ctx = this.ensureContext();
+		const buffer = this.buffers.get(name);
+		// Первые секунды после старта сэмплы ещё декодируются, а при
+		// открытии с file:// fetch вообще запрещён. Тогда играем файл
+		// напрямую через <audio>: без панорамы, но со звуком.
+		if (!ctx || !buffer) {
+			this.playFallback(name, loudness);
+			return;
+		}
 		const source = ctx.createBufferSource();
 		source.buffer = buffer;
 		const gain = ctx.createGain();
@@ -162,6 +173,36 @@ export class AudioService {
 		source.connect(gain);
 		this.connectOutput(ctx, gain, spatial.pan);
 		source.start();
+	}
+
+	/**
+	 * Запасное проигрывание готового файла через `<audio>`. Нужно, когда
+	 * WebAudio-буфер ещё не готов или `fetch()` недоступен (file://).
+	 * Панорама теряется, громкость и затухание по расстоянию сохраняются.
+	 * @param name - Имя сэмпла
+	 * @param volume - Итоговая громкость 0..1
+	 */
+	private playFallback(name: SampleName, volume: number): void {
+		if (typeof Audio === 'undefined') return;
+		if (this.fallbackVoices >= FALLBACK_VOICES) return;
+		try {
+			const element = new Audio(AUDIO_SAMPLE_FILES[name]);
+			element.volume = Math.max(
+				0,
+				Math.min(1, volume * MASTER_GAIN)
+			);
+			this.fallbackVoices++;
+			const release = (): void => {
+				this.fallbackVoices = Math.max(0, this.fallbackVoices - 1);
+				element.removeEventListener('ended', release);
+				element.removeEventListener('error', release);
+			};
+			element.addEventListener('ended', release);
+			element.addEventListener('error', release);
+			void element.play().catch(release);
+		} catch {
+			// Звук не критичен.
+		}
 	}
 
 	/**
@@ -253,7 +294,7 @@ export class AudioService {
 		try {
 			this.context = new AudioContext();
 			this.master = this.context.createGain();
-			this.master.gain.value = 0.5;
+			this.master.gain.value = MASTER_GAIN;
 			this.master.connect(this.context.destination);
 			void this.loadSamples();
 		} catch {
