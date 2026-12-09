@@ -514,6 +514,41 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		ai: { kind: 'follower', followDistance: 26 },
 	},
 
+	/** Иней-ходок: ranged chaser ледяных полей, достаёт холодом с дистанции. */
+	frost_stalker: {
+		id: 'frost_stalker',
+		journal: 'enemy',
+		description:
+			'Иней-ходок: долговязая фигура из вмёрзших костей, которую поле собрало само. Идёт ровно, не разгоняясь, и стреляет короткими очередями, от которых пальцы стынут на спусковом крючке.',
+		name: 'Иней-ходок',
+		hp: 14,
+		speed: 1.5,
+		size: 8,
+		team: 'enemy',
+		faction: 'frost',
+		experience: 6,
+		appearance: {
+			shape: 'rect',
+			size: 8,
+			color: '#7dd3fc',
+			outline: '#e0f2fe',
+			showHpBar: true,
+		},
+		ai: {
+			kind: 'enemy',
+			behavior: 'chaser',
+			aggroRange: 560,
+			fireRange: 360,
+			repathInterval: 45,
+			leashRange: 1500,
+			wanderRadius: 200,
+		},
+		loadout: {
+			weapon: () => new PistolWeapon(),
+			modifiers: () => [new FrostModifier()],
+		},
+	},
+
 	/** Быстрый пёс клана ржавых: догоняет и кусает очередями. */
 	scrap_hound: {
 		id: 'scrap_hound',

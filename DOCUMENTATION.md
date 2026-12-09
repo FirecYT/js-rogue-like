@@ -652,6 +652,7 @@ interface EntityDefinition {
 | `glass_shard` | Стеклянный осколок | 10 | 1.6 | 8 | enemy | 6 | enemy/**timid** (агро 520, огонь 380, репуть 50, поводок 1400, блуждание 200, бегство < 40% HP) | LaserGun | enemy |
 | `glass_wisp` | Стеклянный блик | 6 | 2.4 | 6 | enemy | 4 | enemy/**kiter** (агро 600, огонь 300, репуть 40, поводок 1600, блуждание 240) | Pistol | enemy |
 | `ice_shard` | Ледяной осколок | 12 | 1.4 | 8 | enemy | 6 | enemy/**kamikaze** (агро 500, репуть 30, поводок 1400, блуждание 160; подрыв: триггер 34 px, радиус 70, урон 18, разгон ×1.8) | LaserGun (не используется) | enemy |
+| `frost_stalker` | Иней-ходок | 14 | 1.5 | 8 | enemy | 6 | enemy/**chaser** (агро 560, огонь 360, репуть 45, поводок 1500, блуждание 200) | Pistol + Frost | enemy |
 | `frost_matriarch` | Иней-мать (БОСС) | 360 | 1.05 | 20 | enemy | 140 | enemy/**kiter** (агро 680, огонь 460, репуть 50, поводок 1600, блуждание 160); броня 1; boss: 0 сегментов, 3 осколка охраны | PlasmaRifle + Frost + Multicast(2, 0.35) + DamageMult | boss |
 | `glass_warden` | Стеклянный страж (БОСС) | 300 | 0 | 22 | enemy | 100 | turret (огонь 480, **фазы** ниже); tank; boss: 0 сегментов | LaserGun + DamageMult + Multicast(2, 0.4) + RebirthChip | boss |
 | `scrap_hound` | Мусорный пёс | 8 | 2.2 | 7 | enemy | 4 | enemy/**chaser** (агро 540, огонь 320, репуть 40, поводок 1500, блуждание 240) | Pistol | enemy |
@@ -1045,7 +1046,7 @@ factory() }` — источник для сохранений (id), журнал
 | `bunker` | Бункер | `{80,-70,40,40}` | bunker | bunker_warden | rust_grunt (4), rust_sniper (2), rust_bulwark (2), rust_overseer (1), rust_deployer (1) | — | LaserGun, Multicast(2,0.3), ExplosiveEnd, Shotgun, Flamethrower, RocketLauncher, BossCannon, Destruct, Minigun, Homing, Grenade, Shield, Fortify, Volley, Minefield, KillExplosion, KillHaste, ChipNova, HitBurn, HitCorrosion, FifthShotNova | 0.12 | Комнаты/коридоры, богатый лут; терминал питания, камеры, деплойеры, Смотритель с пилонами |
 | `crystal_halls` | Кристальные залы | `{80,30,40,40}` | crystal | — | crystal_sentinel (3), glass_wisp (1) | `crystal_serpent` | Railgun, PlasmaRifle, Minigun, Homing, DamageMult, Teleport | 0.12 | Комнаты кристалла, арена змея в центре |
 | `worm_altar` | Алтарь червя | `{-106,-56,12,12}` | altar | — | rust_grunt (2) | `rust_worm` | Pierce, Shotgun, Rebirth, Nova | 0.10 | Алтарь в центре региона, костры 0.06 |
-| `iced_fields` | Ледяные поля | `{-230,-30,60,60}` | iced | — | ice_shard (3) | `frost_matriarch` | LaserGun, Pierce, Frost, Teleport, DamageMult | 0.08 | Открытое поле, обломки, алтарь Иней-матери в центре |
+| `iced_fields` | Ледяные поля | `{-230,-30,60,60}` | iced | — | ice_shard (3), frost_stalker (2) | `frost_matriarch` | LaserGun, Pierce, Frost, Teleport, DamageMult | 0.08 | Открытое поле, обломки, алтарь Иней-матери в центре |
 | `glass_plain` | Стеклянная равнина | `{170,-30,60,60}` | glass | — | glass_shard (3), glass_wisp (2) | `glass_warden` | LaserGun, Multicast(2,0.3), ExplosiveEnd, Teleport, DamageMult, Split | 0.08 | Дюны, алтарь стража в центре |
 | `ash_wastes` | Пепельные пустоши | `{-230,30,60,60}` | ash | — | ash_crawler (3), cinder_mite (2), scrap_hound (1) | `scrap_tyrant` | PlasmaRifle, Split, Shield, Nova, Shotgun, Pierce | 0.08 | Поле золы, алтарь тирана в центре |
 | `ruins` | Ржавые пустоши | `null` (fallback) | ruins | — | rust_grunt (3), scrap_hound (2), rust_worm (0) | `rust_worm` | Shotgun, DamagePlus, Pierce, Dash, Sinusoidal, Heal | 0.12 | `ruinsDensity 1`, дома |
@@ -1338,10 +1339,11 @@ totalDeaths, bestRunTicks, totalTrades, totalPickups, bossesKilled }`.
   attacker) + `entityDied`; фиксирует `lastAttacker` (аггро FSM по урону).
   Плоская броня `armor` вычитается из каждого попадания, но урон не ниже 1:
   щитоносец гасит мелкую дробь, крупные снаряды пробивают.
-- Враги используют те же статусы, что и игрок: `ice_shard` морозит, `ash_crawler`
-  и `scrap_tyrant` поджигают, `rust_sniper` метит, `glass_wisp`/`crystal_sentinel`
-  бьют шоком, `rust_worm` разъедает коррозией. Статусы накладываются через
-  `loadout.modifiers` и наследуются взрывами ракет.
+- Враги используют те же статусы, что и игрок: `ice_shard` морозит, `frost_stalker`
+  и `frost_matriarch` бьют холодом, `ash_crawler` и `scrap_tyrant` поджигают,
+  `rust_sniper` метит, `glass_wisp`/`crystal_sentinel` бьют шоком, `rust_worm`
+  разъедает коррозией. Статусы накладываются через `loadout.modifiers` и
+  наследуются взрывами ракет.
 - Флаги: `invulnerable` (debug), `persistent` (не удаляется Cleanup).
 
 ---
@@ -1349,10 +1351,11 @@ totalDeaths, bestRunTicks, totalTrades, totalPickups, bossesKilled }`.
 ## 17. Прогрессия и уровни
 
 - Опыт за убийство (только если убийца — управляемая сущность):
-  rust_grunt 5, glass_wisp 4, glass_shard 6, ice_shard 6, scrap_hound 4,
-  ash_crawler 7, cinder_mite 3, rust_sniper 8, crystal_sentinel 8;
+  rust_grunt 5, glass_wisp 4, glass_shard 6, ice_shard 6, frost_stalker 6,
+  scrap_hound 4, ash_crawler 7, cinder_mite 3, rust_sniper 8,
+  crystal_sentinel 8;
   боссы: rust_worm 120, glass_warden 100, crystal_serpent 130,
-  scrap_tyrant 150.
+  scrap_tyrant 150, frost_matriarch 140, bunker_warden 220.
 - Порог уровня: `experienceToNext = level × 100`.
 - LEVEL UP → `LevelUpWindow` (пауза) → 1 из 3 случайных улучшений (§10).
 - Уровень/опыт сохраняются в слот и восстанавливаются при загрузке.

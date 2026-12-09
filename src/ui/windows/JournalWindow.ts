@@ -9,6 +9,7 @@ import {
 	getItemDefinition,
 	type ItemKind,
 } from '../../content/items/definitions';
+import { ENTITY_DEFINITIONS } from '../../content/entities/definitions';
 import {
 	describeItemStats,
 	statusGlossary,
@@ -228,6 +229,25 @@ export class JournalWindow extends Window {
 		lore.setFontSize(11);
 		lore.setColor('#cbd5e1');
 		detail.addChild(lore);
+
+		// Награда босса известна из его определения: не нужно вписывать её
+		// в лор вручную, и будущие боссы получат строку автоматически.
+		if (this.selected.category === 'boss') {
+			const boss = ENTITY_DEFINITIONS[this.selected.id.slice(2)];
+			const rewardId = boss?.boss?.rewardItemId;
+			const reward = rewardId ? getItemDefinition(rewardId) : undefined;
+			if (reward) {
+				const header = new Label('Награда за голову', 280);
+				header.setFontSize(13);
+				header.setColor('#fbbf24');
+				detail.addChild(header);
+
+				const rewardLabel = new Label(reward.name, 280);
+				rewardLabel.setFontSize(11);
+				rewardLabel.setColor('#e2e8f0');
+				detail.addChild(rewardLabel);
+			}
+		}
 
 		if (this.selected.category !== 'item') return;
 
