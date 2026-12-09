@@ -12,6 +12,7 @@ import { FloatingTextSystem } from '../systems/FloatingTextSystem';
 import FloatingText from '../components/FloatingText';
 import { MEMORY_GOAL } from '../content/goals';
 import { CombatFeedbackSystem } from '../systems/CombatFeedbackSystem';
+import { BossRewardSystem } from '../systems/BossRewardSystem';
 import { CleanupSystem } from '../systems/CleanupSystem';
 import { EffectSystem } from '../systems/EffectSystem';
 import { PickupSystem } from '../systems/PickupSystem';
@@ -473,6 +474,7 @@ export class GameFactory {
 		);
 		systemManager.register(floatingTextSystem);
 		systemManager.register(new CombatFeedbackSystem());
+		systemManager.register(new BossRewardSystem(entityWorld, floatingTextSystem));
 
 		// Отдача — намеренный прорыв: трясём камеру только у управляемого тела.
 		eventBus.on('weaponRecoil', ({ source, distance }) => {

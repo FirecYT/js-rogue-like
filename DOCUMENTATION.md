@@ -268,6 +268,7 @@ stats, createPauseWindow, createResultsWindow`.
 | `EffectSystem` | Effects | Контейнер эффектов: `add(effect)`, обновление по списку сущностей, создание снарядов из `weaponFired` (ProjectileSpec), `explodeOnHit`, детонация ракет (onDeath → ExplosionEffect) |
 | `FloatingTextSystem` | Effects | Всплывающие тексты (урон, опыт, названия регионов): жизненный цикл + рендер |
 | `CombatFeedbackSystem` | Effects | Искры выстрелов/попаданий (лимит 240), следы смертей (лимит 120), телеграфы атак из `attackTelegraph`, кольца окна уязвимости из `bossWindow`; рендер в мировых координатах |
+| `BossRewardSystem` | Cleanup | Подписка на `entityDied`: если погибла голова босса с `BossSpec.rewardItemId`, кладёт тематический предмет на землю обычным `PickupItem` (без `worldKey`, поэтому он сохраняется в `drops`) и подписывает награду всплывающим текстом. Сегменты и пилоны без `rewardItemId` награду не дают |
 | `PickupSystem` | Pickup | Подбор пикапов на E; при занятых слотах — PickupWindow; эмитит `itemPicked` |
 | `InteractSystem` | Pickup | Ближайший `Interactable` в радиусе → подсказка `[E] <interactLabel>` в HUD; вызов `interact()` по E |
 | `EnemySpawnerSystem` | Spawner | Заселение **всех загруженных чанков**, а не кольца вокруг игрока: при `chunkLoaded` чанк попадает в очередь и получает 1–5 врагов (детерминировано seed'ом чанка; `danger` региона + кривая угрозы задают число и элиту 12% → 34%). До 16 чанков за проход раз в 6 тиков. Заселённый чанк помечается в `ChunkEntityService` и не наполняется заново. Далёкие чанки сразу **sleeping**: их враги лежат в памяти и просыпаются в 5 чанках от игрока, живой чанк засыпает дальше 6 чанков. Лимит **80** активных рядовых применяется только к чанкам, которые останутся в симуляции (в радиусе сна 6); чанки дальше заселяются в память без лимита и сразу засыпают. Бункер не заселяется чанково — там работают комнатные `BunkerSpawner` и патрульные |
@@ -322,6 +323,8 @@ A* по тайлам: `findPath({ start, end, maxNodes }): Path` (`Path = WorldC
 - `spawnBoss(defId, x, y)` — голова + цепочка сегментов (`BossSpec.segments`,
   `segmentGap`) и/или охрана (`BossSpec.escorts`: id + смещение); сегменты
   гибнут вместе с головой, пилоны — самостоятельные сущности.
+  `BossSpec.rewardItemId` задаёт гарантированный предмет за голову: его
+  выдаёт `BossRewardSystem`, а не случайный лут региона.
 - Конструктор: `new EntityFactory(entityWorld, pathfinder, getTarget, journal?, effectSystem?)`.
 
 ### ChunkEntityService — сущности по чанкам
@@ -633,7 +636,7 @@ interface EntityDefinition {
   appearance: { shape: 'rect'|'circle'; size; color; outline?; showHpBar? };
   ai?: AiProfile;                                // поведение (§9)
   loadout?: { weapon?(); modifiers?(); chips?[] };
-  boss?: { title; segments; segmentGap?; segmentDef?; summonLines?; escorts? };
+  boss?: { title; segments; segmentGap?; segmentDef?; summonLines?; escorts?; rewardItemId? };
   journal?: 'enemy' | 'boss' | 'npc';            // категория журнала
   description?: string;                          // лор для журнала
 }

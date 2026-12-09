@@ -172,6 +172,11 @@ export interface BossSpec {
 	summonLines?: string[];
 	/** Охрана/пилоны босса: определения и смещения от головы. */
 	escorts?: { id: string; dx: number; dy: number }[];
+	/**
+	 * id предмета из `ITEM_DEFINITIONS`, который гарантированно выпадает
+	 * на месте гибели головы. Это награда-глагол зоны, а не случайный лут.
+	 */
+	rewardItemId?: string;
 }
 
 /** Полное декларативное описание сущности для конвейера. */
@@ -284,6 +289,7 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 			title: 'РЖАВЫЙ ЧЕРВЬ',
 			segments: 6,
 			segmentGap: 26,
+			rewardItemId: 'boss_cannon',
 		},
 	},
 
@@ -430,6 +436,7 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		boss: {
 			title: 'ИНЕЙ-МАТЬ',
 			segments: 0,
+			rewardItemId: 'mod_frost',
 			escorts: [
 				{ id: 'ice_shard', dx: 0, dy: -80 },
 				{ id: 'ice_shard', dx: -70, dy: 60 },
@@ -487,7 +494,11 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 			weapon: () => new LaserGunWeapon(),
 			modifiers: () => [new DamageMultModifier(), new MulticastModifier(2, 0.4), new ShockModifier()],
 		},
-		boss: { title: 'СТЕКЛЯННЫЙ СТРАЖ', segments: 0 },
+		boss: {
+			title: 'СТЕКЛЯННЫЙ СТРАЖ',
+			segments: 0,
+			rewardItemId: 'mod_split',
+		},
 	},
 
 	/** Сегмент тела червя: следует за лидером, урон не наносит. */
@@ -806,6 +817,7 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		boss: {
 			title: 'СМОТРИТЕЛЬ',
 			segments: 0,
+			rewardItemId: 'mod_multicast',
 			escorts: [
 				{ id: 'bunker_pylon', dx: -140, dy: -140 },
 				{ id: 'bunker_pylon', dx: 140, dy: -140 },
@@ -920,6 +932,7 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		boss: {
 			title: 'СКРЕПНЫЙ ТИРАН',
 			segments: 0,
+			rewardItemId: 'mod_explosive_end',
 			summonLines: [
 				'Пепел взмывает столбом: площадка алтаря дрожит.',
 				'СКРЕПНЫЙ ТИРАН пробуждён.',
@@ -967,6 +980,7 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 			title: 'КРИСТАЛЬНЫЙ ЗМЕЙ',
 			segments: 5,
 			segmentGap: 22,
+			rewardItemId: 'mod_sinusoidal',
 			summonLines: [
 				'Грани арены вспыхивают изнутри: залы проснулись.',
 				'КРИСТАЛЬНЫЙ ЗМЕЙ пробуждён.',
