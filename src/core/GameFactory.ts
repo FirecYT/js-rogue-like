@@ -274,7 +274,7 @@ export class GameFactory {
 			for (let variant = 0; variant < 3; variant++) {
 				imagePaths.push(`images/regions/${region.id}_floor_${variant}.png`);
 			}
-			imagePaths.push(`images/regions/${region.id}_wall.png`);
+			imagePaths.push(`images/regions/${region.id}_walls.png`);
 		}
 		await engine.loadImages(imagePaths);
 
@@ -1214,13 +1214,6 @@ export class GameFactory {
 
 		visuals.set(TILES.WALL, (ctx: TileVisualContext): TileVisual => {
 			const wallRegion = regionMap.regionAtChunk(ctx.chunk.x, ctx.chunk.y);
-			if (!wallRegion.imageTiles) {
-				return {
-					sprite: engine.getImage(
-						`images/regions/${wallRegion.id}_wall.png`
-					),
-				};
-			}
 			const { globalTileX: worldX, globalTileY: worldY } = ctx;
 			const tileSize = world.config.tileSize;
 			const gap = 1;
@@ -1239,7 +1232,12 @@ export class GameFactory {
 			const spriteY = Math.floor(index / 4) * (tileSize + gap);
 
 			return {
-				sprite: engine.getImage('images/walls.png'),
+				// Атлас 4×4: вариант выбирается по соседям N/E/S/W.
+				sprite: engine.getImage(
+					wallRegion.imageTiles
+						? 'images/walls.png'
+						: `images/regions/${wallRegion.id}_walls.png`
+				),
 				spriteRect: {
 					x: spriteX,
 					y: spriteY,
