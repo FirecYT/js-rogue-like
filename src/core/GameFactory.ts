@@ -84,10 +84,8 @@ import type Entity from '../entities/Entity';
 import { PickupItem } from '../entities/PickupItem';
 import { createPickupFromItem } from '../utils';
 import { housesForChunk } from '../map/structures/houses';
-import {
-	regionFloorCanvas,
-	regionWallCanvas,
-} from '../content/regions/palette';
+import { REGION_DEFINITIONS } from '../content/regions/definitions';
+import { RegionHazard } from '../entities/RegionHazard';
 import { InteractSystem } from '../systems/InteractSystem';
 
 /** Отладочные хуки debug-сцены (?playground): доступ к миру и управляемой сущности. */
@@ -261,7 +259,7 @@ export class GameFactory {
 		const hitStop = new HitStopService();
 
 		// 2. Загрузка изображений (пути относительные — работают и локально, и на GitHub Pages)
-		await engine.loadImages([
+		const imagePaths = [
 			'images/floor_0.png',
 			'images/floor_1.png',
 			'images/floor_2.png',
@@ -270,7 +268,15 @@ export class GameFactory {
 			'images/floor_5.png',
 			'images/floor_6.png',
 			'images/walls.png',
-		]);
+		];
+		for (const region of Object.values(REGION_DEFINITIONS)) {
+			if (region.imageTiles) continue;
+			for (let variant = 0; variant < 3; variant++) {
+				imagePaths.push(`images/regions/${region.id}_floor_${variant}.png`);
+			}
+			imagePaths.push(`images/regions/${region.id}_wall.png`);
+		}
+		await engine.loadImages(imagePaths);
 
 		// 3. Создание мира (тайловая карта): seed забега и карта зон
 		const runSeed =
@@ -738,6 +744,26 @@ export class GameFactory {
 		screenManager.getHud().setInteractInRangeGetter(() =>
 			interactSystem.getInteractInRange()
 		);
+		screenManager.getHud().setHazardHintGetter(() => {
+			const body = getControlled();
+			if (!body) return null;
+			const range = 84;
+			for (const entity of entityWorld.all) {
+				if (
+					!(entity instanceof RegionHazard) ||
+					entity.hazardKind !== 'debris' ||
+					entity.isDead()
+				) {
+					continue;
+				}
+				if (
+					Math.hypot(entity.x - body.x, entity.y - body.y) <= range
+				) {
+					return 'Ржавый обломок: взрывается от попадания';
+				}
+			}
+			return null;
+		});
 		regionFeatureSystem.setOnZoneChange((name, color) => {
 			screenManager.getHud().setZoneName(name, color);
 		});
@@ -1172,7 +1198,12 @@ export class GameFactory {
 			const region = regionMap.regionAtChunk(ctx.chunk.x, ctx.chunk.y);
 
 			if (!region.imageTiles) {
-				return { sprite: regionFloorCanvas(region, imageVariant % 3) };
+				const variant = blockHash.nextInt(0, 3);
+				return {
+					sprite: engine.getImage(
+						`images/regions/${region.id}_floor_${variant}.png`
+					),
+				};
 			}
 			return {
 				sprite: engine.getImage(`images/floor_${imageVariant}.png`),
@@ -1184,7 +1215,11 @@ export class GameFactory {
 		visuals.set(TILES.WALL, (ctx: TileVisualContext): TileVisual => {
 			const wallRegion = regionMap.regionAtChunk(ctx.chunk.x, ctx.chunk.y);
 			if (!wallRegion.imageTiles) {
-				return { sprite: regionWallCanvas(wallRegion) };
+				return {
+					sprite: engine.getImage(
+						`images/regions/${wallRegion.id}_wall.png`
+					),
+				};
 			}
 			const { globalTileX: worldX, globalTileY: worldY } = ctx;
 			const tileSize = world.config.tileSize;

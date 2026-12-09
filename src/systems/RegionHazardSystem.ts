@@ -30,7 +30,10 @@ const REGION_HAZARDS: Record<string, HazardRule[]> = {
 	glass_plain: [{ kind: 'glass', chance: 0.5, min: 1, max: 3 }],
 	iced_fields: [{ kind: 'ice', chance: 0.5, min: 1, max: 2 }],
 	ash_wastes: [{ kind: 'ash', chance: 0.45, min: 1, max: 2 }],
-	ruins: [{ kind: 'debris', chance: 0.35, min: 1, max: 2 }],
+	// Руины — регион по умолчанию, поэтому обломков здесь меньше: один
+	// взрывающийся кусок на чанк максимум и с низким шансом. Иначе на
+	// экране одновременно оказывается несколько десятков цепных взрывов.
+	ruins: [{ kind: 'debris', chance: 0.18, min: 1, max: 1 }],
 };
 
 /** Статус, который накладывает взрыв угрозы. */

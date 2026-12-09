@@ -35,6 +35,7 @@ jobs:
           cp index.html _site/
           cp -r build _site/build
           cp -r images _site/images
+          cp -r audio _site/audio
           touch _site/.nojekyll
 
       - uses: actions/configure-pages@v5

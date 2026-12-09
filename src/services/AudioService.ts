@@ -1,10 +1,34 @@
 import { eventBus, type Unsubscribe } from '../events/EventBus';
 
-/** Тип волны для простого синтеза. */
-type Waveform = OscillatorType;
-
 /** Радиус слышимости в мировых пикселях. Дальше — тишина. */
 export const HEARING_RANGE = 900;
+
+/** Имена готовых звуковых файлов из `audio/`. */
+type SampleName =
+	| 'shot_default'
+	| 'shot_laser'
+	| 'shot_rocket'
+	| 'shot_plasma'
+	| 'shot_fire'
+	| 'hit'
+	| 'kill'
+	| 'chip'
+	| 'recoil'
+	| 'explosion';
+
+/** Карта «событие → файл». Все звуки лежат в `audio/` рядом с игрой. */
+export const AUDIO_SAMPLE_FILES: Record<SampleName, string> = {
+	shot_default: 'audio/shot_default.wav',
+	shot_laser: 'audio/shot_laser.wav',
+	shot_rocket: 'audio/shot_rocket.wav',
+	shot_plasma: 'audio/shot_plasma.wav',
+	shot_fire: 'audio/shot_fire.wav',
+	hit: 'audio/hit.wav',
+	kill: 'audio/kill.wav',
+	chip: 'audio/chip.wav',
+	recoil: 'audio/recoil.wav',
+	explosion: 'audio/explosion.wav',
+};
 
 /**
  * Пространственная поправка к звуку: затухание по расстоянию и панорама
@@ -37,17 +61,19 @@ export function spatialAudio(
 }
 
 /**
- * Процедурный звук на WebAudio: короткие синтезированные сигналы вместо
- * внешних ассетов. Контекст создаётся лениво (первый выстрел — уже жест
- * пользователя), поэтому автоплей не блокируется.
+ * Звук на готовых файлах: WebAudio только декодирует и микширует сэмплы,
+ * синтеза в рантайме нет. Контекст создаётся лениво (первый выстрел — уже
+ * жест пользователя), поэтому автоплей не блокируется.
  *
- * Сервис не влияет на геймплей: ошибки звука проглатываются, игра продолжается.
+ * Сервис не влияет на геймплей: ошибки загрузки и звука проглатываются.
  * Позиция слушателя обновляется каждый тик — громкость и панорама звуков
  * зависят от расстояния и направления до источника.
  */
 export class AudioService {
 	private context: AudioContext | null = null;
 	private master: GainNode | null = null;
+	private readonly buffers = new Map<SampleName, AudioBuffer>();
+	private loading: Promise<void> | null = null;
 	private readonly unsubscribes: Unsubscribe[] = [];
 	private lastHitAt = 0;
 	private lastShotAt = 0;
@@ -101,74 +127,34 @@ export class AudioService {
 		return spatialAudio(this.listenerX, this.listenerY, x, y);
 	}
 
-	/** Взрыв: низкий шумный удар, вызывается системой эффектов. */
+	/** Взрыв: готовый низкий удар, вызывается системой эффектов. */
 	explosion(radius = 40, x?: number, y?: number): void {
-		const volume = Math.min(0.28, 0.08 + radius / 900);
-		this.playNoise(0.35, volume, x, y);
-		this.playTone(70, 0.3, 'sine', volume, 38, x, y);
+		const volume = Math.min(0.55, 0.2 + radius / 600);
+		this.playSample('explosion', volume, x, y);
 	}
 
 	/**
-	 * Короткий тон с опциональным сдвигом частоты.
-	 * @param frequency - Начальная частота, Гц
-	 * @param duration - Секунды
-	 * @param type - Форма волны
+	 * Проигрывает готовый сэмпл с пространственной поправкой.
+	 * @param name - Имя сэмпла
 	 * @param volume - Громкость 0..1
-	 * @param slideTo - Конечная частота (для «выстрела» вниз)
 	 * @param x - Мировой X источника (для панорамы и затухания)
 	 * @param y - Мировой Y источника
 	 */
-	playTone(
-		frequency: number,
-		duration: number,
-		type: Waveform,
-		volume: number,
-		slideTo?: number,
-		x?: number,
-		y?: number
-	): void {
-		const ctx = this.ensureContext();
-		if (!ctx) return;
-		const spatial = this.spatial(x, y);
-		const loudness = volume * spatial.gain;
-		if (loudness <= 0.0004) return;
-		const now = ctx.currentTime;
-		const oscillator = ctx.createOscillator();
-		const gain = ctx.createGain();
-		oscillator.type = type;
-		oscillator.frequency.setValueAtTime(frequency, now);
-		if (slideTo !== undefined) {
-			oscillator.frequency.exponentialRampToValueAtTime(
-				Math.max(20, slideTo),
-				now + duration
-			);
-		}
-		gain.gain.setValueAtTime(loudness, now);
-		gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-		oscillator.connect(gain);
-		this.connectOutput(ctx, gain, spatial.pan);
-		oscillator.start(now);
-		oscillator.stop(now + duration + 0.02);
-	}
-
-	/** Шумовой всплеск для взрывов. */
-	private playNoise(
-		duration: number,
+	private playSample(
+		name: SampleName,
 		volume: number,
 		x?: number,
 		y?: number
 	): void {
 		const ctx = this.ensureContext();
 		if (!ctx) return;
+		const buffer = this.buffers.get(name);
+		// Первые секунды после старта сэмплы ещё декодируются: тишина
+		// лучше, чем синтез на лету.
+		if (!buffer) return;
 		const spatial = this.spatial(x, y);
 		const loudness = volume * spatial.gain;
 		if (loudness <= 0.0004) return;
-		const frames = Math.floor(ctx.sampleRate * duration);
-		const buffer = ctx.createBuffer(1, frames, ctx.sampleRate);
-		const data = buffer.getChannelData(0);
-		for (let i = 0; i < frames; i++) {
-			data[i] = (Math.random() * 2 - 1) * (1 - i / frames);
-		}
 		const source = ctx.createBufferSource();
 		source.buffer = buffer;
 		const gain = ctx.createGain();
@@ -198,7 +184,7 @@ export class AudioService {
 	}
 
 	/**
-	 * Звук выстрела зависит от снаряда: у каждого оружия свой тембр.
+	 * Звук выстрела зависит от снаряда: у каждого оружия свой файл.
 	 * @param projectileId - Идентификатор снаряда
 	 * @param x - Мировой X источника
 	 * @param y - Мировой Y источника
@@ -209,19 +195,19 @@ export class AudioService {
 		this.lastShotAt = now;
 		switch (projectileId) {
 			case 'laser':
-				this.playTone(880, 0.12, 'sawtooth', 0.05, 220, x, y);
+				this.playSample('shot_laser', 0.22, x, y);
 				break;
 			case 'rocket':
-				this.playTone(120, 0.25, 'square', 0.08, 60, x, y);
+				this.playSample('shot_rocket', 0.3, x, y);
 				break;
 			case 'plasma':
-				this.playTone(320, 0.18, 'sine', 0.07, 140, x, y);
+				this.playSample('shot_plasma', 0.26, x, y);
 				break;
 			case 'fire_zone':
-				this.playNoise(0.12, 0.04, x, y);
+				this.playSample('shot_fire', 0.2, x, y);
 				break;
 			default:
-				this.playTone(520, 0.08, 'square', 0.06, 180, x, y);
+				this.playSample('shot_default', 0.24, x, y);
 		}
 	}
 
@@ -230,17 +216,17 @@ export class AudioService {
 		const now = performance.now();
 		if (now - this.lastHitAt < 70) return;
 		this.lastHitAt = now;
-		this.playTone(150, 0.09, 'triangle', 0.07, 70, x, y);
+		this.playSample('hit', 0.3, x, y);
 	}
 
 	/** Смерть врага — короткий нисходящий сигнал. */
 	private playKill(x?: number, y?: number): void {
-		this.playTone(300, 0.15, 'triangle', 0.05, 90, x, y);
+		this.playSample('kill', 0.24, x, y);
 	}
 
 	/** Использование чипа — восходящий сигнал. */
 	private playChip(x?: number, y?: number): void {
-		this.playTone(420, 0.16, 'sine', 0.06, 840, x, y);
+		this.playSample('chip', 0.26, x, y);
 	}
 
 	/** Отдача: низкий короткий удар, тем громче, чем сильнее сдвиг. */
@@ -248,18 +234,15 @@ export class AudioService {
 		const now = performance.now();
 		if (now - this.lastRecoilAt < 40) return;
 		this.lastRecoilAt = now;
-		this.playTone(
-			95,
-			0.09,
-			'triangle',
-			Math.min(0.1, 0.02 + distance / 200),
-			50,
+		this.playSample(
+			'recoil',
+			Math.min(0.4, 0.08 + distance / 250),
 			x,
 			y
 		);
 	}
 
-	/** Ленивая инициализация аудиоконтекста. */
+	/** Ленивая инициализация аудиоконтекста и загрузка файлов. */
 	private ensureContext(): AudioContext | null {
 		if (this.context) {
 			if (this.context.state === 'suspended') {
@@ -272,11 +255,34 @@ export class AudioService {
 			this.master = this.context.createGain();
 			this.master.gain.value = 0.5;
 			this.master.connect(this.context.destination);
+			void this.loadSamples();
 		} catch {
 			this.context = null;
 			this.master = null;
 		}
 		return this.context;
+	}
+
+	/** Загружает и декодирует все сэмплы один раз. */
+	private async loadSamples(): Promise<void> {
+		const ctx = this.context;
+		if (!ctx || this.loading) return this.loading ?? Promise.resolve();
+		this.loading = Promise.all(
+			(Object.entries(AUDIO_SAMPLE_FILES) as [SampleName, string][]).map(
+				async ([name, url]) => {
+					try {
+						const response = await fetch(url);
+						if (!response.ok) return;
+						const data = await response.arrayBuffer();
+						const buffer = await ctx.decodeAudioData(data);
+						this.buffers.set(name, buffer);
+					} catch {
+						// Звук не критичен: без файла игра продолжается.
+					}
+				}
+			)
+		).then(() => undefined);
+		await this.loading;
 	}
 
 	/** Отписки и закрытие контекста. */
@@ -286,5 +292,6 @@ export class AudioService {
 		void this.context?.close();
 		this.context = null;
 		this.master = null;
+		this.buffers.clear();
 	}
 }

@@ -48,6 +48,8 @@ export class HudScreen extends Component {
 	private getInteractInRange: (() => (Entity & Interactable) | null) | null =
 		null;
 	private readonly interactHintLabel = new Label('');
+	private getHazardHint: (() => string | null) | null = null;
+	private readonly hazardHintLabel = new Label('');
 	private readonly statusStrip = new StatusStrip();
 	private scrapGetter: (() => number) | null = null;
 	private dataGetter: (() => number) | null = null;
@@ -165,6 +167,17 @@ export class HudScreen extends Component {
 		getter: () => (Entity & Interactable) | null
 	): void {
 		this.getInteractInRange = getter;
+	}
+
+	/**
+	 * Устанавливает источник подсказки об опасной угрозе рядом (например,
+	 * о взрывающемся ржавом обломке в руинах).
+	 * @param getter - Функция, возвращающая текст или null
+	 */
+	setHazardHintGetter(getter: () => string | null): void {
+		this.getHazardHint = getter;
+		this.hazardHintLabel.setColor('#f97316');
+		this.hazardHintLabel.setFontSize(13);
 	}
 
 	/**
@@ -363,6 +376,16 @@ export class HudScreen extends Component {
 			);
 			this.interactHintLabel.y = this.engine.canvas.height - 110;
 			this.interactHintLabel.render(ctx, 0, 0);
+		}
+
+		const hazardHint = this.getHazardHint?.();
+		if (hazardHint) {
+			this.hazardHintLabel.setText(hazardHint);
+			this.hazardHintLabel.x = Math.floor(
+				this.engine.canvas.width / 2 - this.hazardHintLabel.width / 2
+			);
+			this.hazardHintLabel.y = this.engine.canvas.height - 132;
+			this.hazardHintLabel.render(ctx, 0, 0);
 		}
 	}
 

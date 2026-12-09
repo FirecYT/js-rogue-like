@@ -45,6 +45,11 @@ const crystalMap = {
 	regionAtChunk: () => ({ id: 'crystal_halls' }),
 } as unknown as RegionMap;
 
+/** Заглушка карты регионов: все чанки — ржавые пустоши. */
+const ruinsMap = {
+	regionAtChunk: () => ({ id: 'ruins' }),
+} as unknown as RegionMap;
+
 /**
  * Региональные угрозы: раскладка, детерминизм, аура пепла и взрыв.
  */
@@ -82,6 +87,27 @@ describe('Региональные угрозы', () => {
 		expect(positions2).toEqual(positions1);
 		// Угрозы не попадают в регионы без правил.
 		expect(HAZARD_STATS.ash.burstDamage).toBe(0);
+	});
+
+	it('раскладывает обломки в руинах редко и не больше одного на чанк', () => {
+		const world = fakeWorld();
+		const world1 = new EntityWorld();
+		const system = new RegionHazardSystem(
+			world1,
+			world.service,
+			ruinsMap,
+			777,
+			{ add: () => {} } as unknown as EffectSystem
+		);
+		try {
+			for (let x = 0; x < 200; x++) world.loadChunk(x, 0);
+			const debris = system.debugStats.debris;
+			// Шанс 0.18 и максимум 1 на чанк: около 36 обломков на 200 чанков.
+			expect(debris).toBeGreaterThan(10);
+			expect(debris).toBeLessThan(60);
+		} finally {
+			system.dispose();
+		}
 	});
 
 	it('пепельное облако замедляет всё живое рядом', () => {
