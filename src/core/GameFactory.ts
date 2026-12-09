@@ -84,7 +84,7 @@ import type Entity from '../entities/Entity';
 import { PickupItem } from '../entities/PickupItem';
 import { createPickupFromItem } from '../utils';
 import { housesForChunk } from '../map/structures/houses';
-import { REGION_DEFINITIONS } from '../content/regions/definitions';
+
 import { RegionHazard } from '../entities/RegionHazard';
 import { InteractSystem } from '../systems/InteractSystem';
 
@@ -181,11 +181,10 @@ import {
 	CanvasChunkRenderer,
 	ChunkViewManager,
 	LODManager,
-	SeededRandom,
 	DEFAULT_WORLD_CONFIG,
 } from '@firec/map-module';
 import type { TileVisualProvider, TileVisualContext, TileVisual, WorldOptions } from '@firec/map-module';
-import { TILE_DEFS, TILES } from '../map/Types';
+import { getTileDefs, getTileTextures } from '../map/Types';
 import { RuinsGenerator } from '../map/generation/RuinsGenerator';
 import { VoidGenerator } from '../map/generation/VoidGenerator';
 import { CityGenerator } from '../map/generation/CityGenerator';
@@ -258,24 +257,9 @@ export class GameFactory {
 		);
 		const hitStop = new HitStopService();
 
-		// 2. Загрузка изображений (пути относительные — работают и локально, и на GitHub Pages)
-		const imagePaths = [
-			'images/floor_0.png',
-			'images/floor_1.png',
-			'images/floor_2.png',
-			'images/floor_3.png',
-			'images/floor_4.png',
-			'images/floor_5.png',
-			'images/floor_6.png',
-			'images/walls.png',
-		];
-		for (const region of Object.values(REGION_DEFINITIONS)) {
-			if (region.imageTiles) continue;
-			for (let variant = 0; variant < 3; variant++) {
-				imagePaths.push(`images/regions/${region.id}_floor_${variant}.png`);
-			}
-		}
-		await engine.loadImages(imagePaths);
+		// 2. Загрузка изображений (пути относительные — работают и локально, и на GitHub Pages).
+		// Список берётся из реестра тайлов: новый блок с текстурой грузится сам.
+		await engine.loadImages(getTileTextures());
 
 		// 3. Создание мира (тайловая карта): seed забега и карта зон
 		const runSeed =
@@ -289,7 +273,7 @@ export class GameFactory {
 				loadRadius: settings.renderRadius,
 			},
 		});
-		const visuals = this.createVisuals(world, engine, regionMap);
+		const visuals = this.createVisuals(world, engine);
 		const renderer = new CanvasChunkRenderer({
 			tiles: world.tiles,
 			worldConfig: world.config,
@@ -1158,7 +1142,7 @@ export class GameFactory {
 	): World {
 		const world = new World(options);
 
-		for (const def of TILE_DEFS) {
+		for (const def of getTileDefs()) {
 			if (def.id === 0) continue;
 			world.registerTile({
 				id: def.id,
@@ -1181,84 +1165,54 @@ export class GameFactory {
 	}
 
 	/**
-	 * Создаёт визуальные провайдеры для тайлов мира.
+	 * Создаёт визуальные провайдеры из реестра тайлов.
+	 *
+	 * Регион, чанк и координата на выбор текстуры не влияют: за это
+	 * отвечает только id блока. `sprite` — один PNG, `autotile` — участок
+	 * атласа 4×4 по соседям N/E/S/W.
 	 */
 	private static createVisuals(
 		world: World,
-		engine: Engine,
-		regionMap: RegionMap
+		engine: Engine
 	): Map<number, TileVisualProvider> {
 		const visuals = new Map<number, TileVisualProvider>();
 
-		const floor: TileVisualProvider = (ctx: TileVisualContext): TileVisual => {
-			const chunkHash = new SeededRandom(ctx.chunk.seed);
-			const blockHash = chunkHash.fork(ctx.localX + ctx.localY * 16);
-			const imageVariant = blockHash.nextInt(3, 7);
-			const region = regionMap.regionAtChunk(ctx.chunk.x, ctx.chunk.y);
+		for (const def of getTileDefs()) {
+			const visual = def.visual;
+			if (!visual) continue;
 
-			if (!region.imageTiles) {
-				const variant = blockHash.nextInt(0, 3);
+			if (visual.kind === 'sprite') {
+				visuals.set(def.id, { sprite: engine.getImage(visual.texture) });
+				continue;
+			}
+
+			const tileSize = visual.tileSize ?? world.config.tileSize;
+			const gap = visual.gap ?? 1;
+
+			visuals.set(def.id, (ctx: TileVisualContext): TileVisual => {
+				const isSame = (dx: number, dy: number): boolean =>
+					world.getTileAtTile(
+						ctx.globalTileX + dx,
+						ctx.globalTileY + dy
+					) === def.id;
+
+				let index = 0;
+				if (isSame(0, -1)) index |= 1;
+				if (isSame(1, 0)) index |= 2;
+				if (isSame(0, 1)) index |= 4;
+				if (isSame(-1, 0)) index |= 8;
+
 				return {
-					sprite: engine.getImage(
-						`images/regions/${region.id}_floor_${variant}.png`
-					),
+					sprite: engine.getImage(visual.texture),
+					spriteRect: {
+						x: (index % 4) * (tileSize + gap),
+						y: Math.floor(index / 4) * (tileSize + gap),
+						width: tileSize,
+						height: tileSize,
+					},
 				};
-			}
-			return {
-				sprite: engine.getImage(`images/floor_${imageVariant}.png`),
-			};
-		};
-
-		visuals.set(TILES.FLOOR, floor);
-
-		visuals.set(TILES.WALL, (ctx: TileVisualContext): TileVisual => {
-			const { globalTileX: worldX, globalTileY: worldY } = ctx;
-			const tileSize = world.config.tileSize;
-			const gap = 1;
-
-			function isWall(dx: number, dy: number): boolean {
-				return world.getTileAtTile(worldX + dx, worldY + dy) === TILES.WALL;
-			}
-
-			let index = 0;
-			if (isWall(0, -1)) index |= 1;
-			if (isWall(1, 0)) index |= 2;
-			if (isWall(0, 1)) index |= 4;
-			if (isWall(-1, 0)) index |= 8;
-
-			const spriteX = (index % 4) * (tileSize + gap);
-			const spriteY = Math.floor(index / 4) * (tileSize + gap);
-
-			return {
-				// Любой TILES.WALL в любом регионе — один общий атлас 4×4:
-				// вариант выбирается по соседям N/E/S/W. Так стены остаются
-				// одинаковыми, где бы игрок их ни поставил.
-				sprite: engine.getImage('images/walls.png'),
-				spriteRect: {
-					x: spriteX,
-					y: spriteY,
-					width: tileSize,
-					height: tileSize,
-				},
-			};
-		});
-
-		visuals.set(TILES.ROCK, floor);
-
-		visuals.set(TILES.BUILDING, (ctx: TileVisualContext): TileVisual => {
-			const chunkHash = new SeededRandom(ctx.chunk.seed);
-			const blockHash = chunkHash.fork(ctx.localX + ctx.localY * 16);
-
-			return {
-				sprite: engine.getImage(
-					`images/floor_${blockHash.nextInt(0, 4)}.png`
-				),
-			};
-		});
-
-		visuals.set(TILES.WATER, {
-			color: '#369',
-		});
+			});
+		}
 
 		return visuals;
 	}

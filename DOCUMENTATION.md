@@ -1045,7 +1045,7 @@ factory() }` — источник для сохранений (id), журнал
 | `iced_fields` | Ледяные поля | `{-230,-30,60,60}` | iced | — | ice_shard (3) | `frost_matriarch` | LaserGun, Pierce, Frost, Teleport, DamageMult | 0.08 | Открытое поле, обломки, алтарь Иней-матери в центре |
 | `glass_plain` | Стеклянная равнина | `{170,-30,60,60}` | glass | — | glass_shard (3), glass_wisp (2) | `glass_warden` | LaserGun, Multicast(2,0.3), ExplosiveEnd, Teleport, DamageMult, Split | 0.08 | Дюны, алтарь стража в центре |
 | `ash_wastes` | Пепельные пустоши | `{-230,30,60,60}` | ash | — | ash_crawler (3), cinder_mite (2), scrap_hound (1) | `scrap_tyrant` | PlasmaRifle, Split, Shield, Nova, Shotgun, Pierce | 0.08 | Поле золы, алтарь тирана в центре |
-| `ruins` | Ржавые пустоши | `null` (fallback) | ruins | — | rust_grunt (3), scrap_hound (2), rust_worm (0) | `rust_worm` | Shotgun, DamagePlus, Pierce, Dash, Sinusoidal, Heal | 0.12 | PNG-тайлы (`imageTiles`), `ruinsDensity 1`, дома |
+| `ruins` | Ржавые пустоши | `null` (fallback) | ruins | — | rust_grunt (3), scrap_hound (2), rust_worm (0) | `rust_worm` | Shotgun, DamagePlus, Pierce, Dash, Sinusoidal, Heal | 0.12 | `ruinsDensity 1`, дома |
 
 «Тайник/чанк» — `lootChance`: вероятность наземного тайника с предметом из
 пула региона на загруженный чанк. Инвариант фиксирует юнит-тест: у каждого
@@ -1095,7 +1095,7 @@ worm_altar, iced_fields, glass_plain, ash_wastes, ruins]` (конкретные
 | Генератор | Регион | Описание |
 |---|---|---|
 | `VoidGenerator` | void_core | Ровный тёмный пол безопасной пустоты |
-| `RuinsGenerator` | ruins | Процедурные руины (плотность `ruinsDensity`); PNG-тайлы из `images/` (floor_0..6, walls); штамповка домов |
+| `RuinsGenerator` | ruins | Процедурные руины (плотность `ruinsDensity`); штамповка домов |
 | `CityGenerator` | city | Сетка ячеек `CELL_TILES = 64` (4×4 чанка): здания с дверями (`DOOR_WIDTH = 4`), дороги |
 | `BunkerGenerator` | bunker | Сетка комнат `ROOM_TILES = 32`, коридоры, двери 4, внешние ворота (`GATE_HALF = 4`); прямоугольник берётся из региона тайла — базовый класс для «комнатных» регионов |
 | `CrystalHallsGenerator` | crystal_halls | Наследник бункера: та же сетка комнат + открытая арена с кольцом-подиумом в центре (алтарь Кристального змея) |
@@ -1105,23 +1105,44 @@ worm_altar, iced_fields, glass_plain, ash_wastes, ruins]` (конкретные
 | `AshWastesGenerator` | ash_wastes | Поле золы (густые скопления обломков 1–5 на чанк) + платформа алтаря Скрепного тирана в центре |
 | `structures.ts` | — | Общие штампы: кольцо алтарной платформы (Chebyshev) и пр. |
 
-### Тайлы регионов (`images/regions/`)
+### Тайлы и реестр блоков (`src/map/Types.ts`)
 
-Полы регионов лежат файлами: `images/regions/<region>_floor_0..2.png` — тайлы
-32×32 для каждого региона без `imageTiles`; руины (`imageTiles: true`)
-используют старые `images/floor_0..6.png`.
+Единственный источник правды о блоках — `TileRegistry`. Один id — одно
+определение: `name`, `passable`, `opaque`, `visual`. Регион, чанк и координата
+на выбор текстуры не влияют: `TILES.FLOOR` везде рисуется
+`images/tiles/floor.png`, `TILES.WALL` — `images/walls.png`.
 
-Стены — **один общий** `images/walls.png` (131×131) для любого `TILES.WALL`
-в любом регионе. Это атлас 4×4 из тайлов 32×32 с зазором 1 px: вариант
-выбирается по соседям N/E/S/W (биты 1/2/4/8), поэтому блоки, швы, кромки и
-углы стыкуются, а не повторяются плиткой. Регион на вид стены не влияет:
-стену можно поставить в любом месте мира (в том числе будущим режимом
-строительства), и она отрисуется одинаково.
+| `kind` | Что это | Формат файла |
+|---|---|---|
+| `sprite` | одна текстура на все клетки | PNG 32×32 |
+| `autotile` | атлас 4×4, вариант по соседям N/E/S/W (биты 1/2/4/8) | PNG 131×131: 4 ячейки 32 px + зазор 1 px |
 
-Палитра `RegionPalette { floor[], fog }` остаётся в данных региона: `floor` —
-цвета пола, `fog` — метка региона в HUD. В рантайме текстуры не
-генерируются: `GameFactory` загружает их через `Engine.loadImages`, а
-`TileVisualProvider` выбирает `spriteRect` по соседям.
+`getTileTextures()` собирает пути из реестра, `GameFactory` грузит их через
+`Engine.loadImages`, а провайдер выбирает `spriteRect`. Отдельного списка
+картинок в фабрике нет: новый блок с текстурой подхватывается сам.
+
+Добавить блок (в том числе из мода) — одна запись до создания игры:
+
+```ts
+import { registerTile } from './src/map/Types';
+
+const GLASS = registerTile({
+	name: 'glass',
+	passable: false,
+	opaque: false,
+	visual: { kind: 'sprite', texture: 'mods/my-mod/glass.png' },
+});
+// Дальше используйте GLASS в генераторе или кисти админки.
+```
+
+`id` можно не указывать — реестр выдаст следующий свободный. Явный `id`
+нужен только для стабильных встроенных блоков (`TILES.*`). Путь к текстуре —
+относительно корня игры, поэтому мод может положить PNG рядом с собой.
+Атлас для нового автоблока: `{ kind: 'autotile', texture: 'mods/my-mod/pipe.png' }`,
+файл 131×131.
+
+Палитра `RegionPalette { fog }` теперь хранит только цвет метки региона в
+HUD. Полы и стены от региона не зависят.
 
 ### Дома руин (`map/structures/houses.ts`)
 
@@ -1539,7 +1560,7 @@ seed (`?…&seed=777001`) — раскладка мира детерминиро
 
 | Пункт | Статус / как расширять |
 |---|---|
-| Текстуры регионов | Полы — PNG из `images/regions/` (руины — `images/floor_0..6.png`); стены — один общий `images/walls.png`. Новый регион: добавить три пола 32×32; стены менять не нужно |
+| Текстуры блоков | Один id — одна текстура: `images/tiles/<name>.png` (32×32) или атлас автоблока `images/walls.png` (131×131). Регион на вид не влияет; новый блок регистрируется в `src/map/Types.ts` и грузится автоматически |
 | Дипломатия фракций | Матрица вражды и клановый friendly fire реализованы (`content/factions.ts`). Дальше — союзы, репутация с кланами и смена вражды по событиям мира |
 | Урон по своим | Однокланники не задеваются; между враждебными кланами friendly fire включён (матрица) |
 | Опыт с камикадзе | Самоподрыв идёт без attacker → `entityKilled` не эмитится → опыт не начисляется (осознанное поведение) |

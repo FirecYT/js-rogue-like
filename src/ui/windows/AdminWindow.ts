@@ -18,7 +18,7 @@ import { EnemyFsmController } from '../../controllers/EnemyFsmController';
 import type { AiProfile, EnemyBehavior } from '../../content/entities/definitions';
 import { ITEM_DEFINITIONS } from '../../content/items/definitions';
 import { REGION_DEFINITIONS, REGION_ORDER } from '../../content/regions/definitions';
-import { TILES, TILE_DEFS } from '../../map/Types';
+import { TILES, getTileDefs } from '../../map/Types';
 import type { Weapon } from '../../items/Weapon';
 import type { Chip } from '../../items/Chip';
 import type { Modifier } from '../../items/modifiers/Modifier';
@@ -95,7 +95,7 @@ export class AdminWindow extends Window {
 	/** Выбранная цель (null — управляемая сущность). */
 	private target: Entity | null = null;
 	/** Тайл кисти. */
-	private brushTile = TILES.WALL;
+	private brushTile: number = TILES.WALL;
 	/** Кисть 3×3 вместо одиночного тайла. */
 	private brush3x3 = false;
 	/** Режим клика по миру вне окна. */
@@ -151,7 +151,7 @@ export class AdminWindow extends Window {
 		if (this.tileInfoLabel) {
 			const pt = this.deps.camera.screenToWorld(mouse.x, mouse.y);
 			const tile = this.deps.world.getTileAt(pt.x, pt.y);
-			const def = TILE_DEFS.find((d) => d.id === tile);
+			const def = getTileDefs().find((d) => d.id === tile);
 			this.tileInfoLabel.setText(
 				`Курсор: ${Math.round(pt.x)}, ${Math.round(pt.y)} — тайл «${def?.name ?? tile}»`
 			);
@@ -597,13 +597,14 @@ export class AdminWindow extends Window {
 
 	/** Кисть тайлов, регенерация чанков и смена seed. */
 	private buildWorldTab(layout: VerticalLayout): void {
-		const tileName = TILE_DEFS.find((d) => d.id === this.brushTile)?.name ?? '?';
+		const tiles = getTileDefs();
+		const tileName = tiles.find((d) => d.id === this.brushTile)?.name ?? '?';
 
 		const brushRow = new HorizontalLayout();
 		brushRow.spacing = 6;
 		brushRow.addChild(this.button(`Тайл кисти: ${tileName}`, () => {
-			const idx = TILE_DEFS.findIndex((d) => d.id === this.brushTile);
-			this.brushTile = TILE_DEFS[(idx + 1) % TILE_DEFS.length].id;
+			const idx = tiles.findIndex((d) => d.id === this.brushTile);
+			this.brushTile = tiles[(idx + 1) % tiles.length].id;
 			this.commit();
 		}));
 		brushRow.addChild(this.button(`Кисть: ${this.brush3x3 ? '3×3' : '1×1'}`, () => {
@@ -772,7 +773,7 @@ export class AdminWindow extends Window {
 			}
 		}
 		this.statusText = painted > 0
-			? `Кисть: ${painted} тайл(ов) → «${TILE_DEFS.find((d) => d.id === this.brushTile)?.name}».`
+			? `Кисть: ${painted} тайл(ов) → «${getTileDefs().find((d) => d.id === this.brushTile)?.name}».`
 			: 'Кисть: чанк не загружен — подойдите ближе.';
 	}
 
