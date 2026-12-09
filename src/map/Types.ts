@@ -27,12 +27,15 @@ export type TileId = number;
  * Визуал блока.
  *
  * - `sprite` — один PNG на все клетки.
+ * - `random` — набор PNG, вариант выбирается стабильно от seed чанка и
+ *   координаты клетки: рисунок не мигает и переживает сейв.
  * - `autotile` — атлас 4×4 (ячейки `tileSize` с зазором `gap`), участок
  *   выбирается по соседям N/E/S/W: биты 1/2/4/8. Атлас — это всё ещё
  *   одна текстура блока, просто с вариантами кромок и швов.
  */
 export type TileVisualDef =
 	| { kind: 'sprite'; texture: string }
+	| { kind: 'random'; textures: string[] }
 	| { kind: 'autotile'; texture: string; tileSize?: number; gap?: number };
 
 /** Полное определение зарегистрированного блока. */
@@ -87,8 +90,19 @@ export class TileRegistry {
 				throw new Error(`Тайл «${input.name}» уже зарегистрирован`);
 			}
 		}
-		if (input.visual && !input.visual.texture.trim()) {
-			throw new Error(`У тайла «${input.name}» пустой путь к текстуре`);
+		if (input.visual) {
+			const textures =
+				input.visual.kind === 'random'
+					? input.visual.textures
+					: [input.visual.texture];
+			if (textures.length === 0) {
+				throw new Error(`У тайла «${input.name}» пустой набор текстур`);
+			}
+			for (const texture of textures) {
+				if (!texture.trim()) {
+					throw new Error(`У тайла «${input.name}» пустой путь к текстуре`);
+				}
+			}
 		}
 		this.defs.set(id, { ...input, id });
 		return id;
@@ -108,7 +122,13 @@ export class TileRegistry {
 	getTextures(): string[] {
 		const textures = new Set<string>();
 		for (const def of this.defs.values()) {
-			if (def.visual) textures.add(def.visual.texture);
+			const visual = def.visual;
+			if (!visual) continue;
+			if (visual.kind === 'random') {
+				for (const texture of visual.textures) textures.add(texture);
+			} else {
+				textures.add(visual.texture);
+			}
 		}
 		return [...textures];
 	}
@@ -135,7 +155,15 @@ tileRegistry.register({
 	name: 'floor',
 	passable: true,
 	opaque: true,
-	visual: { kind: 'sprite', texture: 'images/tiles/floor.png' },
+	visual: {
+		kind: 'random',
+		textures: [
+			'images/floor_3.png',
+			'images/floor_4.png',
+			'images/floor_5.png',
+			'images/floor_6.png',
+		],
+	},
 });
 tileRegistry.register({
 	id: TILES.WALL,

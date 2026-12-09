@@ -10,6 +10,15 @@ import {
 describe('реестр тайлов', () => {
 	it('встроенные блоки имеют стабильные id и визуал', () => {
 		expect(getTileDef(TILES.FLOOR)?.name).toBe('floor');
+		expect(getTileDef(TILES.FLOOR)?.visual).toEqual({
+			kind: 'random',
+			textures: [
+				'images/floor_3.png',
+				'images/floor_4.png',
+				'images/floor_5.png',
+				'images/floor_6.png',
+			],
+		});
 		expect(getTileDef(TILES.WALL)?.visual).toEqual({
 			kind: 'autotile',
 			texture: 'images/walls.png',
@@ -61,10 +70,31 @@ describe('реестр тайлов', () => {
 		).toThrow(/текстуре/);
 	});
 
+	it('random-визуал требует хотя бы один вариант', () => {
+		const registry = new TileRegistry();
+		expect(() =>
+			registry.register({
+				name: 'empty_set',
+				passable: true,
+				opaque: true,
+				visual: { kind: 'random', textures: [] },
+			})
+		).toThrow(/набор текстур/);
+		expect(() =>
+			registry.register({
+				name: 'broken_set',
+				passable: true,
+				opaque: true,
+				visual: { kind: 'random', textures: ['ok.png', ' '] },
+			})
+		).toThrow(/текстуре/);
+	});
+
 	it('собирает уникальные текстуры всех блоков', () => {
 		const textures = getTileTextures();
 		expect(textures).toContain('images/walls.png');
-		expect(textures).toContain('images/tiles/floor.png');
+		expect(textures).toContain('images/floor_3.png');
+		expect(textures).toContain('images/floor_6.png');
 		expect(textures.length).toBe(new Set(textures).size);
 	});
 });

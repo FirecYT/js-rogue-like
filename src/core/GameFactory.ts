@@ -181,6 +181,7 @@ import {
 	CanvasChunkRenderer,
 	ChunkViewManager,
 	LODManager,
+	SeededRandom,
 	DEFAULT_WORLD_CONFIG,
 } from '@firec/map-module';
 import type { TileVisualProvider, TileVisualContext, TileVisual, WorldOptions } from '@firec/map-module';
@@ -1168,8 +1169,9 @@ export class GameFactory {
 	 * Создаёт визуальные провайдеры из реестра тайлов.
 	 *
 	 * Регион, чанк и координата на выбор текстуры не влияют: за это
-	 * отвечает только id блока. `sprite` — один PNG, `autotile` — участок
-	 * атласа 4×4 по соседям N/E/S/W.
+	 * отвечает только id блока. `sprite` — один PNG, `random` — вариант
+	 * из набора по seed чанка, `autotile` — участок атласа 4×4 по соседям
+	 * N/E/S/W.
 	 */
 	private static createVisuals(
 		world: World,
@@ -1183,6 +1185,21 @@ export class GameFactory {
 
 			if (visual.kind === 'sprite') {
 				visuals.set(def.id, { sprite: engine.getImage(visual.texture) });
+				continue;
+			}
+
+			if (visual.kind === 'random') {
+				const textures = visual.textures;
+				visuals.set(def.id, (ctx: TileVisualContext): TileVisual => {
+					// Стабильный выбор: тот же seed и та же клетка — тот же
+					// вариант, поэтому рисунок не мигает между кадрами.
+					const chunkHash = new SeededRandom(ctx.chunk.seed);
+					const blockHash = chunkHash.fork(
+						ctx.localX + ctx.localY * 16
+					);
+					const variant = blockHash.nextInt(0, textures.length);
+					return { sprite: engine.getImage(textures[variant]) };
+				});
 				continue;
 			}
 

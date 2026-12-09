@@ -21,25 +21,31 @@ const pngSize = (file: string): { width: number; height: number } | null => {
  * формат атласа.
  */
 describe('ассеты', () => {
-	it('у каждого видимого блока есть текстура нужного размера', () => {
+	it('у каждого видимого блока есть текстуры нужного размера', () => {
 		for (const def of getTileDefs()) {
 			if (!def.visual) {
 				expect(def.name).toBe('empty');
 				continue;
 			}
-			const file = path.join(root, def.visual.texture);
-			expect(sizeOf(file), `${def.name}: ${def.visual.texture}`).toBeGreaterThan(100);
-			if (def.visual.kind === 'autotile') {
-				// 4 варианта по 32 px и 1 px зазор между ними.
-				expect(pngSize(file), `${def.name}: ${def.visual.texture}`).toEqual({
-					width: 131,
-					height: 131,
-				});
-			} else {
-				expect(pngSize(file), `${def.name}: ${def.visual.texture}`).toEqual({
-					width: 32,
-					height: 32,
-				});
+			const visual = def.visual;
+			const textures =
+				visual.kind === 'random' ? visual.textures : [visual.texture];
+			expect(textures.length, def.name).toBeGreaterThan(0);
+			for (const texture of textures) {
+				const file = path.join(root, texture);
+				expect(sizeOf(file), `${def.name}: ${texture}`).toBeGreaterThan(100);
+				if (visual.kind === 'autotile') {
+					// 4 варианта по 32 px и 1 px зазор между ними.
+					expect(pngSize(file), `${def.name}: ${texture}`).toEqual({
+						width: 131,
+						height: 131,
+					});
+				} else {
+					expect(pngSize(file), `${def.name}: ${texture}`).toEqual({
+						width: 32,
+						height: 32,
+					});
+				}
 			}
 		}
 	});
@@ -48,7 +54,8 @@ describe('ассеты', () => {
 		const textures = getTileTextures();
 		expect(textures.length).toBe(new Set(textures).size);
 		expect(textures).toContain('images/walls.png');
-		expect(textures).toContain('images/tiles/floor.png');
+		expect(textures).toContain('images/floor_3.png');
+		expect(textures).toContain('images/floor_6.png');
 	});
 
 	it('все звуковые сэмплы лежат готовыми WAV', () => {
