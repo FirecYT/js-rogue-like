@@ -127,7 +127,7 @@ describe('ScrollView', () => {
 		expect(probes[0].lastMouseX).toBe(10);
 
 		view.update(mouse({ x: 300, y: 10 }), 0, 0);
-		expect(probes[0].lastMouseX).toBe(-9999);
+		expect(probes[0].lastMouseX).toBeLessThan(0);
 	});
 
 	it('тянет ползунок и прокручивает контент', () => {
@@ -167,6 +167,6 @@ describe('ScrollView', () => {
 		// Нажатие «съедено»: контент видит зажатую кнопку за пределами экрана.
 		view.update(mouse({ x: 50, y: 40, pressed: false }), 0, 0);
 
-		expect(probes[0].lastMouseX).toBe(-9999);
+		expect(probes[0].lastMouseX).toBeLessThan(0);
 	});
 });

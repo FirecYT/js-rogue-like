@@ -19,6 +19,45 @@ interface BoundSlot {
 	ref: SlotRef;
 }
 
+/** Раскладка окна инвентаря под высоту экрана. */
+interface InventoryMetrics {
+	slotSize: number;
+	weaponSlotSize: number;
+	columnGap: number;
+	rowGap: number;
+	padding: { top: number; right: number; bottom: number; left: number };
+	/** Отступ между крупными блоками окна. */
+	layoutSpacing: number;
+	closeButtonHeight: number;
+	/** Сколько слотов чипов в одном столбце сетки (`null` — один столбец). */
+	chipColumnLength: number | null;
+}
+
+const DESKTOP_INVENTORY: InventoryMetrics = {
+	slotSize: 56,
+	weaponSlotSize: 80,
+	columnGap: 28,
+	rowGap: 8,
+	padding: { top: 40, right: 20, bottom: 20, left: 20 },
+	layoutSpacing: 10,
+	closeButtonHeight: 40,
+	chipColumnLength: null,
+};
+
+const COMPACT_INVENTORY: InventoryMetrics = {
+	slotSize: 40,
+	weaponSlotSize: 56,
+	columnGap: 12,
+	rowGap: 6,
+	padding: { top: 34, right: 12, bottom: 10, left: 12 },
+	layoutSpacing: 6,
+	closeButtonHeight: 34,
+	chipColumnLength: 3,
+};
+
+/** Высота экрана, после которой окно переходит в компактную раскладку. */
+const COMPACT_MAX_HEIGHT = 560;
+
 /**
  * Строка характеристик текущего тела: HP, скорость и броня.
  * @param entity - Тело, чей инвентарь открыт
@@ -90,19 +129,13 @@ export class InventoryWindow extends Window {
 
 		// На телефоне в ландшафте окно должно влезть в 390 px по высоте:
 		// слоты и отступы компактнее, иначе «Закрыть» уезжает за экран.
-		const compact = this.lastCanvasHeight < 560;
-		const slotSize = compact ? 40 : 56;
-		const weaponSlotSize = compact ? 56 : 80;
-		const columnsGap = compact ? 12 : 28;
+		const compact = this.lastCanvasHeight < COMPACT_MAX_HEIGHT;
+		const metrics = compact ? COMPACT_INVENTORY : DESKTOP_INVENTORY;
+		const { slotSize, weaponSlotSize } = metrics;
 
 		const layout = new VerticalLayout();
-		layout.spacing = compact ? 6 : 10;
-		layout.padding = {
-			top: compact ? 34 : 40,
-			right: compact ? 12 : 20,
-			bottom: compact ? 10 : 20,
-			left: compact ? 12 : 20,
-		};
+		layout.spacing = metrics.layoutSpacing;
+		layout.padding = { ...metrics.padding };
 
 		// Характеристики текущего тела: после вселения это может быть не
 		// стартовый игрок, поэтому цифры берутся из живой сущности.
@@ -116,11 +149,11 @@ export class InventoryWindow extends Window {
 
 		const inventory = this.entity.inventory;
 		const columns = new HorizontalLayout();
-		columns.spacing = columnsGap;
+		columns.spacing = metrics.columnGap;
 
 		// === КОЛОНКА 1: ОРУЖИЕ ===
 		const weaponColumn = new VerticalLayout();
-		weaponColumn.spacing = compact ? 6 : 8;
+		weaponColumn.spacing = metrics.rowGap;
 		weaponColumn.addChild(new Label('Оружие:'));
 		const weaponSlot = new ItemSlot(weaponSlotSize, weaponSlotSize);
 		weaponColumn.addChild(weaponSlot);
@@ -136,7 +169,7 @@ export class InventoryWindow extends Window {
 
 		// === КОЛОНКА 2: МОДИФИКАТОРЫ ОРУЖИЯ ===
 		const modifierColumn = new VerticalLayout();
-		modifierColumn.spacing = compact ? 6 : 8;
+		modifierColumn.spacing = metrics.rowGap;
 		modifierColumn.addChild(new Label('Модификаторы:'));
 		const modifierSlots = inventory.weapon?.modifierSlots ?? [];
 		for (let i = 0; i < modifierSlots.length; i++) {
@@ -151,18 +184,22 @@ export class InventoryWindow extends Window {
 
 		// === КОЛОНКА 3: ЧИПЫ ===
 		const chipColumn = new VerticalLayout();
-		chipColumn.spacing = compact ? 6 : 8;
+		chipColumn.spacing = metrics.rowGap;
 		chipColumn.addChild(new Label('Чипы:'));
 		// В компактном режиме чипы идут сеткой 3×2, иначе окно не влезает
 		// в ландшафтный экран телефона по высоте.
 		const chipGrid = new HorizontalLayout();
-		chipGrid.spacing = compact ? 6 : 8;
+		chipGrid.spacing = metrics.rowGap;
 		const chipColumns: VerticalLayout[] = [];
 		let chipSubColumn: VerticalLayout | null = null;
+		const chipsPerColumn = metrics.chipColumnLength;
 		for (let i = 0; i < inventory.chips.length; i++) {
-			if (!chipSubColumn || (compact && i % 3 === 0)) {
+			if (
+				!chipSubColumn ||
+				(chipsPerColumn !== null && i % chipsPerColumn === 0)
+			) {
 				chipSubColumn = new VerticalLayout();
-				chipSubColumn.spacing = compact ? 6 : 8;
+				chipSubColumn.spacing = metrics.rowGap;
 				chipColumns.push(chipSubColumn);
 			}
 			const slot = new ItemSlot(slotSize, slotSize);
@@ -204,7 +241,7 @@ export class InventoryWindow extends Window {
 		const closeButton = new Button(
 			'Закрыть',
 			layout.width - layout.padding.left - layout.padding.right,
-			compact ? 34 : 40
+			metrics.closeButtonHeight
 		);
 		closeButton.setOnClick(() => {
 			this.onCloseCallback?.();
@@ -224,7 +261,9 @@ export class InventoryWindow extends Window {
 				this.dragRef !== null &&
 				this.dragRef.type === ref.type &&
 				this.dragRef.index === ref.index;
-			slot.setItem(isDragSource ? null : this.entity.inventory.getAt(ref));
+			slot.setItem(
+				isDragSource ? null : this.entity.inventory.getAt(ref)
+			);
 		}
 
 		this.statusStrip.setStatuses(this.entity.statuses);
@@ -328,8 +367,10 @@ export class InventoryWindow extends Window {
 
 	private isPointInsideWindow(x: number, y: number): boolean {
 		return (
-			x >= this.x && x <= this.x + this.width &&
-			y >= this.y && y <= this.y + this.height
+			x >= this.x &&
+			x <= this.x + this.width &&
+			y >= this.y &&
+			y <= this.y + this.height
 		);
 	}
 
@@ -353,7 +394,12 @@ export class InventoryWindow extends Window {
 			const pos = target.slot.getGlobalPosition();
 			ctx.strokeStyle = '#6ff';
 			ctx.lineWidth = 2;
-			ctx.strokeRect(pos.x - 2, pos.y - 2, target.slot.width + 4, target.slot.height + 4);
+			ctx.strokeRect(
+				pos.x - 2,
+				pos.y - 2,
+				target.slot.width + 4,
+				target.slot.height + 4
+			);
 		}
 
 		// Предмет «в руке» следует за курсором

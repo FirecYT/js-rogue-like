@@ -43,8 +43,9 @@ export class ScrollView extends Container {
 	/** Кадр отпускания после свайпа: клики по кнопкам не засчитываются. */
 	private releaseAfterDrag = false;
 
-	private inertMouse: MouseInput | null = null;
-	private heldInertMouse: MouseInput | null = null;
+	/** «Мёртвая» мышь для контента вне вьюпорта и на время свайпа. */
+	private readonly idleMouse = MouseInput.detached();
+	private readonly idlePressedMouse = MouseInput.detached(true);
 
 	/**
 	 * @param width Ширина вьюпорта
@@ -156,7 +157,11 @@ export class ScrollView extends Container {
 			this.dragScroll ||
 			this.releaseAfterDrag;
 		const contentMouse = contentInert
-			? this.getInertMouse(this.draggingThumb || this.dragScroll || this.releaseAfterDrag)
+			? this.getInertMouse(
+					this.draggingThumb ||
+						this.dragScroll ||
+						this.releaseAfterDrag
+				)
 			: mouse;
 
 		if (this.content) {
@@ -262,13 +267,10 @@ export class ScrollView extends Container {
 		const thumbHeight = this.thumbHeight(trackHeight);
 		const trackTop = absY + this.scrollbarMargin;
 		const y =
-			trackTop + (this.scrollY / this.maxScroll) * (trackHeight - thumbHeight);
+			trackTop +
+			(this.scrollY / this.maxScroll) * (trackHeight - thumbHeight);
 		return {
-			x:
-				absX +
-				this.width -
-				this.scrollbarWidth -
-				this.scrollbarMargin,
+			x: absX + this.width - this.scrollbarWidth - this.scrollbarMargin,
 			y,
 			w: this.scrollbarWidth,
 			h: thumbHeight,
@@ -280,30 +282,7 @@ export class ScrollView extends Container {
 	 * @param held - Считать кнопку зажатой (чтобы отпускание не дало клик)
 	 */
 	private getInertMouse(held = false): MouseInput {
-		if (held) {
-			if (!this.heldInertMouse) {
-				this.heldInertMouse = {
-					x: -9999,
-					y: -9999,
-					cx: -9999,
-					cy: -9999,
-					pressed: true,
-					wheelDelta: 0,
-				} as MouseInput;
-			}
-			return this.heldInertMouse;
-		}
-		if (!this.inertMouse) {
-			this.inertMouse = {
-				x: -9999,
-				y: -9999,
-				cx: -9999,
-				cy: -9999,
-				pressed: false,
-				wheelDelta: 0,
-			} as MouseInput;
-		}
-		return this.inertMouse;
+		return held ? this.idlePressedMouse : this.idleMouse;
 	}
 
 	/**

@@ -85,15 +85,26 @@ export class Game {
 	 * Один логический тик: камера, мир, зум, системы (если не на паузе), UI, ввод.
 	 */
 	private update(): void {
-		const { camera, mouse, worldService, screenManager, systemManager, controlSwitch, flow } =
-			this.ctx;
+		const {
+			camera,
+			mouse,
+			worldService,
+			screenManager,
+			systemManager,
+			controlSwitch,
+			flow,
+		} = this.ctx;
 		this.ctx.touch.update();
+		this.ctx.screenManager.setTouchMode(this.ctx.touch.isTouchMode());
 
 		// Главное меню: attract-камера кружит над миром, симуляция стоит
 		if (flow.state === 'menu') {
 			flow.menuTicks++;
 			const angle = flow.menuTicks * 0.0016;
-			camera.setFollowPoint(Math.cos(angle) * 6200, Math.sin(angle) * 6200);
+			camera.setFollowPoint(
+				Math.cos(angle) * 6200,
+				Math.sin(angle) * 6200
+			);
 			camera.update();
 			worldService.update(camera.x, camera.y);
 			screenManager.update();
@@ -161,8 +172,17 @@ export class Game {
 	 * Отрисовка кадра: фон, мир, прицел, сущности, эффекты и тексты, UI.
 	 */
 	private render(): void {
-		const { engine, camera, worldService, chunkView, systemManager, screenManager, controlSwitch, entityWorld, mouse } =
-			this.ctx;
+		const {
+			engine,
+			camera,
+			worldService,
+			chunkView,
+			systemManager,
+			screenManager,
+			controlSwitch,
+			entityWorld,
+			mouse,
+		} = this.ctx;
 		const ctx = engine.context;
 		const controlled = controlSwitch.getCurrentControlled();
 		const worldScale = camera.zoom;
@@ -193,7 +213,13 @@ export class Game {
 		const inMenu = this.ctx.flow.state === 'menu';
 		if (!inMenu && !controlled.isDead()) {
 			const mouseWorld = camera.screenToWorld(mouse.x, mouse.y);
-			Crosshair.render(ctx, controlled.x, controlled.y, mouseWorld.x, mouseWorld.y);
+			Crosshair.render(
+				ctx,
+				controlled.x,
+				controlled.y,
+				mouseWorld.x,
+				mouseWorld.y
+			);
 		}
 
 		if (!inMenu) {
@@ -209,6 +235,7 @@ export class Game {
 
 		ctx.restore();
 		screenManager.render();
+		// Сенсорный слой — поверх HUD и окон, только в активном забеге.
+		this.ctx.touch.render(ctx);
 	}
-
 }

@@ -77,6 +77,10 @@ npm run build
 ## Правила кода
 
 - TypeScript `strict`; табы, одинарные кавычки, точка с запятой, Prettier.
+- Весь интерфейс — canvas и JS-компоненты (`Component`/`Container`/`Window`).
+  Не добавляйте DOM-оверлеи, HTML-разметку и CSS для игровых элементов: стили
+  и раскладка живут в коде отрисовки. Сенсорные стики и кнопки — тоже canvas
+  (`TouchControls`), а не DOM.
 - Система — класс с `phase`, `enabled`, `update()`, `dispose()`.
   Подписки на `eventBus` снимать в `dispose()`.
 - `EntityWorld.all` — read-only. Добавлять и удалять сущности только через

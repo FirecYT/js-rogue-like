@@ -13,6 +13,76 @@ import { PickupItem } from '../../entities/PickupItem';
 import type { Interactable } from '../../types/Interactable';
 import { StatusStrip } from '../components/StatusStrip';
 
+/** Раскладка HUD: общие размеры панелей в полном и компактном режиме. */
+interface HudMetrics {
+	chipSize: number;
+	chipSpacing: number;
+	weaponSlotWidth: number;
+	weaponSlotHeight: number;
+	spellSlotSize: number;
+	/** Отступ панелей от края экрана. */
+	edge: number;
+	/** Отступ панели оружия от низа в полной раскладке. */
+	weaponBottomOffset: number;
+	/** Толщина вертикальной полосы HP. */
+	hpBarWidth: number;
+	/** Зазор между чипами и полосой HP. */
+	hpBarGap: number;
+}
+
+const DESKTOP_HUD: HudMetrics = {
+	chipSize: 50,
+	chipSpacing: 5,
+	weaponSlotWidth: 80,
+	weaponSlotHeight: 60,
+	spellSlotSize: 50,
+	edge: 10,
+	weaponBottomOffset: 80,
+	hpBarWidth: 12,
+	hpBarGap: 15,
+};
+
+const COMPACT_HUD: HudMetrics = {
+	chipSize: 34,
+	chipSpacing: 4,
+	weaponSlotWidth: 56,
+	weaponSlotHeight: 42,
+	spellSlotSize: 36,
+	edge: 10,
+	weaponBottomOffset: 0,
+	hpBarWidth: 8,
+	hpBarGap: 4,
+};
+
+/** Ширина канваса, после которой включается компактный HUD. */
+const COMPACT_MAX_WIDTH = 700;
+/** Высота канваса, после которой включается компактный HUD. */
+const COMPACT_MAX_HEIGHT = 560;
+/** Высота полосы опыта. */
+const EXP_BAR_HEIGHT = 6;
+/** Высота горизонтальной полосы HP в компактном режиме. */
+const COMPACT_HP_BAR_HEIGHT = 8;
+/** Зазор между чипами и горизонтальной полосой HP. */
+const COMPACT_HP_BAR_GAP = 4;
+/** Отступ от полосы HP до панели оружия: полоса, зазор и воздух. */
+const COMPACT_WEAPON_GAP = 18;
+/** Высота строки статусов и полоски механики оружия. */
+const STATUS_ROW_HEIGHT = 22;
+/** Зазор между рядом статусов и полосой HP. */
+const STATUS_ROW_GAP = 4;
+/** Высота полоски механики оружия в компактном режиме. */
+const WEAPON_STATE_GAP = 16;
+/** Отступ полосы HP без чипов (вертикальная раскладка). */
+const HP_BAR_PADDING = 10;
+/** Отступ полоски механики оружия от низа экрана в полной раскладке. */
+const WEAPON_STATE_BOTTOM_OFFSET = 92;
+/** Ширина полоски механики оружия. */
+const WEAPON_STATE_WIDTH = 150;
+/** Отступ подсказок без тача и высота строки подсказки. */
+const HINT_BOTTOM_OFFSET = 90;
+const HINT_TOUCH_OFFSET = 40;
+const HINT_ROW_HEIGHT = 20;
+
 /**
  * HUD: полоса опыта сверху, полоса здоровья и чипы справа внизу, оружие и модификаторы слева внизу.
  *
@@ -31,18 +101,13 @@ export class HudScreen extends Component {
 	private hpBarContainer: VerticalLayout;
 	/** Компактная раскладка для телефонов. */
 	private compact = false;
+	/** Размеры панелей текущей раскладки. */
+	private metrics: HudMetrics = DESKTOP_HUD;
 	/** Геттер отступа снизу под сенсорное управление (0 без тача). */
 	private getControlInset: (() => number) | null = null;
 
 	private weaponSlot: ItemSlot | null = null;
 	private spellSlots: ItemSlot[] = [];
-
-	private readonly CHIP_SIZE = 50;
-	private readonly WEAPON_SLOT_WIDTH = 80;
-	private readonly WEAPON_SLOT_HEIGHT = 60;
-	private readonly SPELL_SLOT_SIZE = 50;
-	private readonly HP_BAR_WIDTH = 12;
-	private readonly EXP_BAR_HEIGHT = 6;
 
 	private lastWeaponId: string | null = null;
 	private lastQueueLength = -1;
@@ -83,50 +148,31 @@ export class HudScreen extends Component {
 	}
 
 	/**
-	 * Размер слота чипа: на телефоне компактнее, чтобы HUD не закрывал мир.
-	 */
-	private get chipSize(): number {
-		return this.compact ? 34 : this.CHIP_SIZE;
-	}
-
-	/**
-	 * Ширина слота оружия в текущей раскладке.
-	 */
-	private get weaponSlotWidth(): number {
-		return this.compact ? 56 : this.WEAPON_SLOT_WIDTH;
-	}
-
-	/**
-	 * Высота слота оружия в текущей раскладке.
-	 */
-	private get weaponSlotHeight(): number {
-		return this.compact ? 42 : this.WEAPON_SLOT_HEIGHT;
-	}
-
-	/**
-	 * Размер слота модификатора в текущей раскладке.
-	 */
-	private get spellSlotSize(): number {
-		return this.compact ? 36 : this.SPELL_SLOT_SIZE;
-	}
-
-	/**
 	 * Пересобирает ряд чипов под текущий режим: столбик справа (полный HUD)
 	 * или горизонтальный ряд сверху (компактный).
 	 */
 	private buildChips(): void {
 		const horizontal = this.compact;
-		const layout = horizontal ? new HorizontalLayout() : new VerticalLayout();
-		layout.spacing = horizontal ? 4 : 5;
+		const layout = horizontal
+			? new HorizontalLayout()
+			: new VerticalLayout();
+		layout.spacing = this.metrics.chipSpacing;
 		this.chipsBar = layout;
 		for (let i = 0; i < 5; i++) {
-			this.chipsBar.addChild(new ItemSlot(this.chipSize, this.chipSize));
+			this.chipsBar.addChild(
+				new ItemSlot(this.metrics.chipSize, this.metrics.chipSize)
+			);
 		}
 
 		this.hpBarContainer.children = [];
 		this.hpBarContainer.padding = horizontal
 			? { top: 0, right: 0, bottom: 0, left: 0 }
-			: { top: 10, right: 10, bottom: 10, left: 10 };
+			: {
+					top: HP_BAR_PADDING,
+					right: HP_BAR_PADDING,
+					bottom: HP_BAR_PADDING,
+					left: HP_BAR_PADDING,
+				};
 		this.hpBarContainer.addChild(this.chipsBar);
 	}
 
@@ -250,9 +296,11 @@ export class HudScreen extends Component {
 		// Телефон/небольшое окно — компактная раскладка: HUD уходит наверх,
 		// низ экрана остаётся под сенсорные стики и кнопки.
 		const compact =
-			this.engine.canvas.width < 700 || this.engine.canvas.height < 560;
+			this.engine.canvas.width < COMPACT_MAX_WIDTH ||
+			this.engine.canvas.height < COMPACT_MAX_HEIGHT;
 		if (compact !== this.compact) {
 			this.compact = compact;
+			this.metrics = compact ? COMPACT_HUD : DESKTOP_HUD;
 			this.buildChips();
 			// Слоты оружия другого размера — пересобрать ряд.
 			this.lastWeaponId = null;
@@ -271,10 +319,11 @@ export class HudScreen extends Component {
 			chipSlots[i].setItem(entity.inventory.chips[i]);
 		}
 
+		const { edge } = this.metrics;
 		if (this.compact) {
-			const right = this.engine.canvas.width - 10;
+			const right = this.engine.canvas.width - edge;
 			this.hpBarContainer.x = right - this.chipsBar.width;
-			this.hpBarContainer.y = 10;
+			this.hpBarContainer.y = edge;
 			this.hpBarContainer.update(
 				mouse,
 				this.hpBarContainer.x,
@@ -282,14 +331,16 @@ export class HudScreen extends Component {
 			);
 
 			this.weaponBar.x = right - this.weaponBar.width;
-			this.weaponBar.y =
-				10 + this.chipsBar.height + 4 + 8 + 6;
+			this.weaponBar.y = edge + this.chipsBar.height + COMPACT_WEAPON_GAP;
 			this.weaponBar.update(mouse, this.weaponBar.x, this.weaponBar.y);
 
 			// Статусы — под строкой механики оружия, по правому краю.
 			this.statusStrip.x = right - this.statusStrip.width;
 			this.statusStrip.y =
-				this.weaponBar.y + this.weaponBar.height + 16 + 22;
+				this.weaponBar.y +
+				this.weaponBar.height +
+				WEAPON_STATE_GAP +
+				STATUS_ROW_HEIGHT;
 			this.statusStrip.update(
 				mouse,
 				this.statusStrip.x,
@@ -298,13 +349,14 @@ export class HudScreen extends Component {
 			return;
 		}
 
-		this.weaponBar.x = 10;
-		this.weaponBar.y = this.engine.canvas.height - 80;
+		this.weaponBar.x = edge;
+		this.weaponBar.y =
+			this.engine.canvas.height - this.metrics.weaponBottomOffset;
 		this.weaponBar.update(mouse, this.weaponBar.x, this.weaponBar.y);
 		this.hpBarContainer.x =
-			this.engine.canvas.width - this.hpBarContainer.width - 10;
+			this.engine.canvas.width - this.hpBarContainer.width - edge;
 		this.hpBarContainer.y =
-			this.engine.canvas.height - this.hpBarContainer.height - 10;
+			this.engine.canvas.height - this.hpBarContainer.height - edge;
 		this.hpBarContainer.update(
 			mouse,
 			this.hpBarContainer.x,
@@ -314,13 +366,13 @@ export class HudScreen extends Component {
 		// Ряд статусов прижат к левому краю полосы HP и растёт влево,
 		// чтобы не наезжать на слоты чипов.
 		this.statusStrip.x =
-			this.hpBarContainer.x - this.HP_BAR_WIDTH - 15 - this.statusStrip.width;
-		this.statusStrip.y = this.hpBarContainer.y - 26;
-		this.statusStrip.update(
-			mouse,
-			this.statusStrip.x,
-			this.statusStrip.y
-		);
+			this.hpBarContainer.x -
+			this.metrics.hpBarWidth -
+			this.metrics.hpBarGap -
+			this.statusStrip.width;
+		this.statusStrip.y =
+			this.hpBarContainer.y - STATUS_ROW_HEIGHT - STATUS_ROW_GAP;
+		this.statusStrip.update(mouse, this.statusStrip.x, this.statusStrip.y);
 	}
 
 	/**
@@ -340,8 +392,8 @@ export class HudScreen extends Component {
 
 			if (currentWeapon) {
 				this.weaponSlot = new ItemSlot(
-					this.weaponSlotWidth,
-					this.weaponSlotHeight,
+					this.metrics.weaponSlotWidth,
+					this.metrics.weaponSlotHeight,
 					currentWeapon
 				);
 				this.weaponBar.addChild(this.weaponSlot);
@@ -353,8 +405,8 @@ export class HudScreen extends Component {
 
 			for (const modifier of queue) {
 				const modifierSlot = new ItemSlot(
-					this.spellSlotSize,
-					this.spellSlotSize,
+					this.metrics.spellSlotSize,
+					this.metrics.spellSlotSize,
 					modifier
 				);
 				this.weaponBar.addChild(modifierSlot);
@@ -411,14 +463,17 @@ export class HudScreen extends Component {
 		}
 
 		if (!label) return;
-		let x = 10;
-		let y = this.engine.canvas.height - 92;
-		let width = 150;
+		let x = this.metrics.edge;
+		let y = this.engine.canvas.height - WEAPON_STATE_BOTTOM_OFFSET;
+		let width = WEAPON_STATE_WIDTH;
 		if (this.compact) {
 			// В компактном HUD полоска механики живёт под панелью оружия.
-			width = Math.min(150, this.weaponBar.width || 150);
-			x = this.engine.canvas.width - 10 - width;
-			y = this.weaponBar.y + this.weaponBar.height + 16;
+			width = Math.min(
+				WEAPON_STATE_WIDTH,
+				this.weaponBar.width || WEAPON_STATE_WIDTH
+			);
+			x = this.engine.canvas.width - this.metrics.edge - width;
+			y = this.weaponBar.y + this.weaponBar.height + WEAPON_STATE_GAP;
 		}
 		ctx.font = '10px Arial';
 		ctx.textAlign = 'left';
@@ -461,7 +516,7 @@ export class HudScreen extends Component {
 		// таче поднимаем их над зоной стиков и действий.
 		const inset = this.getControlInset?.() ?? 0;
 		const hintBottom = this.engine.canvas.height - inset;
-		const hintOffset = inset > 0 ? 40 : 90;
+		const hintOffset = inset > 0 ? HINT_TOUCH_OFFSET : HINT_BOTTOM_OFFSET;
 
 		const pickup = this.getPickupInRange?.();
 		if (pickup && !pickup.isDead()) {
@@ -478,7 +533,8 @@ export class HudScreen extends Component {
 			this.interactHintLabel.x = Math.floor(
 				this.engine.canvas.width / 2 - this.interactHintLabel.width / 2
 			);
-			this.interactHintLabel.y = hintBottom - hintOffset - 20;
+			this.interactHintLabel.y =
+				hintBottom - hintOffset - HINT_ROW_HEIGHT;
 			this.interactHintLabel.render(ctx, 0, 0);
 		}
 
@@ -488,7 +544,8 @@ export class HudScreen extends Component {
 			this.hazardHintLabel.x = Math.floor(
 				this.engine.canvas.width / 2 - this.hazardHintLabel.width / 2
 			);
-			this.hazardHintLabel.y = hintBottom - hintOffset - 42;
+			this.hazardHintLabel.y =
+				hintBottom - hintOffset - HINT_ROW_HEIGHT * 2 - 2;
 			this.hazardHintLabel.render(ctx, 0, 0);
 		}
 	}
@@ -524,7 +581,8 @@ export class HudScreen extends Component {
 	private renderData(ctx: CanvasRenderingContext2D): void {
 		if (!this.dataGetter) return;
 		const y =
-			(this.zoneName && settingsState.current.hud.zoneLabel ? 46 : 26) + 18;
+			(this.zoneName && settingsState.current.hud.zoneLabel ? 46 : 26) +
+			18;
 		ctx.fillStyle = '#67e8f9';
 		ctx.font = '13px Arial';
 		ctx.textAlign = 'left';
@@ -540,8 +598,10 @@ export class HudScreen extends Component {
 		if (!this.threatGetter) return;
 		const level = this.threatGetter();
 		const y =
-			(this.zoneName && settingsState.current.hud.zoneLabel ? 46 : 26) + 36;
-		ctx.fillStyle = level <= 3 ? '#86efac' : level <= 7 ? '#fbbf24' : '#f87171';
+			(this.zoneName && settingsState.current.hud.zoneLabel ? 46 : 26) +
+			36;
+		ctx.fillStyle =
+			level <= 3 ? '#86efac' : level <= 7 ? '#fbbf24' : '#f87171';
 		ctx.font = '13px Arial';
 		ctx.textAlign = 'left';
 		ctx.textBaseline = 'top';
@@ -556,7 +616,8 @@ export class HudScreen extends Component {
 		if (!this.goalGetter) return;
 		const { label, collected, total } = this.goalGetter();
 		const y =
-			(this.zoneName && settingsState.current.hud.zoneLabel ? 46 : 26) + 54;
+			(this.zoneName && settingsState.current.hud.zoneLabel ? 46 : 26) +
+			54;
 		ctx.fillStyle = collected >= total ? '#f8fafc' : '#a5b4fc';
 		ctx.font = '13px Arial';
 		ctx.textAlign = 'left';
@@ -572,7 +633,7 @@ export class HudScreen extends Component {
 		if (!this.playerProgression) return;
 
 		const width = this.engine.canvas.width;
-		const height = this.EXP_BAR_HEIGHT;
+		const height = EXP_BAR_HEIGHT;
 		const y = 0;
 
 		const gradientBg = ctx.createLinearGradient(0, y, width, y);
@@ -617,9 +678,10 @@ export class HudScreen extends Component {
 		if (this.compact) {
 			// Горизонтальная полоса здоровья под рядом чипов.
 			const barX = x;
-			const barY = 10 + this.chipsBar.height + 4;
+			const barY =
+				this.metrics.edge + this.chipsBar.height + COMPACT_HP_BAR_GAP;
 			const barWidth = this.chipsBar.width;
-			const barHeight = 8;
+			const barHeight = COMPACT_HP_BAR_HEIGHT;
 			ctx.fillStyle = '#1a0a0a';
 			ctx.fillRect(barX, barY, barWidth, barHeight);
 			ctx.fillStyle =
@@ -640,12 +702,12 @@ export class HudScreen extends Component {
 			);
 			ctx.textAlign = 'left';
 		} else {
-			const barWidth = this.HP_BAR_WIDTH;
+			const barWidth = this.metrics.hpBarWidth;
 			const barHeight =
 				this.chipsBar.height +
 				this.hpBarContainer.padding.top +
 				this.hpBarContainer.padding.bottom;
-			const barX = x - barWidth - 15;
+			const barX = x - barWidth - this.metrics.hpBarGap;
 
 			ctx.fillStyle = '#1a0a0a';
 			ctx.fillRect(barX, y, barWidth, barHeight);
@@ -655,7 +717,7 @@ export class HudScreen extends Component {
 			const gradientHp = ctx.createLinearGradient(
 				barX,
 				y + barHeight - progressHeight,
-				x - 15,
+				x - this.metrics.hpBarGap,
 				y + barHeight
 			);
 

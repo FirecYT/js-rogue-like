@@ -97,7 +97,9 @@ export class ScreenManager {
 	 * @returns Верхнее окно или null
 	 */
 	getTopWindow(): Window | null {
-		return this.windows.length ? this.windows[this.windows.length - 1] : null;
+		return this.windows.length
+			? this.windows[this.windows.length - 1]
+			: null;
 	}
 
 	/**
@@ -122,16 +124,9 @@ export class ScreenManager {
 	}
 
 	/** «Мёртвая» мышь для перекрытых окон: курсор вне экрана, ничего не нажато. */
-	private inertMouse: MouseInput | null = null;
+	private readonly hiddenWindowMouse = MouseInput.detached();
 	private getInertMouse(): MouseInput {
-		if (!this.inertMouse) {
-			this.inertMouse = new MouseInput(document.createElement('canvas'));
-			this.inertMouse.x = -9999;
-			this.inertMouse.y = -9999;
-			this.inertMouse.cx = -9999;
-			this.inertMouse.cy = -9999;
-		}
-		return this.inertMouse;
+		return this.hiddenWindowMouse;
 	}
 
 	/**

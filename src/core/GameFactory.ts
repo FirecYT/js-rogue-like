@@ -28,10 +28,7 @@ import { ControlSwitchService } from '../services/ControlSwitchService';
 import { EntityFactory } from '../services/EntityFactory';
 import { ChunkEntityService } from '../services/ChunkEntityService';
 import { DashChip } from '../items/chips/DashChip';
-import {
-	DamagePlusModifier,
-	PierceModifier,
-} from '../items/modifiers/catalog';
+import { DamagePlusModifier, PierceModifier } from '../items/modifiers/catalog';
 import { DeclarativeEntity } from '../entities/DeclarativeEntity';
 import { WormPlayerController } from '../controllers/WormPlayerController';
 import { RegionMap } from '../services/RegionMap';
@@ -61,7 +58,12 @@ import {
 } from '../services/SaveService';
 import { WorldStateService } from '../services/WorldStateService';
 import { EconomyService } from '../services/EconomyService';
-import { SCRAP_RULES, DATA_RULES, killScrap, killData } from '../content/economy';
+import {
+	SCRAP_RULES,
+	DATA_RULES,
+	killScrap,
+	killData,
+} from '../content/economy';
 import { AudioService } from '../services/AudioService';
 import { BunkerPowerService } from '../services/BunkerPowerService';
 import { HitStopService } from '../services/HitStopService';
@@ -100,6 +102,8 @@ export interface GameDebugHooks {
 	camera: Camera;
 	/** Состояние мыши (для смоук-тестов сенсорного управления). */
 	mouse: MouseInput;
+	/** Сенсорный слой: режим и отступ под стики (смоук-тесты). */
+	touch: import('../components/TouchControls').TouchControls;
 	/** Машина состояний забега (menu/playing/ended). */
 	flow: import('./GameFlow').GameFlow;
 	/** Менеджер экранов (для смоук-тестов UI). */
@@ -111,7 +115,10 @@ export interface GameDebugHooks {
 	/** Дельты мира и этапы контракта (смоук-тесты). */
 	worldState: import('../services/WorldStateService').WorldStateService;
 	/** Дома руин, пересекающие чанк (для смоук-тестов структур). */
-	housesAt: (chunkX: number, chunkY: number) => import('../map/structures/houses').HouseRect[];
+	housesAt: (
+		chunkX: number,
+		chunkY: number
+	) => import('../map/structures/houses').HouseRect[];
 	/** Статистика системы фич зон (для смоук-тестов). */
 	zoneStats: () => {
 		chunks: number;
@@ -191,7 +198,12 @@ import {
 	SeededRandom,
 	DEFAULT_WORLD_CONFIG,
 } from '@firec/map-module';
-import type { TileVisualProvider, TileVisualContext, TileVisual, WorldOptions } from '@firec/map-module';
+import type {
+	TileVisualProvider,
+	TileVisualContext,
+	TileVisual,
+	WorldOptions,
+} from '@firec/map-module';
 import { getTileDefs, getTileTextures } from '../map/Types';
 import { RuinsGenerator } from '../map/generation/RuinsGenerator';
 import { VoidGenerator } from '../map/generation/VoidGenerator';
@@ -271,7 +283,7 @@ export class GameFactory {
 
 		// 3. Создание мира (тайловая карта): seed забега и карта зон
 		const runSeed =
-			saveData?.seed ?? boot.seed ?? ((Math.random() * 0x7fffffff) | 0);
+			saveData?.seed ?? boot.seed ?? (Math.random() * 0x7fffffff) | 0;
 		const regionMap = new RegionMap(
 			DEFAULT_WORLD_CONFIG.chunkSize,
 			DEFAULT_WORLD_CONFIG.tileSize
@@ -324,7 +336,10 @@ export class GameFactory {
 			player.x = saveData.controlled.x;
 			player.y = saveData.controlled.y;
 			if (!saveData.controlled.definitionId) {
-				player.maxHP = Math.max(1, Math.round(saveData.controlled.maxHp));
+				player.maxHP = Math.max(
+					1,
+					Math.round(saveData.controlled.maxHp)
+				);
 				player.setHP(saveData.controlled.hp);
 				GameFactory.restoreInventory(
 					player,
@@ -357,10 +372,8 @@ export class GameFactory {
 				return playerController;
 			}
 		);
-		const screenManager = new ScreenManager(
-			engine,
-			mouse,
-			() => controlSwitch.getCurrentControlled()
+		const screenManager = new ScreenManager(engine, mouse, () =>
+			controlSwitch.getCurrentControlled()
 		);
 		const floatingTextSystem = new FloatingTextSystem();
 		const playerProgression = new PlayerProgression();
@@ -480,7 +493,9 @@ export class GameFactory {
 		);
 		systemManager.register(floatingTextSystem);
 		systemManager.register(new CombatFeedbackSystem());
-		systemManager.register(new BossRewardSystem(entityWorld, floatingTextSystem));
+		systemManager.register(
+			new BossRewardSystem(entityWorld, floatingTextSystem)
+		);
 
 		// Отдача — намеренный прорыв: трясём камеру только у управляемого тела.
 		eventBus.on('weaponRecoil', ({ source, distance }) => {
@@ -541,9 +556,7 @@ export class GameFactory {
 				});
 				if (drop.weaponRuntime) item.restoreRuntime(drop.weaponRuntime);
 			}
-			entityWorld.spawn(
-				createPickupFromItem(item, drop.x, drop.y - 10)
-			);
+			entityWorld.spawn(createPickupFromItem(item, drop.x, drop.y - 10));
 		}
 		// Вселённое тело из сейва: собираем по определению и передаём ему
 		// управление. Стартовый Player убираем, чтобы не оставлять двойника.
@@ -566,7 +579,10 @@ export class GameFactory {
 			} catch {
 				// Определение из старого/битого сейва больше не существует:
 				// продолжаем за стартового игрока, но с сохранённым HP и лутом.
-				player.maxHP = Math.max(1, Math.round(saveData.controlled.maxHp));
+				player.maxHP = Math.max(
+					1,
+					Math.round(saveData.controlled.maxHp)
+				);
 				player.setHP(saveData.controlled.hp);
 				GameFactory.restoreInventory(
 					player,
@@ -599,7 +615,11 @@ export class GameFactory {
 			}
 			return true;
 		};
-		const interactSystem = new InteractSystem(entityWorld, getControlled, input);
+		const interactSystem = new InteractSystem(
+			entityWorld,
+			getControlled,
+			input
+		);
 		systemManager.register(interactSystem);
 		const regionFeatureSystem = new RegionFeatureSystem(
 			entityWorld,
@@ -618,7 +638,10 @@ export class GameFactory {
 			goal,
 			() => {
 				const controlled = getControlled();
-				const region = regionMap.regionAtWorld(controlled.x, controlled.y);
+				const region = regionMap.regionAtWorld(
+					controlled.x,
+					controlled.y
+				);
 				return {
 					threat: threat.getLevel(region.danger ?? 0),
 					bosses: stats.getRunStats().bosses,
@@ -666,7 +689,8 @@ export class GameFactory {
 		// предметов, тайлов и телепортация. Только debug-сцена (?playground).
 		let adminWindow: AdminWindow | null = null;
 		const isAdminOpen = (): boolean =>
-			adminWindow !== null && screenManager.getWindows().includes(adminWindow);
+			adminWindow !== null &&
+			screenManager.getWindows().includes(adminWindow);
 		const openAdminWindow = (): void => {
 			if (isAdminOpen()) return;
 			const win = new AdminWindow(
@@ -676,7 +700,8 @@ export class GameFactory {
 					world,
 					camera,
 					runSeed,
-					restartWithSeed: (seed) => navigateTo(`?playground&seed=${seed}`),
+					restartWithSeed: (seed) =>
+						navigateTo(`?playground&seed=${seed}`),
 					regionCenter: (id) => regionMap.regionCenterWorld(id),
 				},
 				engine.canvas.width,
@@ -711,9 +736,17 @@ export class GameFactory {
 			)
 		);
 		systemManager.register(
-			new ProgressionSystem(getControlled, playerProgression, screenManager, engine, floatingTextSystem)
+			new ProgressionSystem(
+				getControlled,
+				playerProgression,
+				screenManager,
+				engine,
+				floatingTextSystem
+			)
 		);
-		systemManager.register(new CutsceneSystem(screenManager, engine, input));
+		systemManager.register(
+			new CutsceneSystem(screenManager, engine, input)
+		);
 
 		// 8. Настройка HUD
 		screenManager.getHud().setPlayerProgression(playerProgression);
@@ -732,10 +765,14 @@ export class GameFactory {
 			const region = regionMap.regionAtWorld(body.x, body.y);
 			return threat.getLevel(region.danger ?? 0);
 		});
-		screenManager.getHud().setPickupInRangeGetter(() => pickupSystem.getPickupInRange());
-		screenManager.getHud().setInteractInRangeGetter(() =>
-			interactSystem.getInteractInRange()
-		);
+		screenManager
+			.getHud()
+			.setPickupInRangeGetter(() => pickupSystem.getPickupInRange());
+		screenManager
+			.getHud()
+			.setInteractInRangeGetter(() =>
+				interactSystem.getInteractInRange()
+			);
 		screenManager.getHud().setHazardHintGetter(() => {
 			const body = getControlled();
 			if (!body) return null;
@@ -748,9 +785,7 @@ export class GameFactory {
 				) {
 					continue;
 				}
-				if (
-					Math.hypot(entity.x - body.x, entity.y - body.y) <= range
-				) {
+				if (Math.hypot(entity.x - body.x, entity.y - body.y) <= range) {
 					return 'Ржавый обломок: взрывается от попадания';
 				}
 			}
@@ -764,6 +799,19 @@ export class GameFactory {
 		if (isPlaygroundEnabled()) {
 			populatePlayground(entityWorld, player, entityFactory);
 		}
+		// Сенсорное управление живёт на канвасе и пишет в те же input/mouse.
+		const touch = new TouchControls({
+			canvas,
+			input,
+			mouse,
+			isGameplay: () =>
+				flow.state === 'playing' &&
+				screenManager.getTopWindow() === null,
+		});
+		// Подсказки HUD не прячутся под сенсорными кнопками.
+		screenManager
+			.getHud()
+			.setControlInsetGetter(() => touch.getControlsInset());
 		// Отладочные хуки для смоук-тестов UI (меню, пауза, журнал).
 		// Полигон и ?debug: в обычном забеге глобальный __debug не нужен.
 		if (isDebugHooksEnabled()) {
@@ -772,6 +820,7 @@ export class GameFactory {
 				entityWorld,
 				entityFactory,
 				mouse,
+				touch,
 				flow,
 				regionMap,
 				camera,
@@ -793,7 +842,11 @@ export class GameFactory {
 				},
 				fragments: () => worldState.getFragments(),
 				giveFragments: () => {
-					for (const fragment of ['fragment_crystal', 'fragment_ice', 'fragment_glass']) {
+					for (const fragment of [
+						'fragment_crystal',
+						'fragment_ice',
+						'fragment_glass',
+					]) {
 						worldState.collectFragment(fragment);
 					}
 				},
@@ -884,9 +937,14 @@ export class GameFactory {
 							ch,
 							(slot) => {
 								saveSave(slot, buildSave());
-								screenManager.closeWindowsOfType(SlotPickerWindow);
+								screenManager.closeWindowsOfType(
+									SlotPickerWindow
+								);
 							},
-							() => screenManager.closeWindowsOfType(SlotPickerWindow)
+							() =>
+								screenManager.closeWindowsOfType(
+									SlotPickerWindow
+								)
 						)
 					),
 				journal: openJournal,
@@ -929,9 +987,8 @@ export class GameFactory {
 			// Сохраняем именно текущее управляемое тело: после вселения это
 			// может быть не стартовый Player, а сущность из конвейера.
 			const body = getControlled();
-			const definition = (
-				body as { definition?: { id: string } }
-			).definition;
+			const definition = (body as { definition?: { id: string } })
+				.definition;
 			const transient = GameFactory.transientFactors(body);
 			const weapon = body.inventory.weapon;
 			const weaponRuntime = weapon?.snapshotRuntime();
@@ -1035,7 +1092,10 @@ export class GameFactory {
 								cw,
 								ch,
 								(slot) => navigateTo(`?slot=${slot}`),
-								() => screenManager.closeWindowsOfType(SlotPickerWindow)
+								() =>
+									screenManager.closeWindowsOfType(
+										SlotPickerWindow
+									)
 							)
 						),
 					journal: openJournal,
@@ -1046,19 +1106,11 @@ export class GameFactory {
 		}
 		screenManager
 			.getHud()
-			.setDebugGetter(() => ({ chunks: worldService.getLoadedChunks().length }));
+			.setDebugGetter(() => ({
+				chunks: worldService.getLoadedChunks().length,
+			}));
 
 		// 10. Контекст игры
-		// Сенсорное управление живёт поверх канваса и пишет в те же input/mouse.
-		const touch = new TouchControls(
-			canvas,
-			input,
-			mouse,
-			() => flow.state === 'playing' && screenManager.getTopWindow() === null
-		);
-		// Подсказки HUD не прячутся под сенсорными кнопками.
-		screenManager.getHud().setControlInsetGetter(() => touch.getControlsInset());
-		screenManager.setTouchMode(touch.isTouchEnabled());
 		const ctx: GameContext = {
 			engine,
 			camera,
@@ -1095,10 +1147,7 @@ export class GameFactory {
 	 * @param target - Тело, которому ставим снаряжение
 	 * @param inv - Сохранённые id предметов и их состояние
 	 */
-	private static restoreInventory(
-		target: Entity,
-		inv: SavedInventory
-	): void {
+	private static restoreInventory(target: Entity, inv: SavedInventory): void {
 		if (inv.weapon && ITEM_DEFINITIONS[inv.weapon]) {
 			target.inventory.setWeapon(
 				ITEM_DEFINITIONS[inv.weapon].factory() as never
@@ -1130,7 +1179,10 @@ export class GameFactory {
 	 * сейв как постоянные. Сами чипы продолжают работать в текущей сессии.
 	 * @param body - Управляемое тело
 	 */
-	private static transientFactors(body: Entity): { speed: number; damage: number } {
+	private static transientFactors(body: Entity): {
+		speed: number;
+		damage: number;
+	} {
 		return collectTransientFactors(body.inventory.chips);
 	}
 
@@ -1207,7 +1259,9 @@ export class GameFactory {
 			if (!visual) continue;
 
 			if (visual.kind === 'sprite') {
-				visuals.set(def.id, { sprite: engine.getImage(visual.texture) });
+				visuals.set(def.id, {
+					sprite: engine.getImage(visual.texture),
+				});
 				continue;
 			}
 
