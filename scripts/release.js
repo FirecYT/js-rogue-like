@@ -65,6 +65,18 @@ function run(command, commandArgs) {
 	}
 }
 
+/** Запускает git без shell: скобки и кавычки в сообщениях не ломают команду. */
+function runGit(commandArgs) {
+	console.log(`\n▸ git ${commandArgs.join(' ')}`);
+	const result = spawnSync('git', commandArgs, {
+		cwd: root,
+		stdio: 'inherit',
+	});
+	if (result.status !== 0) {
+		fail(`git ${commandArgs.join(' ')} завершился с кодом ${result.status}`);
+	}
+}
+
 /** Ветка master, чистое дерево, HEAD совпадает с origin/master. */
 function ensureRepoState() {
 	const branch = git(['branch', '--show-current']);
@@ -209,7 +221,7 @@ function releaseSnapshot() {
 	}
 
 	createTag(tag, `Snapshot ${tag}`);
-	run('git', ['push', 'origin', tag]);
+	runGit(['push', 'origin', tag]);
 	console.log(
 		`\n✔ ${tag} запушен: Release workflow соберёт pre-release. Пост в «Нейро девлог» — после проверки.`
 	);
@@ -235,10 +247,10 @@ function releaseStable(argument_) {
 	writePackageVersion(version);
 	const files = ['package.json'];
 	if (fs.existsSync(lockFile)) files.push('package-lock.json');
-	run('git', ['add', ...files]);
-	run('git', ['commit', '-m', `chore(release): ${tag}`]);
+	runGit(['add', ...files]);
+	runGit(['commit', '-m', `chore(release): ${tag}`]);
 	createTag(tag, `Release ${tag}`);
-	run('git', ['push', 'origin', 'HEAD', tag]);
+	runGit(['push', 'origin', 'HEAD', tag]);
 	console.log(
 		`\n✔ ${tag} запушен: Release workflow соберёт стабильный релиз. Пост в «Нейро девлог» — после проверки.`
 	);
