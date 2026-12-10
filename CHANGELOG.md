@@ -67,7 +67,7 @@
 - `index.html`: viewport с `viewport-fit=cover`, `touch-action: none`,
   стили `.touch-ui`, `.touch-pause`, media queries для портрета/ландшафта.
 - Тесты: `tests/inputMapper.test.ts` (+3 виртуальных действия),
-  `tests/scroll-view.test.ts` (+2 свайпа); всего 48 файлов / 234 теста.
+  `tests/scroll-view.test.ts` (+2 свайпа); всего 48 файлов / 236 тестов.
 - `DOCUMENTATION.md`: разделы о сенсорном управлении, адаптивных окнах и
   `ScrollView`; `PLAN.md`: пункт про мобильный UI закрыт.
 
