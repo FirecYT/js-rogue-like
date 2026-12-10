@@ -144,4 +144,29 @@ describe('ScrollView', () => {
 		view.update(mouse({ x: 95, y: 60, pressed: false }), 0, 0);
 		expect(view.scrollY).toBe(dragged);
 	});
+
+	it('свайп по контенту прокручивает список (тач)', () => {
+		const { view } = makeView(400);
+
+		// Палец опустился и поехал вверх на 40 px.
+		view.update(mouse({ x: 50, y: 80, pressed: true }), 0, 0);
+		expect(view.scrollY).toBe(0);
+		view.update(mouse({ x: 50, y: 40, pressed: true }), 0, 0);
+		expect(view.scrollY).toBe(40);
+
+		// Отпускание не сбрасывает прокрутку.
+		view.update(mouse({ x: 50, y: 40, pressed: false }), 0, 0);
+		expect(view.scrollY).toBe(40);
+	});
+
+	it('после свайпа кнопка под пальцем не получает клик', () => {
+		const { view, probes } = makeView(400);
+
+		view.update(mouse({ x: 50, y: 90, pressed: true }), 0, 0);
+		view.update(mouse({ x: 50, y: 40, pressed: true }), 0, 0);
+		// Нажатие «съедено»: контент видит зажатую кнопку за пределами экрана.
+		view.update(mouse({ x: 50, y: 40, pressed: false }), 0, 0);
+
+		expect(probes[0].lastMouseX).toBe(-9999);
+	});
 });

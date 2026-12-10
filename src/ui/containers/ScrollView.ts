@@ -1,10 +1,13 @@
 import MouseInput from '../../components/MouseInput';
 import { Container } from '../Container';
 
+/** Минимальное смещение пальца, после которого это уже прокрутка, а не клик. */
+const DRAG_THRESHOLD = 8;
+
 /**
  * Прокручиваемая область: фиксированный вьюпорт, внутри — произвольный
  * контейнер с контентом. Колёсико мыши двигает контент, справа рисуется
- * ползунок, который можно тянуть.
+ * ползунок, который можно тянуть. На тач-экране работает свайп по контенту.
  *
  * Компонент не вешает собственных DOM-слушателей: колесо приходит из общего
  * `MouseInput`, а событие считается обработанным, если курсор над вьюпортом
@@ -33,7 +36,15 @@ export class ScrollView extends Container {
 	private draggingThumb = false;
 	private dragOffset = 0;
 
+	/** Свайп-прокрутка контентом (тач). */
+	private dragScroll = false;
+	private dragStartY = 0;
+	private dragStartScroll = 0;
+	/** Кадр отпускания после свайпа: клики по кнопкам не засчитываются. */
+	private releaseAfterDrag = false;
+
 	private inertMouse: MouseInput | null = null;
+	private heldInertMouse: MouseInput | null = null;
 
 	/**
 	 * @param width Ширина вьюпорта
@@ -103,6 +114,30 @@ export class ScrollView extends Container {
 
 		this.updateScrollbar(mouse, absX, absY, inside);
 
+		// Свайп по контенту (тач и зажатая мышь): после порога движение
+		// считается прокруткой, и кнопки под пальцем не получают клик.
+		if (inside && mouse.pressed && !this.draggingThumb) {
+			if (!this.wasPressed) {
+				this.dragStartY = mouse.y;
+				this.dragStartScroll = this.scrollY;
+				this.dragScroll = false;
+				this.releaseAfterDrag = false;
+			}
+			if (
+				this.dragScroll ||
+				Math.abs(mouse.y - this.dragStartY) > DRAG_THRESHOLD
+			) {
+				this.dragScroll = true;
+			}
+		}
+		if (this.dragScroll) {
+			this.scrollTo(this.dragStartScroll - (mouse.y - this.dragStartY));
+		}
+		if (!mouse.pressed && this.dragScroll) {
+			this.dragScroll = false;
+			this.releaseAfterDrag = true;
+		}
+
 		if (this.content) {
 			this.scrollY = Math.max(0, Math.min(this.scrollY, this.maxScroll));
 			this.content.x = 0;
@@ -114,10 +149,15 @@ export class ScrollView extends Container {
 			this.maxScroll > 0 &&
 			mouse.x >=
 				absX + this.width - this.scrollbarWidth - this.scrollbarMargin;
-		const contentMouse =
-			inside && !overScrollbar && !this.draggingThumb
-				? mouse
-				: this.getInertMouse();
+		const contentInert =
+			!inside ||
+			overScrollbar ||
+			this.draggingThumb ||
+			this.dragScroll ||
+			this.releaseAfterDrag;
+		const contentMouse = contentInert
+			? this.getInertMouse(this.draggingThumb || this.dragScroll || this.releaseAfterDrag)
+			: mouse;
 
 		if (this.content) {
 			this.content.update(contentMouse, absX, absY - this.scrollY);
@@ -128,6 +168,7 @@ export class ScrollView extends Container {
 			}
 		}
 
+		this.releaseAfterDrag = false;
 		this.wasPressed = mouse.pressed;
 	}
 
@@ -234,8 +275,24 @@ export class ScrollView extends Container {
 		};
 	}
 
-	/** «Мёртвая» мышь: контент вне вьюпорта не должен ловить ввод. */
-	private getInertMouse(): MouseInput {
+	/**
+	 * «Мёртвая» мышь: контент вне вьюпорта не должен ловить ввод.
+	 * @param held - Считать кнопку зажатой (чтобы отпускание не дало клик)
+	 */
+	private getInertMouse(held = false): MouseInput {
+		if (held) {
+			if (!this.heldInertMouse) {
+				this.heldInertMouse = {
+					x: -9999,
+					y: -9999,
+					cx: -9999,
+					cy: -9999,
+					pressed: true,
+					wheelDelta: 0,
+				} as MouseInput;
+			}
+			return this.heldInertMouse;
+		}
 		if (!this.inertMouse) {
 			this.inertMouse = {
 				x: -9999,

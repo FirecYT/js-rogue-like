@@ -4,6 +4,7 @@ import MouseInput from '../../components/MouseInput';
 import Engine from '../../components/Engine';
 import { PlayerProgression } from '../../systems/PlayerProgression';
 import Entity from '../../entities/Entity';
+import { Container } from '../Container';
 import { HorizontalLayout } from '../containers/HorizontalLayout';
 import { ItemSlot } from '../components/ItemSlot';
 import { VerticalLayout } from '../containers/VerticalLayout';
@@ -14,6 +15,11 @@ import { StatusStrip } from '../components/StatusStrip';
 
 /**
  * HUD: полоса опыта сверху, полоса здоровья и чипы справа внизу, оружие и модификаторы слева внизу.
+ *
+ * На узких экранах (телефон в портрете или ландшафте) HUD переезжает в
+ * «компактный» режим: чипы выстраиваются в ряд, здоровье — горизонтальная
+ * полоса, оружие — справа сверху. Низ экрана остаётся свободным под
+ * сенсорные стики и кнопки.
  */
 export class HudScreen extends Component {
 	private engine: Engine;
@@ -21,8 +27,12 @@ export class HudScreen extends Component {
 	private playerProgression: PlayerProgression | null = null;
 
 	private weaponBar: HorizontalLayout;
-	private chipsBar: VerticalLayout;
+	private chipsBar: Container;
 	private hpBarContainer: VerticalLayout;
+	/** Компактная раскладка для телефонов. */
+	private compact = false;
+	/** Геттер отступа снизу под сенсорное управление (0 без тача). */
+	private getControlInset: (() => number) | null = null;
 
 	private weaponSlot: ItemSlot | null = null;
 	private spellSlots: ItemSlot[] = [];
@@ -68,21 +78,64 @@ export class HudScreen extends Component {
 
 		this.hpBarContainer = new VerticalLayout();
 		this.hpBarContainer.spacing = 10;
-		this.hpBarContainer.padding = {
-			top: 10,
-			right: 10,
-			bottom: 10,
-			left: 10,
-		};
-
 		this.chipsBar = new VerticalLayout();
-		this.chipsBar.spacing = 5;
-		this.hpBarContainer.addChild(this.chipsBar);
+		this.buildChips();
+	}
 
+	/**
+	 * Размер слота чипа: на телефоне компактнее, чтобы HUD не закрывал мир.
+	 */
+	private get chipSize(): number {
+		return this.compact ? 34 : this.CHIP_SIZE;
+	}
+
+	/**
+	 * Ширина слота оружия в текущей раскладке.
+	 */
+	private get weaponSlotWidth(): number {
+		return this.compact ? 56 : this.WEAPON_SLOT_WIDTH;
+	}
+
+	/**
+	 * Высота слота оружия в текущей раскладке.
+	 */
+	private get weaponSlotHeight(): number {
+		return this.compact ? 42 : this.WEAPON_SLOT_HEIGHT;
+	}
+
+	/**
+	 * Размер слота модификатора в текущей раскладке.
+	 */
+	private get spellSlotSize(): number {
+		return this.compact ? 36 : this.SPELL_SLOT_SIZE;
+	}
+
+	/**
+	 * Пересобирает ряд чипов под текущий режим: столбик справа (полный HUD)
+	 * или горизонтальный ряд сверху (компактный).
+	 */
+	private buildChips(): void {
+		const horizontal = this.compact;
+		const layout = horizontal ? new HorizontalLayout() : new VerticalLayout();
+		layout.spacing = horizontal ? 4 : 5;
+		this.chipsBar = layout;
 		for (let i = 0; i < 5; i++) {
-			const slot = new ItemSlot(this.CHIP_SIZE, this.CHIP_SIZE);
-			this.chipsBar.addChild(slot);
+			this.chipsBar.addChild(new ItemSlot(this.chipSize, this.chipSize));
 		}
+
+		this.hpBarContainer.children = [];
+		this.hpBarContainer.padding = horizontal
+			? { top: 0, right: 0, bottom: 0, left: 0 }
+			: { top: 10, right: 10, bottom: 10, left: 10 };
+		this.hpBarContainer.addChild(this.chipsBar);
+	}
+
+	/**
+	 * Устанавливает источник отступа снизу, занятого сенсорным управлением.
+	 * @param getter - Функция, возвращающая высоту зоны стиков и кнопок
+	 */
+	setControlInsetGetter(getter: () => number): void {
+		this.getControlInset = getter;
 	}
 
 	/**
@@ -194,6 +247,18 @@ export class HudScreen extends Component {
 		const entity = this.getControlledEntity();
 		if (!entity) return;
 
+		// Телефон/небольшое окно — компактная раскладка: HUD уходит наверх,
+		// низ экрана остаётся под сенсорные стики и кнопки.
+		const compact =
+			this.engine.canvas.width < 700 || this.engine.canvas.height < 560;
+		if (compact !== this.compact) {
+			this.compact = compact;
+			this.buildChips();
+			// Слоты оружия другого размера — пересобрать ряд.
+			this.lastWeaponId = null;
+			this.lastQueueLength = -1;
+		}
+
 		this.updateWeaponBar(entity);
 		this.statusStrip.setStatuses(entity.statuses);
 
@@ -204,6 +269,33 @@ export class HudScreen extends Component {
 			i++
 		) {
 			chipSlots[i].setItem(entity.inventory.chips[i]);
+		}
+
+		if (this.compact) {
+			const right = this.engine.canvas.width - 10;
+			this.hpBarContainer.x = right - this.chipsBar.width;
+			this.hpBarContainer.y = 10;
+			this.hpBarContainer.update(
+				mouse,
+				this.hpBarContainer.x,
+				this.hpBarContainer.y
+			);
+
+			this.weaponBar.x = right - this.weaponBar.width;
+			this.weaponBar.y =
+				10 + this.chipsBar.height + 4 + 8 + 6;
+			this.weaponBar.update(mouse, this.weaponBar.x, this.weaponBar.y);
+
+			// Статусы — под строкой механики оружия, по правому краю.
+			this.statusStrip.x = right - this.statusStrip.width;
+			this.statusStrip.y =
+				this.weaponBar.y + this.weaponBar.height + 16 + 22;
+			this.statusStrip.update(
+				mouse,
+				this.statusStrip.x,
+				this.statusStrip.y
+			);
+			return;
 		}
 
 		this.weaponBar.x = 10;
@@ -248,8 +340,8 @@ export class HudScreen extends Component {
 
 			if (currentWeapon) {
 				this.weaponSlot = new ItemSlot(
-					this.WEAPON_SLOT_WIDTH,
-					this.WEAPON_SLOT_HEIGHT,
+					this.weaponSlotWidth,
+					this.weaponSlotHeight,
 					currentWeapon
 				);
 				this.weaponBar.addChild(this.weaponSlot);
@@ -261,8 +353,8 @@ export class HudScreen extends Component {
 
 			for (const modifier of queue) {
 				const modifierSlot = new ItemSlot(
-					this.SPELL_SLOT_SIZE,
-					this.SPELL_SLOT_SIZE,
+					this.spellSlotSize,
+					this.spellSlotSize,
 					modifier
 				);
 				this.weaponBar.addChild(modifierSlot);
@@ -319,9 +411,15 @@ export class HudScreen extends Component {
 		}
 
 		if (!label) return;
-		const x = 10;
-		const y = this.engine.canvas.height - 92;
-		const width = 150;
+		let x = 10;
+		let y = this.engine.canvas.height - 92;
+		let width = 150;
+		if (this.compact) {
+			// В компактном HUD полоска механики живёт под панелью оружия.
+			width = Math.min(150, this.weaponBar.width || 150);
+			x = this.engine.canvas.width - 10 - width;
+			y = this.weaponBar.y + this.weaponBar.height + 16;
+		}
 		ctx.font = '10px Arial';
 		ctx.textAlign = 'left';
 		ctx.textBaseline = 'bottom';
@@ -359,12 +457,18 @@ export class HudScreen extends Component {
 		this.renderWeaponState(ctx, entity);
 		this.weaponBar.render(ctx, 0, 0);
 
+		// Подсказки не должны прятаться под сенсорными кнопками: при активном
+		// таче поднимаем их над зоной стиков и действий.
+		const inset = this.getControlInset?.() ?? 0;
+		const hintBottom = this.engine.canvas.height - inset;
+		const hintOffset = inset > 0 ? 40 : 90;
+
 		const pickup = this.getPickupInRange?.();
 		if (pickup && !pickup.isDead()) {
 			this.pickupHintLabel.x = Math.floor(
 				this.engine.canvas.width / 2 - this.pickupHintLabel.width / 2
 			);
-			this.pickupHintLabel.y = this.engine.canvas.height - 90;
+			this.pickupHintLabel.y = hintBottom - hintOffset;
 			this.pickupHintLabel.render(ctx, 0, 0);
 		}
 
@@ -374,7 +478,7 @@ export class HudScreen extends Component {
 			this.interactHintLabel.x = Math.floor(
 				this.engine.canvas.width / 2 - this.interactHintLabel.width / 2
 			);
-			this.interactHintLabel.y = this.engine.canvas.height - 110;
+			this.interactHintLabel.y = hintBottom - hintOffset - 20;
 			this.interactHintLabel.render(ctx, 0, 0);
 		}
 
@@ -384,7 +488,7 @@ export class HudScreen extends Component {
 			this.hazardHintLabel.x = Math.floor(
 				this.engine.canvas.width / 2 - this.hazardHintLabel.width / 2
 			);
-			this.hazardHintLabel.y = this.engine.canvas.height - 132;
+			this.hazardHintLabel.y = hintBottom - hintOffset - 42;
 			this.hazardHintLabel.render(ctx, 0, 0);
 		}
 	}
@@ -505,46 +609,75 @@ export class HudScreen extends Component {
 	): void {
 		const hp = entity.getHP();
 		const maxHp = entity.maxHP;
-		const hpPercent = hp / maxHp;
+		const hpPercent = Math.max(0, Math.min(1, hp / maxHp));
 
-		const barWidth = this.HP_BAR_WIDTH;
-		const barHeight =
-			this.chipsBar.height +
-			this.hpBarContainer.padding.top +
-			this.hpBarContainer.padding.bottom;
 		const x = this.hpBarContainer.x;
 		const y = this.hpBarContainer.y;
 
-		ctx.fillStyle = '#1a0a0a';
-		ctx.fillRect(x - barWidth - 15, y, barWidth, barHeight);
-
-		const progressHeight = barHeight * hpPercent;
-
-		const gradientHp = ctx.createLinearGradient(
-			x - barWidth - 15,
-			y + barHeight - progressHeight,
-			x - 15,
-			y + barHeight
-		);
-
-		if (hpPercent > 0.6) {
-			gradientHp.addColorStop(0, '#4caf50');
-			gradientHp.addColorStop(1, '#8bc34a');
-		} else if (hpPercent > 0.3) {
-			gradientHp.addColorStop(0, '#ff9800');
-			gradientHp.addColorStop(1, '#ffc107');
+		if (this.compact) {
+			// Горизонтальная полоса здоровья под рядом чипов.
+			const barX = x;
+			const barY = 10 + this.chipsBar.height + 4;
+			const barWidth = this.chipsBar.width;
+			const barHeight = 8;
+			ctx.fillStyle = '#1a0a0a';
+			ctx.fillRect(barX, barY, barWidth, barHeight);
+			ctx.fillStyle =
+				hpPercent > 0.6
+					? '#4caf50'
+					: hpPercent > 0.3
+						? '#ff9800'
+						: '#f44336';
+			ctx.fillRect(barX, barY, barWidth * hpPercent, barHeight);
+			ctx.fillStyle = '#f8fafc';
+			ctx.font = '9px Arial';
+			ctx.textAlign = 'center';
+			ctx.textBaseline = 'middle';
+			ctx.fillText(
+				`${Math.ceil(hp)} / ${maxHp}`,
+				barX + barWidth / 2,
+				barY + barHeight / 2
+			);
+			ctx.textAlign = 'left';
 		} else {
-			gradientHp.addColorStop(0, '#f44336');
-			gradientHp.addColorStop(1, '#e91e63');
-		}
+			const barWidth = this.HP_BAR_WIDTH;
+			const barHeight =
+				this.chipsBar.height +
+				this.hpBarContainer.padding.top +
+				this.hpBarContainer.padding.bottom;
+			const barX = x - barWidth - 15;
 
-		ctx.fillStyle = gradientHp;
-		ctx.fillRect(
-			x - barWidth - 15,
-			y + barHeight - progressHeight,
-			barWidth,
-			progressHeight
-		);
+			ctx.fillStyle = '#1a0a0a';
+			ctx.fillRect(barX, y, barWidth, barHeight);
+
+			const progressHeight = barHeight * hpPercent;
+
+			const gradientHp = ctx.createLinearGradient(
+				barX,
+				y + barHeight - progressHeight,
+				x - 15,
+				y + barHeight
+			);
+
+			if (hpPercent > 0.6) {
+				gradientHp.addColorStop(0, '#4caf50');
+				gradientHp.addColorStop(1, '#8bc34a');
+			} else if (hpPercent > 0.3) {
+				gradientHp.addColorStop(0, '#ff9800');
+				gradientHp.addColorStop(1, '#ffc107');
+			} else {
+				gradientHp.addColorStop(0, '#f44336');
+				gradientHp.addColorStop(1, '#e91e63');
+			}
+
+			ctx.fillStyle = gradientHp;
+			ctx.fillRect(
+				barX,
+				y + barHeight - progressHeight,
+				barWidth,
+				progressHeight
+			);
+		}
 
 		this.chipsBar.render(ctx, x, y);
 		this.statusStrip.render(ctx, 0, 0);

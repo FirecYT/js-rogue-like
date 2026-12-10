@@ -14,6 +14,10 @@ export type BindingMap = Map<InputAction, string[]>;
  */
 export class InputMapper {
 	private bindings: Map<InputAction, string[]>;
+	/** Виртуальные действия с сенсорного управления: удержание. */
+	private readonly virtualDown = new Set<InputAction>();
+	/** Виртуальные одноразовые нажатия (чипы, взаимодействие). */
+	private readonly virtualPressed = new Set<InputAction>();
 
 	/**
 	 * @param bindings - Начальные привязки. По умолчанию используются дефолтные биндинги.
@@ -64,6 +68,7 @@ export class InputMapper {
 	 * Проверяет, удерживается ли действие (любая из привязанных клавиш).
 	 */
 	isDown(action: InputAction): boolean {
+		if (this.virtualDown.has(action)) return true;
 		const keyboard = Keyboard.getInstance();
 		const keys = this.bindings.get(action);
 		if (!keys) return false;
@@ -74,9 +79,43 @@ export class InputMapper {
 	 * Проверяет, было ли действие нажато в этом кадре (одноразовое нажатие).
 	 */
 	isPressed(action: InputAction): boolean {
+		if (this.virtualPressed.has(action)) return true;
 		const keyboard = Keyboard.getInstance();
 		const keys = this.bindings.get(action);
 		if (!keys) return false;
 		return keys.some((k) => keyboard.isKeyPressedOnce(k));
+	}
+
+	/**
+	 * Виртуальное удержание действия (сенсорный джойстик/кнопка).
+	 * @param action - Действие
+	 * @param down - Удерживается ли оно сейчас
+	 */
+	setVirtualDown(action: InputAction, down: boolean): void {
+		if (down) this.virtualDown.add(action);
+		else this.virtualDown.delete(action);
+	}
+
+	/**
+	 * Одноразовое виртуальное нажатие: сбрасывается в `update()`.
+	 * @param action - Действие
+	 */
+	pressVirtual(action: InputAction): void {
+		this.virtualPressed.add(action);
+	}
+
+	/**
+	 * Сбрасывает одноразовые виртуальные нажатия (раз в кадр, вместе с клавиатурой).
+	 */
+	update(): void {
+		this.virtualPressed.clear();
+	}
+
+	/**
+	 * Снимает все виртуальные удержания (потеря фокуса, открытие окна).
+	 */
+	clearVirtual(): void {
+		this.virtualDown.clear();
+		this.virtualPressed.clear();
 	}
 }

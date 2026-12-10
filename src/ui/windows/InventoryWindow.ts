@@ -56,6 +56,8 @@ export class InventoryWindow extends Window {
 	private statusHint: Label | null = null;
 	/** Сводка характеристик текущего тела (HP, скорость, броня). */
 	private bodyStatsLabel: Label | null = null;
+	/** Размер канваса на момент открытия (для компактной раскладки). */
+	private lastCanvasHeight = 0;
 
 	/**
 	 * @param entity - Сущность, чей инвентарь отображается
@@ -71,6 +73,7 @@ export class InventoryWindow extends Window {
 
 		this.title = 'Инвентарь';
 		this.causesPause = true;
+		this.lastCanvasHeight = canvasHeight;
 
 		this.createUI();
 		this.autoSize();
@@ -85,9 +88,21 @@ export class InventoryWindow extends Window {
 		this.root.children = [];
 		this.boundSlots = [];
 
+		// На телефоне в ландшафте окно должно влезть в 390 px по высоте:
+		// слоты и отступы компактнее, иначе «Закрыть» уезжает за экран.
+		const compact = this.lastCanvasHeight < 560;
+		const slotSize = compact ? 40 : 56;
+		const weaponSlotSize = compact ? 56 : 80;
+		const columnsGap = compact ? 12 : 28;
+
 		const layout = new VerticalLayout();
-		layout.spacing = 10;
-		layout.padding = { top: 40, right: 20, bottom: 20, left: 20 };
+		layout.spacing = compact ? 6 : 10;
+		layout.padding = {
+			top: compact ? 34 : 40,
+			right: compact ? 12 : 20,
+			bottom: compact ? 10 : 20,
+			left: compact ? 12 : 20,
+		};
 
 		// Характеристики текущего тела: после вселения это может быть не
 		// стартовый игрок, поэтому цифры берутся из живой сущности.
@@ -101,13 +116,13 @@ export class InventoryWindow extends Window {
 
 		const inventory = this.entity.inventory;
 		const columns = new HorizontalLayout();
-		columns.spacing = 28;
+		columns.spacing = columnsGap;
 
 		// === КОЛОНКА 1: ОРУЖИЕ ===
 		const weaponColumn = new VerticalLayout();
-		weaponColumn.spacing = 8;
+		weaponColumn.spacing = compact ? 6 : 8;
 		weaponColumn.addChild(new Label('Оружие:'));
-		const weaponSlot = new ItemSlot(80, 80);
+		const weaponSlot = new ItemSlot(weaponSlotSize, weaponSlotSize);
 		weaponColumn.addChild(weaponSlot);
 		this.boundSlots.push({
 			slot: weaponSlot,
@@ -121,11 +136,11 @@ export class InventoryWindow extends Window {
 
 		// === КОЛОНКА 2: МОДИФИКАТОРЫ ОРУЖИЯ ===
 		const modifierColumn = new VerticalLayout();
-		modifierColumn.spacing = 8;
+		modifierColumn.spacing = compact ? 6 : 8;
 		modifierColumn.addChild(new Label('Модификаторы:'));
 		const modifierSlots = inventory.weapon?.modifierSlots ?? [];
 		for (let i = 0; i < modifierSlots.length; i++) {
-			const slot = new ItemSlot(56, 56);
+			const slot = new ItemSlot(slotSize, slotSize);
 			modifierColumn.addChild(slot);
 			this.boundSlots.push({ slot, ref: { type: 'modifier', index: i } });
 		}
@@ -136,13 +151,28 @@ export class InventoryWindow extends Window {
 
 		// === КОЛОНКА 3: ЧИПЫ ===
 		const chipColumn = new VerticalLayout();
-		chipColumn.spacing = 8;
+		chipColumn.spacing = compact ? 6 : 8;
 		chipColumn.addChild(new Label('Чипы:'));
+		// В компактном режиме чипы идут сеткой 3×2, иначе окно не влезает
+		// в ландшафтный экран телефона по высоте.
+		const chipGrid = new HorizontalLayout();
+		chipGrid.spacing = compact ? 6 : 8;
+		const chipColumns: VerticalLayout[] = [];
+		let chipSubColumn: VerticalLayout | null = null;
 		for (let i = 0; i < inventory.chips.length; i++) {
-			const slot = new ItemSlot(56, 56);
-			chipColumn.addChild(slot);
+			if (!chipSubColumn || (compact && i % 3 === 0)) {
+				chipSubColumn = new VerticalLayout();
+				chipSubColumn.spacing = compact ? 6 : 8;
+				chipColumns.push(chipSubColumn);
+			}
+			const slot = new ItemSlot(slotSize, slotSize);
+			chipSubColumn.addChild(slot);
 			this.boundSlots.push({ slot, ref: { type: 'chip', index: i } });
 		}
+		// Колонки добавляем после заполнения: их высота уже посчитана,
+		// иначе сетка получит нулевую высоту до первого update.
+		for (const column of chipColumns) chipGrid.addChild(column);
+		chipColumn.addChild(chipGrid);
 		columns.addChild(chipColumn);
 
 		layout.addChild(columns);
@@ -174,7 +204,7 @@ export class InventoryWindow extends Window {
 		const closeButton = new Button(
 			'Закрыть',
 			layout.width - layout.padding.left - layout.padding.right,
-			40
+			compact ? 34 : 40
 		);
 		closeButton.setOnClick(() => {
 			this.onCloseCallback?.();

@@ -2,6 +2,7 @@ import type { ChunkViewManager } from '@firec/map-module';
 import type Engine from '../components/Engine';
 import type { Camera } from '../components/Camera';
 import type MouseInput from '../components/MouseInput';
+import type { TouchControls } from '../components/TouchControls';
 import type { InputMapper } from '../input/InputMapper';
 import type { EntityWorld } from './EntityWorld';
 import type { WorldService } from '../services/WorldService';
@@ -36,6 +37,8 @@ export interface GameContext {
 	readonly hitStop: HitStopService;
 	/** Состояние мыши. */
 	readonly mouse: MouseInput;
+	/** Сенсорное управление: стики и кнопки поверх канваса. */
+	readonly touch: TouchControls;
 	/** Маппер абстрактных действий на клавиши. */
 	readonly input: InputMapper;
 	/** Контейнер всех сущностей игры. */

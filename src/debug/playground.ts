@@ -47,6 +47,15 @@ export function isPlaygroundEnabled(): boolean {
 }
 
 /**
+ * Проверяет, нужно ли выставлять `window.__debug` для смоук-тестов UI.
+ * Полигон включает хуки всегда; обычный забег — только по `?debug`.
+ */
+export function isDebugHooksEnabled(): boolean {
+	const params = new URLSearchParams(window.location.search);
+	return params.has('playground') || params.has('debug');
+}
+
+/**
  * Наполняет мир тестовым контентом: всё оружие, заклинания, чипы и манекены
  * раскладываются рядом со спавном игрока; выдаёт игроку тестовый стартовый набор.
  * @param entityWorld - Контейнер сущностей мира

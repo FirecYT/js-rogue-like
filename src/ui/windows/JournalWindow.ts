@@ -41,9 +41,6 @@ const LIST_WIDTH = 176;
 /** Ширина карточки описания. */
 const DETAIL_WIDTH = 286;
 
-/** Ширина кнопки списка (оставляем место под ползунок). */
-const LIST_BUTTON_WIDTH = LIST_WIDTH - 12;
-
 /** Названия видов предметов для карточки. */
 const KIND_TITLES: Record<ItemKind, string> = {
 	weapon: 'Оружие',
@@ -68,6 +65,8 @@ export class JournalWindow extends Window {
 	private detailScrollY = 0;
 	private listView: ScrollView | null = null;
 	private detailView: ScrollView | null = null;
+	/** В компактном режиме карточка открывается вместо списка. */
+	private showDetail = false;
 
 	private lastCanvasWidth = 0;
 	private lastCanvasHeight = 0;
@@ -95,41 +94,61 @@ export class JournalWindow extends Window {
 	/** Пересобирает интерфейс под текущие категорию, фильтр и выбор. */
 	private createUI(): void {
 		this.root.children = [];
+		const compact = this.lastCanvasWidth < 620;
+		const pad = compact ? 10 : 12;
+		const innerWidth = Math.max(
+			200,
+			Math.min(compact ? this.lastCanvasWidth - pad * 2 : 600, this.lastCanvasWidth - 8)
+		);
 		const layout = new VerticalLayout();
 		layout.spacing = 6;
-		layout.padding = { top: 36, right: 12, bottom: 12, left: 12 };
+		layout.padding = { top: compact ? 34 : 36, right: pad, bottom: 12, left: pad };
 
-		const tabs = new HorizontalLayout();
-		tabs.spacing = 4;
-		for (const category of CATEGORIES) {
-			const button = new Button(category.title, 84, 24);
-			button.setOnClick(() => {
-				if (this.category === category.id) return;
-				this.category = category.id;
-				this.itemKind = 'all';
-				this.selected = null;
-				this.listScrollY = 0;
-				this.detailScrollY = 0;
-				this.createUI();
-			});
-			tabs.addChild(button);
+		// Вкладки: на телефоне две строки по три/две кнопки.
+		const rows = compact
+			? [CATEGORIES.slice(0, 3), CATEGORIES.slice(3)]
+			: [CATEGORIES];
+		const tabWidth = compact
+			? Math.min(100, Math.floor((innerWidth - 8) / 3))
+			: 84;
+		for (const rowCategories of rows) {
+			const tabs = new HorizontalLayout();
+			tabs.spacing = 4;
+			for (const category of rowCategories) {
+				const button = new Button(category.title, tabWidth, 24);
+				button.setOnClick(() => {
+					if (this.category === category.id) return;
+					this.category = category.id;
+					this.itemKind = 'all';
+					this.selected = null;
+					this.showDetail = false;
+					this.listScrollY = 0;
+					this.detailScrollY = 0;
+					this.createUI();
+				});
+				tabs.addChild(button);
+			}
+			layout.addChild(tabs);
 		}
-		layout.addChild(tabs);
 
 		if (this.category === 'item') {
 			const filters = new HorizontalLayout();
 			filters.spacing = 4;
+			const filterWidth = compact
+				? Math.floor((innerWidth - 12) / 4)
+				: 92;
 			for (const filter of ITEM_FILTERS) {
 				const active = this.itemKind === filter.id;
 				const button = new Button(
 					active ? `[${filter.title}]` : filter.title,
-					92,
+					filterWidth,
 					22
 				);
 				button.setOnClick(() => {
 					if (this.itemKind === filter.id) return;
 					this.itemKind = filter.id;
 					this.selected = null;
+					this.showDetail = false;
 					this.listScrollY = 0;
 					this.detailScrollY = 0;
 					this.createUI();
@@ -139,22 +158,84 @@ export class JournalWindow extends Window {
 			layout.addChild(filters);
 		}
 
-		const bodyHeight = Math.max(
-			180,
-			Math.min(340, this.lastCanvasHeight - 190)
-		);
+		const bodyHeight = compact
+			? Math.max(150, Math.min(420, this.lastCanvasHeight - 210))
+			: Math.max(180, Math.min(340, this.lastCanvasHeight - 190));
 
-		const body = new HorizontalLayout();
-		body.spacing = 10;
+		if (compact) {
+			if (this.showDetail && this.selected) {
+				const backToList = new Button('← К списку', 120, 24);
+				backToList.setOnClick(() => {
+					this.showDetail = false;
+					this.createUI();
+				});
+				layout.addChild(backToList);
 
+				const detail = new VerticalLayout();
+				detail.spacing = 4;
+				this.buildDetail(detail, innerWidth - 12);
+				const detailView = new ScrollView(innerWidth, bodyHeight);
+				detailView.setContent(detail);
+				detailView.scrollTo(this.detailScrollY);
+				this.detailView = detailView;
+				layout.addChild(detailView);
+			} else {
+				layout.addChild(this.buildList(innerWidth, bodyHeight, true));
+			}
+		} else {
+			// Десктоп: список и карточка рядом, как раньше.
+			const body = new HorizontalLayout();
+			body.spacing = 10;
+			body.addChild(this.buildList(LIST_WIDTH, bodyHeight, false));
+
+			const detail = new VerticalLayout();
+			detail.spacing = 4;
+			this.buildDetail(detail, DETAIL_WIDTH - 12);
+			const detailView = new ScrollView(DETAIL_WIDTH, bodyHeight);
+			detailView.setContent(detail);
+			detailView.scrollTo(this.detailScrollY);
+			this.detailView = detailView;
+			body.addChild(detailView);
+			layout.addChild(body);
+		}
+
+		// В компактном режиме окно во всю ширину, поэтому «Назад» —
+		// тоже во всю ширину: иначе кнопка жалась бы к левому краю.
+		const back = new Button('Назад', compact ? innerWidth : 120, 26);
+		back.setOnClick(this.onBack);
+		layout.addChild(back);
+
+		this.root.addChild(layout);
+		this.autoSize();
+		// Окно не должно вылезать за края на узких экранах.
+		this.width = Math.min(this.width, this.lastCanvasWidth - 8);
+		this.centerWindow(this.lastCanvasWidth, this.lastCanvasHeight);
+		if (this.y < 4) {
+			this.y = 4;
+			this.root.y = this.y;
+		}
+	}
+
+	/**
+	 * Строит прокручиваемый список записей текущей категории.
+	 * @param width - Ширина вьюпорта
+	 * @param height - Высота вьюпорта
+	 * @param compact - Компактный режим: карточка открывается по нажатию
+	 */
+	private buildList(
+		width: number,
+		height: number,
+		compact: boolean
+	): ScrollView {
 		const list = new VerticalLayout();
 		list.spacing = 3;
 		const entries = this.filteredEntries();
+		const buttonWidth = width - 12;
 		for (const entry of entries) {
 			const badge = this.journal.isNew(entry.id) ? '  •  новое' : '';
 			const button = new Button(
 				entry.unlocked ? entry.name + badge : '???',
-				LIST_BUTTON_WIDTH,
+				buttonWidth,
 				22
 			);
 			if (entry.unlocked) {
@@ -163,6 +244,7 @@ export class JournalWindow extends Window {
 					this.journal.markRead(entry.id);
 					this.listScrollY = this.listView?.scrollY ?? 0;
 					this.detailScrollY = 0;
+					this.showDetail = compact;
 					this.createUI();
 				});
 			}
@@ -172,60 +254,40 @@ export class JournalWindow extends Window {
 			list.addChild(new Label('Здесь пока пусто.'));
 		}
 
-		const listView = new ScrollView(LIST_WIDTH, bodyHeight);
-		listView.setContent(list);
-		listView.scrollTo(this.listScrollY);
-		this.listView = listView;
-		body.addChild(listView);
-
-		const detail = new VerticalLayout();
-		detail.spacing = 4;
-		this.buildDetail(detail);
-
-		const detailView = new ScrollView(DETAIL_WIDTH, bodyHeight);
-		detailView.setContent(detail);
-		detailView.scrollTo(this.detailScrollY);
-		this.detailView = detailView;
-		body.addChild(detailView);
-
-		layout.addChild(body);
-
-		const back = new Button('Назад', 120, 26);
-		back.setOnClick(this.onBack);
-		layout.addChild(back);
-
-		this.root.addChild(layout);
-		this.autoSize();
-		this.centerWindow(this.lastCanvasWidth, this.lastCanvasHeight);
+		const view = new ScrollView(width, height);
+		view.setContent(list);
+		view.scrollTo(this.listScrollY);
+		this.listView = view;
+		return view;
 	}
 
 	/** Правая карточка: лор, технические данные и статусы. */
-	private buildDetail(detail: VerticalLayout): void {
+	private buildDetail(detail: VerticalLayout, width = 280): void {
 		if (!this.selected) {
 			detail.addChild(
 				new Label(
 					'Выберите запись из списка, чтобы прочитать описание.',
-					280
+					width
 				)
 			);
 			return;
 		}
 
-		const name = new Label(this.selected.name, 280);
+		const name = new Label(this.selected.name, width);
 		name.setFontSize(18);
 		detail.addChild(name);
 
 		if (this.selected.category === 'item') {
 			const definition = getItemDefinition(this.selected.id.slice(2));
 			if (definition?.kind) {
-				const kindLabel = new Label(KIND_TITLES[definition.kind], 280);
+				const kindLabel = new Label(KIND_TITLES[definition.kind], width);
 				kindLabel.setFontSize(10);
 				kindLabel.setColor('#94a3b8');
 				detail.addChild(kindLabel);
 			}
 		}
 
-		const lore = new Label(this.selected.description, 280);
+		const lore = new Label(this.selected.description, width);
 		lore.setFontSize(11);
 		lore.setColor('#cbd5e1');
 		detail.addChild(lore);
@@ -237,12 +299,12 @@ export class JournalWindow extends Window {
 			const rewardId = boss?.boss?.rewardItemId;
 			const reward = rewardId ? getItemDefinition(rewardId) : undefined;
 			if (reward) {
-				const header = new Label('Награда за голову', 280);
+				const header = new Label('Награда за голову', width);
 				header.setFontSize(13);
 				header.setColor('#fbbf24');
 				detail.addChild(header);
 
-				const rewardLabel = new Label(reward.name, 280);
+				const rewardLabel = new Label(reward.name, width);
 				rewardLabel.setFontSize(11);
 				rewardLabel.setColor('#e2e8f0');
 				detail.addChild(rewardLabel);
@@ -256,23 +318,23 @@ export class JournalWindow extends Window {
 		const stats = describeItemStats(definition.factory());
 		if (stats.lines.length === 0) return;
 
-		const header = new Label('Технические данные', 280);
+		const header = new Label('Технические данные', width);
 		header.setFontSize(13);
 		header.setColor('#fbbf24');
 		detail.addChild(header);
 
-		const statsLabel = new Label(stats.lines.join('\n'), 280);
+		const statsLabel = new Label(stats.lines.join('\n'), width);
 		statsLabel.setFontSize(11);
 		statsLabel.setColor('#e2e8f0');
 		detail.addChild(statsLabel);
 
 		const glossary = statusGlossary(stats.statuses);
 		if (glossary.length > 0) {
-			const statusHeader = new Label('Статусы', 280);
+			const statusHeader = new Label('Статусы', width);
 			statusHeader.setFontSize(13);
 			statusHeader.setColor('#fbbf24');
 			detail.addChild(statusHeader);
-			const glossaryLabel = new Label(glossary.join('\n'), 280);
+			const glossaryLabel = new Label(glossary.join('\n'), width);
 			glossaryLabel.setFontSize(10);
 			glossaryLabel.setColor('#94a3b8');
 			detail.addChild(glossaryLabel);

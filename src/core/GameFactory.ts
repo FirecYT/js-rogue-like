@@ -1,5 +1,6 @@
 import Engine from '../components/Engine';
 import MouseInput from '../components/MouseInput';
+import { TouchControls } from '../components/TouchControls';
 import { Camera } from '../components/Camera';
 import { InputMapper } from '../input/InputMapper';
 import { EntityWorld } from './EntityWorld';
@@ -97,6 +98,10 @@ export interface GameDebugHooks {
 	regionMap: RegionMap;
 	/** Камера (для смоук-тестов и кадров девлога). */
 	camera: Camera;
+	/** Состояние мыши (для смоук-тестов сенсорного управления). */
+	mouse: MouseInput;
+	/** Машина состояний забега (menu/playing/ended). */
+	flow: import('./GameFlow').GameFlow;
 	/** Менеджер экранов (для смоук-тестов UI). */
 	screenManager: import('../ui/ScreenManager').ScreenManager;
 	/** Фасад тайлового мира (для смоук-тестов карты). */
@@ -174,6 +179,7 @@ import { PlayerController } from '../controllers/PlayerController';
 import Player from '../Player';
 import { PistolWeapon } from '../items/weapons/PistolWeapon';
 import {
+	isDebugHooksEnabled,
 	isPlaygroundEnabled,
 	populatePlayground,
 } from '../debug/playground';
@@ -759,12 +765,14 @@ export class GameFactory {
 			populatePlayground(entityWorld, player, entityFactory);
 		}
 		// Отладочные хуки для смоук-тестов UI (меню, пауза, журнал).
-		// Только полигон: в обычном забеге глобальный __debug не нужен.
-		if (isPlaygroundEnabled()) {
+		// Полигон и ?debug: в обычном забеге глобальный __debug не нужен.
+		if (isDebugHooksEnabled()) {
 			(window as unknown as { __debug?: GameDebugHooks }).__debug = {
 				getControlled,
 				entityWorld,
 				entityFactory,
+				mouse,
+				flow,
 				regionMap,
 				camera,
 				screenManager,
@@ -1041,12 +1049,23 @@ export class GameFactory {
 			.setDebugGetter(() => ({ chunks: worldService.getLoadedChunks().length }));
 
 		// 10. Контекст игры
+		// Сенсорное управление живёт поверх канваса и пишет в те же input/mouse.
+		const touch = new TouchControls(
+			canvas,
+			input,
+			mouse,
+			() => flow.state === 'playing' && screenManager.getTopWindow() === null
+		);
+		// Подсказки HUD не прячутся под сенсорными кнопками.
+		screenManager.getHud().setControlInsetGetter(() => touch.getControlsInset());
+		screenManager.setTouchMode(touch.isTouchEnabled());
 		const ctx: GameContext = {
 			engine,
 			camera,
 			audio,
 			hitStop,
 			mouse,
+			touch,
 			input,
 			entityWorld,
 			worldService,
@@ -1064,6 +1083,8 @@ export class GameFactory {
 			createPauseWindow,
 			createResultsWindow,
 		};
+		// Кнопка паузы в тач-оверлее открывает то же окно, что и Esc.
+		touch.setOnPause(() => screenManager.openWindow(createPauseWindow()));
 
 		return new Game(ctx);
 	}

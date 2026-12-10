@@ -1,6 +1,12 @@
-import { describe, it, expect } from 'vitest';
+import { beforeAll, describe, it, expect, vi } from 'vitest';
 import { InputMapper } from '../src/input/InputMapper';
 import { InputAction } from '../src/input/InputAction';
+
+// В node-окружении нет document, а Keyboard подписывается на него при первом
+// обращении. Для проверки «виртуальных» действий хватает пустой заглушки.
+beforeAll(() => {
+	vi.stubGlobal('document', { addEventListener: () => undefined });
+});
 
 /**
  * InputMapper: дефолтные привязки и ремап (используется настройками).
@@ -33,5 +39,31 @@ describe('InputMapper', () => {
 			'KeyW',
 			'ArrowUp',
 		]);
+	});
+
+	it('виртуальное удержание сенсорного стика работает как нажатие', () => {
+		const mapper = new InputMapper();
+		mapper.setVirtualDown(InputAction.MoveLeft, true);
+		expect(mapper.isDown(InputAction.MoveLeft)).toBe(true);
+		// Другие направления не задеваются.
+		expect(mapper.isDown(InputAction.MoveRight)).toBe(false);
+	});
+
+	it('виртуальное одноразовое нажатие видно до update и сбрасывается', () => {
+		const mapper = new InputMapper();
+		mapper.pressVirtual(InputAction.Interact);
+		expect(mapper.isPressed(InputAction.Interact)).toBe(true);
+		mapper.update();
+		expect(mapper.isPressed(InputAction.Interact)).toBe(false);
+		mapper.clearVirtual();
+	});
+
+	it('clearVirtual снимает удержания перед открытием окна', () => {
+		const mapper = new InputMapper();
+		mapper.setVirtualDown(InputAction.MoveUp, true);
+		mapper.pressVirtual(InputAction.Dash);
+		mapper.clearVirtual();
+		expect(mapper.isDown(InputAction.MoveUp)).toBe(false);
+		expect(mapper.isPressed(InputAction.Dash)).toBe(false);
 	});
 });

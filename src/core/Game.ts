@@ -55,6 +55,7 @@ export class Game {
 	 */
 	dispose(): void {
 		this.stop();
+		this.ctx.touch.dispose();
 		this.ctx.audio.dispose();
 		this.ctx.hitStop.dispose();
 		this.ctx.systemManager.dispose();
@@ -86,6 +87,7 @@ export class Game {
 	private update(): void {
 		const { camera, mouse, worldService, screenManager, systemManager, controlSwitch, flow } =
 			this.ctx;
+		this.ctx.touch.update();
 
 		// Главное меню: attract-камера кружит над миром, симуляция стоит
 		if (flow.state === 'menu') {
@@ -97,6 +99,7 @@ export class Game {
 			screenManager.update();
 			mouse.update();
 			Keyboard.getInstance().update();
+			this.ctx.input.update();
 			return;
 		}
 
@@ -151,6 +154,7 @@ export class Game {
 
 		mouse.update();
 		keyboard.update();
+		this.ctx.input.update();
 	}
 
 	/**

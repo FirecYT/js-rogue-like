@@ -13,6 +13,12 @@ export class ScreenManager {
 	private windows: Window[] = [];
 	private hud: HudScreen;
 	private mouse: MouseInput;
+	/**
+	 * Сенсорный режим: «наведения» курсора нет, поэтому всплывающие
+	 * подсказки не показываем — иначе последняя точка касания держит их
+	 * открытыми навсегда.
+	 */
+	private touchMode = false;
 
 	/**
 	 * Создать менеджер экранов
@@ -149,6 +155,8 @@ export class ScreenManager {
 			window.render(this.engine.context);
 		}
 
+		if (this.touchMode) return;
+
 		if (this.windows.length > 0) {
 			const tooltip = this.windows[this.windows.length - 1].getTooltip();
 			if (tooltip) {
@@ -171,6 +179,14 @@ export class ScreenManager {
 				);
 			}
 		}
+	}
+
+	/**
+	 * Включает/выключает сенсорный режим интерфейса.
+	 * @param value - true, если управление с тач-экрана
+	 */
+	setTouchMode(value: boolean): void {
+		this.touchMode = value;
 	}
 
 	/**
