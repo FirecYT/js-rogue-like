@@ -144,6 +144,72 @@ export function reputationPriceFactor(reputation: number): number {
 }
 
 /**
+ * Городская пошлина за бартер: город — единственное место, где обмен
+ * стоит лома. Руины по-прежнему меняют вещь на вещь без доплаты.
+ *
+ * Цена растёт с шагом угрозы: чем громче забег, тем дороже городу
+ * содержать прилавок и ремонтников. Это и есть цена риска.
+ */
+export const CITY_FEE_RULES = {
+	/** Базовая пошлина по типу вещи. */
+	weapon: 16,
+	premiumWeapon: 22,
+	chip: 12,
+	modifier: 7,
+	/** Военный сбор за шаг угрозы: +2.5%, но не больше 30%. */
+	riskPerThreatStep: 0.025,
+	maxRisk: 0.3,
+} as const;
+
+/**
+ * Множитель «военного сбора» городских цен по шагу угрозы.
+ * @param threat - Шаг угрозы забега (0..12+)
+ * @returns Множитель 1..1.3
+ */
+export function riskPriceFactor(threat: number): number {
+	const safe = Number.isFinite(threat) ? Math.max(0, Math.floor(threat)) : 0;
+	return (
+		1 +
+		Math.min(CITY_FEE_RULES.maxRisk, safe * CITY_FEE_RULES.riskPerThreatStep)
+	);
+}
+
+/**
+ * Пошлина города за бартер: база по типу, военный сбор по угрозе и
+ * репутационная скидка. Округляется вверх, чтобы бесплатных обменов не было.
+ * @param item - Предмет с прилавка
+ * @param reputation - Репутация города
+ * @param threat - Шаг угрозы забега
+ * @returns Цена в ломе, минимум 1
+ */
+export function cityBarterFee(
+	item: Item,
+	reputation: number,
+	threat: number
+): number {
+	let base: number;
+	switch (item.type) {
+		case 'weapon':
+			base = PREMIUM_WEAPONS.has(item.id)
+				? CITY_FEE_RULES.premiumWeapon
+				: CITY_FEE_RULES.weapon;
+			break;
+		case 'chip':
+			base = CITY_FEE_RULES.chip;
+			break;
+		case 'modifier':
+			base = CITY_FEE_RULES.modifier;
+			break;
+		default:
+			return 0;
+	}
+	return Math.max(
+		1,
+		Math.ceil(base * riskPriceFactor(threat) * reputationPriceFactor(reputation))
+	);
+}
+
+/**
  * Схроны глубины: чем опаснее регион, тем больше шанс найти запас лома.
  * Числа держим рядом с экономикой, чтобы награда за глубину не разошлась
  * с ценами ремонта и скупки.

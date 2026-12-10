@@ -8,13 +8,21 @@ import { ItemSlot } from '../components/ItemSlot';
 import { VerticalLayout } from '../containers/VerticalLayout';
 import { HorizontalLayout } from '../containers/HorizontalLayout';
 import type MouseInput from '../../components/MouseInput';
+import type { EconomyService } from '../../services/EconomyService';
+import type { Item } from '../../items/Item';
 import { eventBus } from '../../events/EventBus';
+
+/** Ширина текстовой колонки окна: длинные подписи переносятся по словам. */
+const TEXT_WIDTH = 320;
 
 /**
  * Окно бартера: прилавок торговца (три места, а в городе — до пяти по
  * репутации) и ряд предметов игрока того же типа, что и выбранное
  * предложение. Клик по предложению выбирает его, клик по предмету игрока
- * совершает обмен 1:1 (предметы меняются слотами: прилавок ↔ слот инвентаря).
+ * совершает обмен (предметы меняются слотами: прилавок ↔ слот инвентаря).
+ *
+ * В городе обмен облагается пошлиной в ломе: она растёт с шагом угрозы
+ * (военный сбор) и снижается репутацией. В руинах по-прежнему чистый бартер.
  */
 export class TradeWindow extends Window {
 	private offerSlots: ItemSlot[] = [];
@@ -26,12 +34,16 @@ export class TradeWindow extends Window {
 	 * @param entity - Сущность-покупатель
 	 * @param canvasWidth - Ширина канваса
 	 * @param canvasHeight - Высота канваса
+	 * @param economy - Экономика города (нужна для пошлины)
+	 * @param threat - Текущий шаг угрозы: военный сбор города
 	 */
 	constructor(
 		private readonly trader: Trader,
 		private readonly entity: Entity,
 		canvasWidth: number,
-		canvasHeight: number
+		canvasHeight: number,
+		private readonly economy: EconomyService | null = null,
+		private readonly threat = 0
 	) {
 		super();
 
@@ -59,17 +71,29 @@ export class TradeWindow extends Window {
 		layout.spacing = 10;
 		layout.padding = { top: 40, right: 20, bottom: 20, left: 20 };
 
-		layout.addChild(new Label('Прилавок (клик — выбрать):'));
+		layout.addChild(new Label('Прилавок (клик — выбрать):', TEXT_WIDTH));
+		if (this.trader.isCity && this.economy) {
+			layout.addChild(
+				new Label(
+					'В городе обмен стоит лома: пошлина растёт с угрозой.',
+					TEXT_WIDTH
+				)
+			);
+		}
 		if (this.trader.marketNote) {
 			layout.addChild(
-				new Label(`Городские заказы: ${this.trader.marketNote}`)
+				new Label(
+					`Городские заказы: ${this.trader.marketNote}`,
+					TEXT_WIDTH
+				)
 			);
 		}
 		if (this.trader.bonusSlots > 0) {
 			const places = this.trader.bonusSlots === 1 ? 'место' : 'места';
 			layout.addChild(
 				new Label(
-					`Репутация города: +${this.trader.bonusSlots} ${places} на прилавке`
+					`Репутация города: +${this.trader.bonusSlots} ${places} на прилавке`,
+					TEXT_WIDTH
 				)
 			);
 		}
@@ -84,8 +108,34 @@ export class TradeWindow extends Window {
 
 		const selected = this.trader.offers[this.selectedOffer];
 		if (selected) {
+			if (this.trader.isCity && this.economy) {
+				const fee = this.currentFee(selected);
+				const scrap = this.economy.getScrap();
+				const surcharge = Math.round(
+					this.economy.getThreatSurcharge(this.threat) * 100
+				);
+				const discount = Math.round(this.economy.getDiscount() * 100);
+				layout.addChild(
+					new Label(
+						`Пошлина: ${fee} лома · сбор за угрозу +${surcharge}% · скидка ${discount}%`,
+						TEXT_WIDTH
+					)
+				);
+				layout.addChild(new Label(`Лом: ${scrap}`));
+				if (fee > scrap) {
+					layout.addChild(
+						new Label(
+							`Не хватает ${fee - scrap} лома. Скупщик принимает добычу.`,
+							TEXT_WIDTH
+						)
+					);
+				}
+			}
 			layout.addChild(
-				new Label(`Ваш товар того же типа («${selected.name}» → вам):`)
+				new Label(
+					`Ваш товар того же типа («${selected.name}» → вам):`,
+					TEXT_WIDTH
+				)
 			);
 			const playerRow = new HorizontalLayout();
 			playerRow.spacing = 8;
@@ -168,18 +218,33 @@ export class TradeWindow extends Window {
 
 	/**
 	 * Совершает бартер: предмет слота игрока уходит на прилавок,
-	 * предложение торговца занимает слот игрока.
+	 * предложение торговца занимает слот игрока. В городе сначала списывается
+	 * пошлина; без нужной суммы обмен не проходит.
 	 * @param ref - Слот инвентаря игрока
 	 */
 	private doBarter(ref: SlotRef): void {
 		const playerItem = this.entity.inventory.getAt(ref);
-		if (!playerItem || this.selectedOffer < 0) return;
+		const offer = this.trader.offers[this.selectedOffer];
+		if (!playerItem || !offer) return;
+
+		const fee = this.currentFee(offer);
+		if (fee > 0 && (!this.economy || this.economy.getScrap() < fee)) {
+			this.createUI();
+			this.autoSize();
+			this.centerWindow(this.lastCanvasWidth, this.lastCanvasHeight);
+			return;
+		}
 
 		let receivedId: string | null = null;
-		this.trader.barter(this.selectedOffer, playerItem, (offer) => {
-			receivedId = offer?.id ?? null;
-			this.entity.inventory.setAt(ref, offer);
+		let traded = false;
+		this.trader.barter(this.selectedOffer, playerItem, (received) => {
+			receivedId = received?.id ?? null;
+			traded = true;
+			this.entity.inventory.setAt(ref, received);
 		});
+		if (!traded) return;
+		if (fee > 0) this.economy?.spendScrap(fee);
+
 		eventBus.emit('barterCompleted', {
 			offerId: playerItem.id,
 			playerId: receivedId,
@@ -188,6 +253,15 @@ export class TradeWindow extends Window {
 		this.createUI();
 		this.autoSize();
 		this.centerWindow(this.lastCanvasWidth, this.lastCanvasHeight);
+	}
+
+	/**
+	 * Пошлина за выбранное предложение: в руинах и без экономики — 0.
+	 * @param offer - Предложение прилавка
+	 */
+	private currentFee(offer: Item): number {
+		if (!this.trader.isCity || !this.economy) return 0;
+		return this.economy.barterFee(offer, this.threat);
 	}
 
 	private isOver(

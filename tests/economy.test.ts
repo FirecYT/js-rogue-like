@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import Entity from '../src/entities/Entity';
 import { EconomyService } from '../src/services/EconomyService';
-import { killScrap, killData, cacheChance, cacheScrap, traderBonusSlots, DATA_RULES } from '../src/content/economy';
+import { killScrap, killData, cacheChance, cacheScrap, traderBonusSlots, DATA_RULES, riskPriceFactor, cityBarterFee } from '../src/content/economy';
 import { Trader } from '../src/entities/Trader';
 import { ScrapCache } from '../src/entities/ScrapCache';
 import type { Item } from '../src/items/Item';
@@ -215,6 +215,49 @@ describe('Экономика лома', () => {
 
 		// Без данных покупка не проходит.
 		expect(new EconomyService(0, 0, 0, 1, 0).buyCalm()).toBe(false);
+	});
+
+	it('угроза поднимает цены города, но упирается в предел', () => {
+		expect(riskPriceFactor(0)).toBe(1);
+		expect(riskPriceFactor(4)).toBeCloseTo(1.1);
+		expect(riskPriceFactor(8)).toBeCloseTo(1.2);
+		expect(riskPriceFactor(12)).toBeCloseTo(1.3);
+		expect(riskPriceFactor(99)).toBeCloseTo(1.3);
+		// Битые и отрицательные значения не ломают витрину.
+		expect(riskPriceFactor(Number.NaN)).toBe(1);
+		expect(riskPriceFactor(-4)).toBe(1);
+
+		const pistol: Item = { id: 'pistol', name: 'Пистолет', type: 'weapon' };
+		const railgun: Item = { id: 'railgun', name: 'Рельса', type: 'weapon' };
+		const chip: Item = { id: 'chip', name: 'Чип', type: 'chip' };
+		const modifier: Item = { id: 'mod', name: 'Мод', type: 'modifier' };
+
+		// Спокойный город: базовая пошлина.
+		expect(cityBarterFee(pistol, 0, 0)).toBe(16);
+		// Осада: +30%, но не больше.
+		expect(cityBarterFee(pistol, 0, 12)).toBe(21);
+		expect(cityBarterFee(pistol, 0, 99)).toBe(21);
+		expect(cityBarterFee(railgun, 0, 12)).toBe(29);
+		expect(cityBarterFee(chip, 0, 12)).toBe(16);
+		expect(cityBarterFee(modifier, 0, 12)).toBe(10);
+		// Репутация смягчает военный сбор.
+		expect(cityBarterFee(pistol, 20, 12)).toBe(17);
+
+		// Ремонт и укрепление считают сбор так же, как пошлину.
+		const economy = new EconomyService(100, 0, 20);
+		expect(economy.getThreatSurcharge(12)).toBeCloseTo(0.3);
+		expect(economy.barterFee(pistol, 12)).toBe(17);
+		expect(economy.repairCost(500, 12)).toBe(11);
+		expect(economy.reinforceCost(12)).toBe(26);
+
+		const body = new TestBody(600);
+		body.takeDamage(500);
+		expect(economy.repair(body, 12)).toBe(11);
+		expect(body.getHP()).toBe(600);
+
+		const calm = new EconomyService(100);
+		expect(calm.repairCost(500)).toBe(10);
+		expect(calm.reinforceCost(12)).toBe(33);
 	});
 
 	it('снимок экономики переживает сохранение и загрузку', () => {

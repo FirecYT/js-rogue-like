@@ -685,10 +685,11 @@ export class RegionFeatureSystem implements ISystem {
 			: 0;
 		// Городские заказы: прилавок отвечает на контракт, угрозу и боссов.
 		// В руинах слухи не ходят — там только случайный лут.
-		const signals =
+		const market =
 			trader.isCity && this.getMarketState
-				? marketSignals(this.getMarketState())
-				: [];
+				? this.getMarketState()
+				: null;
+		const signals = market ? marketSignals(market) : [];
 		trader.marketItems = signals.map((signal) => signal.itemId);
 		trader.marketNote = signals.length
 			? signals.map((signal) => signal.label).join('; ')
@@ -719,7 +720,9 @@ export class RegionFeatureSystem implements ISystem {
 			trader,
 			actor,
 			this.engine.canvas.width,
-			this.engine.canvas.height
+			this.engine.canvas.height,
+			this.economy,
+			market?.threat ?? 0
 		);
 		win.setOnClose(() => {
 			// Прилавок мог измениться бартером — фиксируем его для сейва.
@@ -767,7 +770,8 @@ export class RegionFeatureSystem implements ISystem {
 			actor,
 			this.economy,
 			this.engine.canvas.width,
-			this.engine.canvas.height
+			this.engine.canvas.height,
+			this.getMarketState?.().threat ?? 0
 		);
 		win.setOnClose(() => this.screenManager.closeWindow(win));
 		this.screenManager.openWindow(win);

@@ -2,7 +2,15 @@ import type Entity from '../entities/Entity';
 import type { SlotRef } from '../components/Inventory';
 import type { Item } from '../items/Item';
 import { PistolWeapon } from '../items/weapons/PistolWeapon';
-import { SCRAP_RULES, DATA_RULES, reputationPriceFactor, salvageValue, traderBonusSlots } from '../content/economy';
+import {
+	SCRAP_RULES,
+	DATA_RULES,
+	reputationPriceFactor,
+	riskPriceFactor,
+	cityBarterFee,
+	salvageValue,
+	traderBonusSlots,
+} from '../content/economy';
 
 /** Сохраняемая часть экономики забега. */
 export interface EconomySnapshot {
@@ -79,6 +87,23 @@ export class EconomyService {
 	/** Скидка города (0..0.25) для окон. */
 	getDiscount(): number {
 		return 1 - reputationPriceFactor(this.reputationAmount);
+	}
+
+	/**
+	 * Военный сбор города за шаг угрозы (0..0.3) для подписей в окнах.
+	 * @param threat - Текущий шаг угрозы
+	 */
+	getThreatSurcharge(threat: number): number {
+		return riskPriceFactor(threat) - 1;
+	}
+
+	/**
+	 * Пошлина города за бартер с учётом угрозы и репутации.
+	 * @param item - Предмет с прилавка
+	 * @param threat - Текущий шаг угрозы
+	 */
+	barterFee(item: Item, threat: number): number {
+		return cityBarterFee(item, this.reputationAmount, threat);
 	}
 
 	/** Дополнительные места на прилавке городского торговца (0..2). */
@@ -180,17 +205,19 @@ export class EconomyService {
 	}
 
 	/**
-	 * Цена ремонта недостающего здоровья.
+	 * Цена ремонта недостающего здоровья с военным сбором за угрозу.
 	 * @param missingHp - Сколько HP не хватает
+	 * @param threat - Текущий шаг угрозы (0 — без сбора)
 	 * @returns Цена в ломе (0, если ремонт не нужен)
 	 */
-	repairCost(missingHp: number): number {
+	repairCost(missingHp: number, threat = 0): number {
 		if (missingHp <= 0) return 0;
 		return Math.max(
 			SCRAP_RULES.minRepairCost,
 			Math.ceil(
 				missingHp *
 					SCRAP_RULES.repairPerHp *
+					riskPriceFactor(threat) *
 					reputationPriceFactor(this.reputationAmount)
 			)
 		);
@@ -199,12 +226,13 @@ export class EconomyService {
 	/**
 	 * Полностью ремонтирует тело за лом.
 	 * @param actor - Управляемое тело
+	 * @param threat - Текущий шаг угрозы (влияет на цену)
 	 * @returns Потраченный лом (0 — ремонт не понадобился или не хватило)
 	 */
-	repair(actor: Entity): number {
+	repair(actor: Entity, threat = 0): number {
 		if (actor.isDead()) return 0;
 		const missing = actor.maxHP - actor.getHP();
-		const cost = this.repairCost(missing);
+		const cost = this.repairCost(missing, threat);
 		if (cost <= 0 || !this.spendScrap(cost)) return 0;
 		actor.heal(missing);
 		return cost;
@@ -218,11 +246,15 @@ export class EconomyService {
 		);
 	}
 
-	/** Цена следующего укрепления корпуса. */
-	reinforceCost(): number {
+	/**
+	 * Цена следующего укрепления корпуса.
+	 * @param threat - Текущий шаг угрозы (влияет на цену)
+	 */
+	reinforceCost(threat = 0): number {
 		return Math.round(
 			(SCRAP_RULES.reinforceBaseCost +
 				SCRAP_RULES.reinforceStepCost * this.upgradeCount) *
+				riskPriceFactor(threat) *
 				reputationPriceFactor(this.reputationAmount)
 		);
 	}
@@ -231,11 +263,12 @@ export class EconomyService {
 	 * Укрепляет корпус: постоянный прирост максимального HP за лом.
 	 * Цена растёт с каждым купленным укреплением.
 	 * @param actor - Управляемое тело
+	 * @param threat - Текущий шаг угрозы (влияет на цену)
 	 * @returns Потраченный лом (0 — не хватило)
 	 */
-	reinforce(actor: Entity): number {
+	reinforce(actor: Entity, threat = 0): number {
 		if (actor.isDead()) return 0;
-		const cost = this.reinforceCost();
+		const cost = this.reinforceCost(threat);
 		if (!this.spendScrap(cost)) return 0;
 		const gain = this.reinforceGain(actor);
 		actor.maxHP += gain;
