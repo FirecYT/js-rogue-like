@@ -1,110 +1,205 @@
 import { describe, expect, it } from 'vitest';
-import { computeTouchMetrics } from '../src/components/TouchControls';
+import {
+	computeTouchMetrics,
+	cycleChipSlot,
+	resolveChipSlot,
+	type TouchChipSlot,
+	type TouchMetrics,
+} from '../src/components/TouchControls';
 import MouseInput from '../src/components/MouseInput';
 
-/** Расстояние от центра круга до ближайшей точки прямоугольника. */
-function distanceToRect(
-	circleX: number,
-	circleY: number,
-	rect: { x: number; y: number; width: number; height: number }
+/** Расстояние между центрами двух кругов. */
+function distance(
+	a: { centerX: number; centerY: number },
+	b: { centerX: number; centerY: number }
 ): number {
-	const nearestX = Math.max(rect.x, Math.min(circleX, rect.x + rect.width));
-	const nearestY = Math.max(rect.y, Math.min(circleY, rect.y + rect.height));
-	return Math.hypot(circleX - nearestX, circleY - nearestY);
+	return Math.hypot(a.centerX - b.centerX, a.centerY - b.centerY);
+}
+
+/** Кнопки, у которых не должно быть наложений. */
+function actionCircles(metrics: TouchMetrics) {
+	return [
+		metrics.dashButton,
+		metrics.chipButton,
+		metrics.bagButton,
+	];
 }
 
 describe('computeTouchMetrics', () => {
-	it('держит стики и кнопки в границах портретного экрана', () => {
+	it('держит управление в границах портретного экрана', () => {
 		const metrics = computeTouchMetrics(390, 844);
 
-		expect(
-			metrics.leftStick.centerX - metrics.leftStick.radius
-		).toBeGreaterThan(0);
-		expect(
-			metrics.rightStick.centerX + metrics.rightStick.radius
-		).toBeLessThan(390);
-		expect(
-			metrics.leftStick.centerY + metrics.leftStick.radius
-		).toBeLessThan(844);
-		for (const button of metrics.actionButtons) {
-			expect(button.x).toBeGreaterThanOrEqual(0);
-			expect(button.x + button.width).toBeLessThanOrEqual(390);
-			expect(button.y + button.height).toBeLessThanOrEqual(844);
-			expect(button.y).toBeGreaterThan(0);
+		for (const circle of [
+			metrics.firePad,
+			...actionCircles(metrics),
+		]) {
+			expect(circle.centerX - circle.radius).toBeGreaterThanOrEqual(0);
+			expect(circle.centerX + circle.radius).toBeLessThanOrEqual(390);
+			expect(circle.centerY - circle.radius).toBeGreaterThan(0);
+			expect(circle.centerY + circle.radius).toBeLessThanOrEqual(844);
 		}
-		expect(metrics.inset).toBeGreaterThan(0);
-		expect(844 - metrics.inset).toBeLessThan(metrics.leftStick.centerY);
-	});
 
-	it('в ландшафте ставит сетку кнопок между стиками', () => {
-		const metrics = computeTouchMetrics(844, 390);
-
-		for (const button of metrics.actionButtons) {
-			expect(
-				distanceToRect(
-					metrics.leftStick.centerX,
-					metrics.leftStick.centerY,
-					button
-				)
-			).toBeGreaterThan(metrics.leftStick.radius);
-			expect(
-				distanceToRect(
-					metrics.rightStick.centerX,
-					metrics.rightStick.centerY,
-					button
-				)
-			).toBeGreaterThan(metrics.rightStick.radius);
-		}
-	});
-
-	it('на узком экране поднимает кнопки над стиками', () => {
-		const metrics = computeTouchMetrics(390, 390);
-		const stickTop = metrics.leftStick.centerY - metrics.leftStick.radius;
-		const actionsBottom = Math.max(
-			...metrics.actionButtons.map((button) => button.y + button.height)
+		expect(metrics.pauseButton.x).toBeGreaterThanOrEqual(0);
+		expect(
+			metrics.pauseButton.x + metrics.pauseButton.width
+		).toBeLessThanOrEqual(390);
+		expect(metrics.pauseButton.y + metrics.pauseButton.height).toBeLessThan(
+			metrics.firePad.centerY
 		);
 
-		expect(actionsBottom).toBeLessThan(stickTop);
+		expect(metrics.interactButton.x).toBeGreaterThanOrEqual(0);
+		expect(
+			metrics.interactButton.x + metrics.interactButton.width
+		).toBeLessThanOrEqual(390);
+		expect(metrics.interactButton.y).toBeGreaterThan(0);
+
+		expect(metrics.inset).toBeGreaterThan(0);
+		expect(metrics.inset).toBeLessThan(844);
 	});
 
-	it('не выпускает сетку действий за экран при любом размере', () => {
+	it('ставит пад справа внизу, а рывок, чип и сумку — дугой', () => {
+		const metrics = computeTouchMetrics(390, 844);
+
+		expect(metrics.firePad.centerX).toBeGreaterThan(390 / 2);
+		expect(metrics.firePad.centerY).toBeGreaterThan(844 / 2);
+
+		expect(metrics.dashButton.centerY).toBeLessThan(
+			metrics.firePad.centerY - metrics.firePad.radius
+		);
+		expect(metrics.chipButton.centerX).toBeLessThan(
+			metrics.firePad.centerX - metrics.firePad.radius
+		);
+		expect(metrics.bagButton.centerY).toBeGreaterThan(
+			metrics.chipButton.centerY
+		);
+		expect(metrics.bagButton.centerX).toBeCloseTo(
+			metrics.chipButton.centerX
+		);
+	});
+
+	it('не накладывает кнопки дуги друг на друга и на пад', () => {
 		for (const [width, height] of [
-			[320, 480],
 			[390, 844],
-			[667, 375],
+			[320, 480],
+			[430, 932],
+			[844, 390],
+		]) {
+			const metrics = computeTouchMetrics(width, height);
+			const circles = [metrics.firePad, ...actionCircles(metrics)];
+			for (let i = 0; i < circles.length; i++) {
+				for (let j = i + 1; j < circles.length; j++) {
+					expect(distance(circles[i], circles[j])).toBeGreaterThan(
+						circles[i].radius + circles[j].radius
+					);
+				}
+			}
+		}
+	});
+
+	it('укладывает панель выбора чипа и пять слотов в экран', () => {
+		for (const [width, height] of [
+			[390, 844],
+			[320, 480],
 			[844, 390],
 			[1280, 720],
 		]) {
 			const metrics = computeTouchMetrics(width, height);
-			for (const button of metrics.actionButtons) {
-				expect(button.x).toBeGreaterThanOrEqual(0);
-				expect(button.y).toBeGreaterThanOrEqual(0);
-				expect(button.x + button.width).toBeLessThanOrEqual(width);
-				expect(button.y + button.height).toBeLessThanOrEqual(height);
+			const panel = metrics.pickerPanel;
+
+			expect(panel.x).toBeGreaterThanOrEqual(0);
+			expect(panel.y).toBeGreaterThanOrEqual(0);
+			expect(panel.x + panel.width).toBeLessThanOrEqual(width);
+			expect(panel.y + panel.height).toBeLessThanOrEqual(height);
+			expect(metrics.pickerSlots).toHaveLength(5);
+			for (const slot of metrics.pickerSlots) {
+				expect(slot.x).toBeGreaterThanOrEqual(panel.x);
+				expect(slot.y).toBeGreaterThanOrEqual(panel.y);
+				expect(slot.x + slot.width).toBeLessThanOrEqual(
+					panel.x + panel.width
+				);
+				expect(slot.y + slot.height).toBeLessThanOrEqual(
+					panel.y + panel.height
+				);
 			}
-			expect(
-				metrics.pauseButton.x + metrics.pauseButton.width
-			).toBeLessThanOrEqual(width);
-			expect(metrics.inset).toBeLessThanOrEqual(height);
 		}
 	});
 
-	it('рисует по кнопке на каждое действие и не пересекает их', () => {
+	it('держит панель выбора над дугой и не пересекает рывок', () => {
 		const metrics = computeTouchMetrics(390, 844);
-		expect(metrics.actionButtons).toHaveLength(8);
+		expect(metrics.pickerPanel.y + metrics.pickerPanel.height).toBeLessThanOrEqual(
+			metrics.dashButton.centerY - metrics.dashButton.radius
+		);
+	});
 
-		for (let i = 0; i < metrics.actionButtons.length; i++) {
-			for (let j = i + 1; j < metrics.actionButtons.length; j++) {
-				const a = metrics.actionButtons[i];
-				const b = metrics.actionButtons[j];
-				const overlap =
-					a.x < b.x + b.width &&
-					a.x + a.width > b.x &&
-					a.y < b.y + b.height &&
-					a.y + a.height > b.y;
-				expect(overlap).toBe(false);
-			}
-		}
+	it('оставляет стик движения в левой половине экрана', () => {
+		const metrics = computeTouchMetrics(390, 844);
+		expect(metrics.moveZone.x).toBe(0);
+		expect(metrics.moveZone.width).toBeLessThanOrEqual(390 / 2);
+		expect(metrics.moveZone.y).toBeGreaterThan(0);
+		expect(metrics.moveZone.y + metrics.moveZone.height).toBe(844);
+	});
+
+	it('поднимает HUD выше управления и ещё выше при видимой кнопке E', () => {
+		const idle = computeTouchMetrics(390, 844, false);
+		const interact = computeTouchMetrics(390, 844, true);
+
+		expect(844 - idle.inset).toBeCloseTo(
+			idle.dashButton.centerY - idle.dashButton.radius
+		);
+		expect(interact.inset).toBeGreaterThan(idle.inset);
+		expect(844 - interact.inset).toBeCloseTo(interact.interactButton.y);
+	});
+
+	it('масштабирует радиус стика и кнопок под экран', () => {
+		const small = computeTouchMetrics(320, 480);
+		const large = computeTouchMetrics(1280, 720);
+
+		expect(small.stickRadius).toBeGreaterThanOrEqual(44);
+		expect(large.stickRadius).toBeLessThanOrEqual(58);
+		expect(small.edge).toBeLessThan(large.edge);
+	});
+});
+
+describe('cycleChipSlot', () => {
+	const filled = (indexes: number[]): (TouchChipSlot | null)[] =>
+		[0, 1, 2, 3, 4].map((index) =>
+			indexes.includes(index)
+				? { name: `chip${index}`, ready: true }
+				: null
+		);
+
+	it('перебирает только занятые слоты по кругу', () => {
+		const slots = filled([0, 2, 4]);
+		expect(cycleChipSlot(slots, 0, 1)).toBe(2);
+		expect(cycleChipSlot(slots, 2, 1)).toBe(4);
+		expect(cycleChipSlot(slots, 4, 1)).toBe(0);
+		expect(cycleChipSlot(slots, 0, -1)).toBe(4);
+	});
+
+	it('возвращает первый занятый слот, если текущий пуст', () => {
+		const slots = filled([1, 3]);
+		expect(cycleChipSlot(slots, 4, 1)).toBe(1);
+		expect(cycleChipSlot(slots, 4, -1)).toBe(1);
+	});
+
+	it('без чипов остаётся на нулевом слоте', () => {
+		expect(cycleChipSlot(filled([]), 3, 1)).toBe(0);
+	});
+});
+
+describe('resolveChipSlot', () => {
+	const slots = [null, { name: 'щит', ready: true }, null, null, null];
+
+	it('сохраняет текущий слот, если он занят', () => {
+		expect(resolveChipSlot(slots, 1)).toBe(1);
+	});
+
+	it('переключается на первый занятый, если текущий опустел', () => {
+		expect(resolveChipSlot(slots, 4)).toBe(1);
+	});
+
+	it('без чипов оставляет нулевой слот', () => {
+		expect(resolveChipSlot([null, null, null, null, null], 3)).toBe(0);
 	});
 });
 

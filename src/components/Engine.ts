@@ -16,6 +16,9 @@ export default class Engine {
 	/** Обработчик ресайза окна (снимается в dispose). */
 	private readonly onWindowResize = (): void => this.resize();
 
+	/** Видимая область браузера: адресная строка и панели меняют её высоту. */
+	private readonly viewport = window.visualViewport;
+
 	/**
 	 * @param canvas - Элемент canvas для отрисовки
 	 */
@@ -28,12 +31,25 @@ export default class Engine {
 		this.context = context;
 		this.resize();
 		window.addEventListener('resize', this.onWindowResize);
+		this.viewport?.addEventListener('resize', this.onWindowResize);
+		this.viewport?.addEventListener('scroll', this.onWindowResize);
 	}
 
 	/**
-	 * Подгоняет размер канваса под окно/родителя (ресайз окна и фуллскрин).
+	 * Подгоняет размер канваса под видимую область браузера (ресайз окна,
+	 * появление адресной строки, фуллскрин, поворот экрана).
+	 *
+	 * Высота страницы задаётся через `--app-height` от `visualViewport`:
+	 * на телефоне `100vh` больше видимой области, из-за чего нижний край
+	 * канваса и сенсорные кнопки уезжали под системную панель.
 	 */
 	resize(): void {
+		if (this.viewport) {
+			document.documentElement.style.setProperty(
+				'--app-height',
+				`${Math.round(this.viewport.height)}px`
+			);
+		}
 		const fullscreen = document.fullscreenElement !== null;
 		this.canvas.width = fullscreen
 			? document.body.clientWidth
@@ -106,6 +122,8 @@ export default class Engine {
 	 */
 	dispose(): void {
 		window.removeEventListener('resize', this.onWindowResize);
+		this.viewport?.removeEventListener('resize', this.onWindowResize);
+		this.viewport?.removeEventListener('scroll', this.onWindowResize);
 		this.images.clear();
 		this.imageLoadingPromises.clear();
 	}

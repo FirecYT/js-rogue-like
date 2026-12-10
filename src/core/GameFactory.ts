@@ -807,11 +807,35 @@ export class GameFactory {
 			isGameplay: () =>
 				flow.state === 'playing' &&
 				screenManager.getTopWindow() === null,
+			getInteractPrompt: () => {
+				const pickup = pickupSystem.getPickupInRange();
+				if (pickup && !pickup.isDead()) {
+					return `Подобрать: ${pickup.item.name}`;
+				}
+				const target = interactSystem.getInteractInRange();
+				if (target && !target.isDead()) return target.interactLabel;
+				return null;
+			},
+			getChipSlots: () => {
+				const body = getControlled();
+				return body.inventory.chips.map((chip, index) =>
+					chip
+						? {
+								name: chip.name,
+								ready: body.inventory.isChipReady(index),
+							}
+						: null
+				);
+			},
 		});
 		// Подсказки HUD не прячутся под сенсорными кнопками.
 		screenManager
 			.getHud()
 			.setControlInsetGetter(() => touch.getControlsInset());
+		// В тач-режиме E рисует сам слой управления, текстовые подсказки лишние.
+		screenManager
+			.getHud()
+			.setTouchControlsActiveGetter(() => touch.getControlsInset() > 0);
 		// Отладочные хуки для смоук-тестов UI (меню, пауза, журнал).
 		// Полигон и ?debug: в обычном забеге глобальный __debug не нужен.
 		if (isDebugHooksEnabled()) {

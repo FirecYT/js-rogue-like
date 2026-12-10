@@ -126,6 +126,8 @@ export class HudScreen extends Component {
 	private getHazardHint: (() => string | null) | null = null;
 	private readonly hazardHintLabel = new Label('');
 	private readonly statusStrip = new StatusStrip();
+	/** В тач-режиме подсказки E рисует сенсорный слой, а не HUD. */
+	private isTouchControlsActive: (() => boolean) | null = null;
 	private scrapGetter: (() => number) | null = null;
 	private dataGetter: (() => number) | null = null;
 	private threatGetter: (() => number) | null = null;
@@ -182,6 +184,15 @@ export class HudScreen extends Component {
 	 */
 	setControlInsetGetter(getter: () => number): void {
 		this.getControlInset = getter;
+	}
+
+	/**
+	 * Устанавливает источник признака «сенсорный слой активен».
+	 * Тогда [E]-подсказки рисует сам слой, а HUD их не дублирует.
+	 * @param getter - Функция, возвращающая true, если тач-управление на экране
+	 */
+	setTouchControlsActiveGetter(getter: () => boolean): void {
+		this.isTouchControlsActive = getter;
 	}
 
 	/**
@@ -514,11 +525,12 @@ export class HudScreen extends Component {
 
 		// Подсказки не должны прятаться под сенсорными кнопками: при активном
 		// таче поднимаем их над зоной стиков и действий.
+		const touchControls = this.isTouchControlsActive?.() ?? false;
 		const inset = this.getControlInset?.() ?? 0;
 		const hintBottom = this.engine.canvas.height - inset;
 		const hintOffset = inset > 0 ? HINT_TOUCH_OFFSET : HINT_BOTTOM_OFFSET;
 
-		const pickup = this.getPickupInRange?.();
+		const pickup = touchControls ? null : this.getPickupInRange?.();
 		if (pickup && !pickup.isDead()) {
 			this.pickupHintLabel.x = Math.floor(
 				this.engine.canvas.width / 2 - this.pickupHintLabel.width / 2
@@ -527,7 +539,7 @@ export class HudScreen extends Component {
 			this.pickupHintLabel.render(ctx, 0, 0);
 		}
 
-		const target = this.getInteractInRange?.();
+		const target = touchControls ? null : this.getInteractInRange?.();
 		if (target && !target.isDead()) {
 			this.interactHintLabel.setText(`[E] ${target.interactLabel}`);
 			this.interactHintLabel.x = Math.floor(
