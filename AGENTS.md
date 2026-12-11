@@ -51,6 +51,17 @@ npm run build
 - `tests/` — vitest, окружение `node`. UI-тесты не создают `Label`/`Button`
   без `document`: используйте простые `Component`-заглушки.
 
+## OpenCode
+
+- `opencode.jsonc` — права на команды и инструкции. Пуш, тег, релиз,
+  публикация вики и отправка в Telegram спрашивают подтверждение.
+- `.opencode/skills/` — `touch-smoke` (мобильный смоук), `devlog` (пост в
+  канал), `add-content` (новый контент по реестрам).
+- `.opencode/agents/` — `spec-writer` (только `docs/specs/`), `reviewer`
+  (read-only), `researcher` (внешние источники), `qa` (браузер, без правок).
+- `docs/specs/` — намерение и критерии: `README.md` с шаблоном,
+  `_template.md` и `versions.md` со статусами по файлам.
+
 ## Правила контента
 
 1. **Новый предмет**: класс → запись в `ITEM_DEFINITIONS`
@@ -214,3 +225,5 @@ npm run build
 4. `npm run build` — собирается.
 5. Для контента: запись в реестре, лут/спавн, описание, техстроки.
 6. `docs/PLAN.md` обновлён, если пункт закрыт.
+7. Затронутые числа и поведение отражены в `docs/wiki/` и, если менялось
+   намерение, в `docs/specs/`.

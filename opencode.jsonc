@@ -1,0 +1,35 @@
+{
+	"$schema": "https://opencode.ai/config.json",
+
+	// AGENTS.md OpenCode читает сам; здесь — только договор версий и релизов.
+	"instructions": ["docs/process/versioning.md"],
+
+	// Порядок правил важен: побеждает последнее совпадение.
+	// Поэтому широкое правило идёт первым, исключения — после него.
+	"permissions": [
+		{ "action": "shell", "resource": "*", "effect": "ask" },
+
+		// Чтение состояния репозитория.
+		{ "action": "shell", "resource": "git status *", "effect": "allow" },
+		{ "action": "shell", "resource": "git diff *", "effect": "allow" },
+		{ "action": "shell", "resource": "git log *", "effect": "allow" },
+		{ "action": "shell", "resource": "git show *", "effect": "allow" },
+		{ "action": "shell", "resource": "git add *", "effect": "allow" },
+		{ "action": "shell", "resource": "git commit *", "effect": "allow" },
+
+		// Проверки из Definition of done.
+		{ "action": "shell", "resource": "npm test *", "effect": "allow" },
+		{ "action": "shell", "resource": "npx tsc --noEmit *", "effect": "allow" },
+		{ "action": "shell", "resource": "npm run lint *", "effect": "allow" },
+		{ "action": "shell", "resource": "npm run build *", "effect": "allow" },
+		{ "action": "shell", "resource": "npm run build:dev *", "effect": "allow" },
+		{ "action": "shell", "resource": "npm run serve *", "effect": "allow" },
+
+		// Публикация наружу — только с подтверждения пользователя.
+		{ "action": "shell", "resource": "git push *", "effect": "ask" },
+		{ "action": "shell", "resource": "git tag *", "effect": "ask" },
+		{ "action": "shell", "resource": "npm run release:*", "effect": "ask" },
+		{ "action": "shell", "resource": "npm run wiki:publish *", "effect": "ask" },
+		{ "action": "shell", "resource": "*telegram*", "effect": "ask" }
+	]
+}
