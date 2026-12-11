@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Ставит снапшот или стабильный релиз по договору из VERSIONING.md.
+ * Ставит снапшот или стабильный релиз по договору из docs/process/versioning.md.
  *
  *   npm run release:snapshot
  *   npm run release:snapshot -- --dry-run

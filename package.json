@@ -11,6 +11,7 @@
     "package": "node scripts/package-release.js",
     "release:snapshot": "node scripts/release.js snapshot",
     "release:stable": "node scripts/release.js stable",
+    "wiki:publish": "node scripts/wiki-publish.js",
     "watch": "webpack --watch --progress",
     "serve": "node serve.js",
     "lint": "eslint \"src/**/*.ts\"",
