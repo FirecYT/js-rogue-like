@@ -185,7 +185,7 @@ export const ITEM_DEFINITIONS: Record<string, ItemJournalDefinition> = {
 	mod_damage_mult: {
 		id: 'mod_damage_mult',
 		kind: 'modifier',
-		name: 'Множитель урона',
+		name: 'Урон ×2',
 		description:
 			'Компрессор заряда: умножает урон снаряда на коэффициент. Любимец тех, кто сначала стреляет, потом считает.',
 		factory: () => new DamageMultModifier(),
@@ -209,7 +209,7 @@ export const ITEM_DEFINITIONS: Record<string, ItemJournalDefinition> = {
 	mod_multicast: {
 		id: 'mod_multicast',
 		kind: 'modifier',
-		name: 'Мультивыстрел',
+		name: 'Мультикаст ×2',
 		description:
 			'Разветвитель казённой части: одно нажатие — несколько снарядов с веером расхождения. Расход патронов не комментируем.',
 		factory: () => new MulticastModifier(2, 0.3),
@@ -217,7 +217,7 @@ export const ITEM_DEFINITIONS: Record<string, ItemJournalDefinition> = {
 	mod_explosive_end: {
 		id: 'mod_explosive_end',
 		kind: 'modifier',
-		name: 'Разрывной финал',
+		name: 'Разрывной снаряд',
 		description:
 			'Контактный детонатор: снаряд завершает путь вспышкой по площади. Держите дистанцию — свою, а не чужую.',
 		factory: () => new ExplosiveEndModifier(),
@@ -409,7 +409,7 @@ export const ITEM_DEFINITIONS: Record<string, ItemJournalDefinition> = {
 	rebirth: {
 		id: 'rebirth',
 		kind: 'chip',
-		name: 'Rebirth',
+		name: 'Перерождение',
 		description:
 			'Чип переноса сознания: при смерти тела сознание переезжает в ближайшего живого носителя. Юридически это всё ещё вы. Почти.',
 		factory: () => new RebirthChip(),
