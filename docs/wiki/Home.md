@@ -52,11 +52,18 @@
 | [Экономика](https://github.com/FirecYT/js-rogue-like/wiki/Экономика) | Цены, пошлины, репутация, ремонт и укрепление |
 | [Угроза и осада](https://github.com/FirecYT/js-rogue-like/wiki/Угроза-и-осада) | Шаги угрозы, элиты, глубина, подготовка города |
 | [Статусы](https://github.com/FirecYT/js-rogue-like/wiki/Статусы) | Горение, заморозка, шок, коррозия, метка, разгон |
+| [Снаряды](https://github.com/FirecYT/js-rogue-like/wiki/Снаряды) | Скорость, время жизни, хитбокс и правила попадания |
 | [Оружие](https://github.com/FirecYT/js-rogue-like/wiki/Оружие) | Урон, темп, снаряды, перегрев и боезапас |
 | [Чипы](https://github.com/FirecYT/js-rogue-like/wiki/Чипы) | Активные способности и их перезарядка |
 | [Модификаторы](https://github.com/FirecYT/js-rogue-like/wiki/Модификаторы) | Эффекты модификаторов и совместимость |
+| [Фракции](https://github.com/FirecYT/js-rogue-like/wiki/Фракции) | Кланы, матрица вражды и выбор цели |
 | [Враги](https://github.com/FirecYT/js-rogue-like/wiki/Враги) | HP, урон, поведение, элитные варианты |
 | [Смотритель](https://github.com/FirecYT/js-rogue-like/wiki/Смотритель) | Босс бункера: фазы, пилоны, окно уязвимости |
+| [Ржавый червь](https://github.com/FirecYT/js-rogue-like/wiki/Ржавый-червь) | Босс алтаря червя: сегменты, залпы, «Перерождение» |
+| [Кристальный змей](https://github.com/FirecYT/js-rogue-like/wiki/Кристальный-змей) | Босс кристальных залов: волна, плазма, «Синусоида» |
+| [Иней-мать](https://github.com/FirecYT/js-rogue-like/wiki/Иней-мать) | Босс ледяных полей: кайтер, свита, «Криозаряд» |
+| [Стеклянный страж](https://github.com/FirecYT/js-rogue-like/wiki/Стеклянный-страж) | Босс стеклянной равнины: 3 фазы лучей, «Расщепление» |
+| [Скрепный тиран](https://github.com/FirecYT/js-rogue-like/wiki/Скрепный-тиран) | Босс пепельных пустошей: ракеты, «Разрывной снаряд» |
 | [Лут и лом](https://github.com/FirecYT/js-rogue-like/wiki/Лут-и-лом) | Тайники, схроны, разбор, награды боссов |
 | [Журнал и лор](https://github.com/FirecYT/js-rogue-like/wiki/Журнал-и-лор) | Записи журнала, фрагменты, Источник |
 
