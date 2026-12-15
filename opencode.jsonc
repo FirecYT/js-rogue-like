@@ -1,8 +1,8 @@
 {
 	"$schema": "https://opencode.ai/config.json",
 
-	// AGENTS.md OpenCode читает сам; здесь — только договор версий и релизов.
-	"instructions": ["docs/process/versioning.md"],
+	// AGENTS.md OpenCode читает сам; здесь — договор версий и спеки слоя.
+	"instructions": ["docs/process/versioning.md", "docs/specs/*.md"],
 
 	// Порядок правил важен: побеждает последнее совпадение.
 	// Поэтому широкое правило идёт первым, исключения — после него.
