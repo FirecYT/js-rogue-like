@@ -50,10 +50,13 @@ describe('Перерождение', () => {
 		body.controller = dummyController;
 		// Неуязвимость прежнего хозяина (например, босс в закрытой фазе)
 		// не должна переезжать к игроку.
+		// До вселения тело уже получало урон: новая жизнь не наследует причину.
+		body.takeDamage(5, { kind: 'explosion' });
+		expect(body.lastDamage).not.toBeNull();
 		body.invulnerable = true;
 		world.spawn(body);
 
-		player.takeDamage(999999);
+		player.takeDamage(999999, { kind: 'projectile' });
 
 		expect(switchService.getCurrentControlled()).toBe(body);
 		expect(body.team).toBe('player');
@@ -61,6 +64,9 @@ describe('Перерождение', () => {
 		expect(body.invulnerable).toBe(false);
 		// Чип израсходован телом, из которого ушли
 		expect(player.inventory.chips[0]).toBeNull();
+		// Запись урона принадлежит прежнему телу, новое начинает чисто.
+		expect(player.lastDamage?.kind).toBe('projectile');
+		expect(body.lastDamage).toBeNull();
 	});
 
 	it('смерть чужого тела с чипом не переключает управление', () => {
@@ -71,7 +77,7 @@ describe('Перерождение', () => {
 		boss.inventory.installChip(new RebirthChip(), 0);
 		world.spawn(boss);
 
-		boss.takeDamage(999999);
+		boss.takeDamage(999999, { kind: 'projectile' });
 
 		expect(switchService.getCurrentControlled()).toBe(player);
 	});
@@ -79,7 +85,7 @@ describe('Перерождение', () => {
 	it('без врагов рядом смерть остаётся смертью', () => {
 		const { player, switchService } = setup();
 
-		player.takeDamage(999999);
+		player.takeDamage(999999, { kind: 'projectile' });
 
 		expect(switchService.getCurrentControlled()).toBe(player);
 	});

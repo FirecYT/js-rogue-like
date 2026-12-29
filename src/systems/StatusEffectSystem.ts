@@ -60,7 +60,11 @@ export class StatusEffectSystem implements ISystem {
 			if (id === 'burn') {
 				entity.takeDamage(
 					definition.damagePerTick * instance.stacks * instance.power,
-					instance.source ?? undefined
+					{
+						kind: 'status',
+						statusId: id,
+						attacker: instance.source,
+					}
 				);
 			} else if (id === 'shock') {
 				this.applyShock(entity, id, instance.stacks);
@@ -82,7 +86,11 @@ export class StatusEffectSystem implements ISystem {
 		const definition = STATUS_DEFINITIONS[id];
 		const source = entity.statuses.get(id)?.source ?? entity;
 		const damage = definition.damagePerTick * stacks;
-		entity.takeDamage(damage, source);
+		entity.takeDamage(damage, {
+			kind: 'status',
+			statusId: id,
+			attacker: source,
+		});
 
 		const targets = this.spatial
 			.queryCircle(entity.x, entity.y, SHOCK_CHAIN_RADIUS)
@@ -97,7 +105,11 @@ export class StatusEffectSystem implements ISystem {
 
 		for (const target of targets) {
 			// Цепь слабее источника и не накладывает шок рекурсивно.
-			target.takeDamage(damage * 0.5, source);
+			target.takeDamage(damage * 0.5, {
+				kind: 'status',
+				statusId: id,
+				attacker: source,
+			});
 		}
 	}
 

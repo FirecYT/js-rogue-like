@@ -3,6 +3,7 @@ import { Crosshair } from '../ui/components/Crosshair';
 import Keyboard from '../components/Keyboard';
 import { PauseWindow } from '../ui/windows/PauseWindow';
 import { RunResultsWindow } from '../ui/windows/RunResultsWindow';
+import { advanceSimTick } from './SimClock';
 
 /**
  * Главный класс игры: игровой цикл с фиксированным шагом и оркестрация
@@ -129,18 +130,22 @@ export class Game {
 		camera.follow(controlled);
 		worldService.update(controlled.x, controlled.y);
 
+		const stepSimulation = (): void => {
+			advanceSimTick();
+			systemManager.update();
+		};
 		if (screenManager.isGamePaused()) {
 			systemManager.updateWhilePaused();
 		} else if (this.ctx.timeControl.frozen) {
 			// Заморозка песочницы: мир стоит, но окна и F9 продолжают работать.
 			const step = this.ctx.timeControl.consumeStep();
 			if (step && !frozen) {
-				systemManager.update();
+				stepSimulation();
 			} else {
 				systemManager.updateWhilePaused();
 			}
 		} else if (!frozen) {
-			systemManager.update();
+			stepSimulation();
 		}
 
 		screenManager.update();
@@ -176,7 +181,9 @@ export class Game {
 			} else {
 				flow.state = 'ended';
 				this.ctx.stats.endRun(true);
-				screenManager.openWindow(this.ctx.createResultsWindow());
+				screenManager.openWindow(
+					this.ctx.createResultsWindow(currentControlled)
+				);
 			}
 		}
 

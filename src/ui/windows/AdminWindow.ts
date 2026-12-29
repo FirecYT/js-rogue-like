@@ -364,7 +364,7 @@ export class AdminWindow extends Window {
 		layout.addChild(info);
 
 		layout.addChild(this.stepperRow(`HP: ${Math.ceil(e.getHP())}`,
-			() => e.setHP(e.getHP() - 25),
+			() => e.takeDamage(25, { kind: 'debug' }),
 			() => e.setHP(e.getHP() + 25)));
 		layout.addChild(this.stepperRow(`Макс. HP: ${e.maxHP}`,
 			() => {
@@ -403,7 +403,7 @@ export class AdminWindow extends Window {
 		}));
 		actions.addChild(this.button('Убить', () => {
 			e.invulnerable = false;
-			e.takeDamage(999999);
+			e.takeDamage(999999, { kind: 'debug' });
 			this.status('Цель убита.');
 		}));
 		actions.addChild(this.button('Цель ко мне', () => {
@@ -848,7 +848,7 @@ export class AdminWindow extends Window {
 						e.definition.journal === 'enemy');
 				if (!isEnemy) continue;
 				e.invulnerable = false;
-				e.takeDamage(999999);
+				e.takeDamage(999999, { kind: 'debug' });
 				killed++;
 			}
 			this.status(`Убито врагов: ${killed}.`);

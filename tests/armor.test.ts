@@ -8,10 +8,10 @@ describe('Броня', () => {
 		body.armor = 5;
 		const hp = body.getHP();
 
-		body.takeDamage(3);
+		body.takeDamage(3, { kind: 'projectile' });
 		expect(hp - body.getHP()).toBe(1);
 
-		body.takeDamage(12);
+		body.takeDamage(12, { kind: 'projectile' });
 		expect(hp - body.getHP()).toBe(8);
 	});
 });

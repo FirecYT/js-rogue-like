@@ -54,7 +54,7 @@ describe('Триггеры модификаторов', () => {
 	it('убийство лечит носителя', () => {
 		system = new TriggerSystem(() => {});
 		const player = withWeapon(new KillHealModifier());
-		player.takeDamage(50);
+		player.takeDamage(50, { kind: 'projectile' });
 		const before = player.getHP();
 		const victim = new Player(100, 0);
 

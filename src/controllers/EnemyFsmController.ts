@@ -484,7 +484,7 @@ export class EnemyFsmController implements IController {
 				)
 			);
 		}
-		entity.takeDamage(999999);
+		entity.takeDamage(999999, { kind: 'selfDestruct' });
 	}
 
 	/** Стрельба по цели при линии видимости и готовности оружия. */

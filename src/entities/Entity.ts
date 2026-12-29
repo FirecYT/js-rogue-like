@@ -3,6 +3,8 @@ import { Inventory } from '../components/Inventory';
 import { eventBus } from '../events/EventBus';
 import type { Team } from '../types/Team';
 import type { FactionId } from '../content/factions';
+import type { DamageInfo, DamageRecord } from '../combat/Damage';
+import { getSimTick } from '../core/SimClock';
 import {
 	applyStatus as applyStatusTo,
 	statusDamageTakenFactor,
@@ -74,6 +76,11 @@ export default abstract class Entity extends GameObject {
 	public spawnY: number;
 	/** Кто нанёс последний урон (аггро FSM-врагов по атакующему). */
 	public lastAttacker: Entity | null = null;
+	/**
+	 * Последний полученный урон: канал, атакующий и фактическая величина.
+	 * Не сохраняется в сейв; нужен экрану итогов для причины смерти.
+	 */
+	public lastDamage: DamageRecord | null = null;
 
 	/**
 	 * @param x - Мировая координата X
@@ -89,27 +96,39 @@ export default abstract class Entity extends GameObject {
 
 	/**
 	 * Наносит урон сущности; при смерти испускает entityKilled (если есть атакующий) и entityDied.
+	 * Канал урона обязателен и пишется в `lastDamage` вместе с фактическим уроном.
 	 * @param damage - Количество урона
-	 * @param attacker - Сущность, нанёсшая урон (опционально)
+	 * @param info - Канал урона и необязательный атакующий
 	 */
-	takeDamage(damage: number, attacker?: Entity): void {
+	takeDamage(damage: number, info: DamageInfo): void {
 		if (this.isDead() || this.invulnerable) return;
+		const attacker = info.attacker ?? null;
 		if (attacker) this.lastAttacker = attacker;
+		const nonFinite = !Number.isFinite(damage);
+		const safeDamage = Entity.normalizeDamage(damage);
 		// Лёд разбивается от попадания: заморозка снимается до расчёта урона.
-		if (damage > 0 && this.statuses.has('freeze')) {
+		if (safeDamage > 0 && this.statuses.has('freeze')) {
 			this.statuses.delete('freeze');
 		}
-		const scaled = damage * statusDamageTakenFactor(this.statuses);
+		const scaled = safeDamage * statusDamageTakenFactor(this.statuses);
 		// Броня гасит каждое попадание, но не может свести урон к нулю.
 		const mitigated =
-			damage > 0 ? Math.max(1, scaled - this.armor) : scaled;
-		this.hp -= mitigated;
-		if (damage > 0) {
+			safeDamage > 0 ? Math.max(1, scaled - this.armor) : 0;
+		if (safeDamage > 0) {
+			this.hp -= mitigated;
+			this.lastDamage = Entity.createDamageRecord(
+				mitigated,
+				attacker,
+				info
+			);
 			eventBus.emit('entityDamaged', {
 				entity: this,
 				damage: mitigated,
-				attacker,
+				attacker: attacker ?? undefined,
 			});
+		} else if (nonFinite) {
+			// NaN/-Infinity не меняют HP, но причину фиксируем: смерть не без правила.
+			this.lastDamage = Entity.createDamageRecord(0, attacker, info);
 		}
 		if (this.hp <= 0) {
 			if (attacker) {
@@ -120,6 +139,38 @@ export default abstract class Entity extends GameObject {
 			}
 			eventBus.emit('entityDied', { entity: this });
 		}
+	}
+
+	/**
+	 * Приводит урон к конечному неотрицательному числу до расчёта брони.
+	 * NaN и -Infinity дают 0, +Infinity — конечный смертельный удар.
+	 * @param damage - Сырое значение урона
+	 */
+	private static normalizeDamage(damage: number): number {
+		if (Number.isNaN(damage) || damage === -Infinity) return 0;
+		if (damage === Infinity) return Number.MAX_SAFE_INTEGER;
+		return Math.max(0, damage);
+	}
+
+	/**
+	 * Собирает запись последнего урона с текущим тиком симуляции.
+	 * @param amount - Фактический урон после брони и множителей
+	 * @param attacker - Атакующий или null
+	 * @param info - Исходный канал урона
+	 */
+	private static createDamageRecord(
+		amount: number,
+		attacker: Entity | null,
+		info: DamageInfo
+	): DamageRecord {
+		const record: DamageRecord = {
+			amount,
+			attacker,
+			kind: info.kind,
+			tick: getSimTick(),
+		};
+		if (info.kind === 'status') record.statusId = info.statusId;
+		return record;
 	}
 
 	/**

@@ -55,7 +55,7 @@ describe('Награда за босса', () => {
 		expect(rewardId).toBeTruthy();
 
 		boss.invulnerable = false;
-		boss.takeDamage(100000);
+		boss.takeDamage(100000, { kind: 'projectile' });
 
 		const dropped = pickups(world);
 		expect(dropped).toHaveLength(1);
@@ -69,7 +69,7 @@ describe('Награда за босса', () => {
 		const enemy = factory.spawn('scavenger', 0, 0);
 		expect(enemy.definition.boss).toBeUndefined();
 
-		enemy.takeDamage(100000);
+		enemy.takeDamage(100000, { kind: 'projectile' });
 
 		expect(pickups(world)).toHaveLength(0);
 	});
@@ -79,8 +79,8 @@ describe('Награда за босса', () => {
 		const boss = factory.spawnBoss('frost_matriarch', 0, 0);
 
 		boss.invulnerable = false;
-		boss.takeDamage(100000);
-		boss.takeDamage(100000);
+		boss.takeDamage(100000, { kind: 'projectile' });
+		boss.takeDamage(100000, { kind: 'projectile' });
 
 		expect(pickups(world)).toHaveLength(1);
 	});
@@ -91,7 +91,7 @@ describe('Награда за босса', () => {
 		const boss = factory.spawnBoss('frost_matriarch', 0, 0);
 
 		boss.invulnerable = false;
-		boss.takeDamage(100000);
+		boss.takeDamage(100000, { kind: 'projectile' });
 
 		expect(pickups(world)).toHaveLength(0);
 	});

@@ -19,6 +19,7 @@ import type { Window } from '../ui/Window';
 import type { AudioService } from '../services/AudioService';
 import type { HitStopService } from '../services/HitStopService';
 import type { TimeControlService } from '../services/TimeControlService';
+import type Entity from '../entities/Entity';
 
 /**
  * Набор ключевых сервисов игры.
@@ -70,8 +71,8 @@ export interface GameContext {
 	readonly stats: StatsService;
 	/** Фабрика окна паузы (Esc во время забега). */
 	readonly createPauseWindow: () => Window;
-	/** Фабрика экрана итогов забега. */
-	readonly createResultsWindow: () => Window;
+	/** Фабрика экрана итогов забега для погибшего тела. */
+	readonly createResultsWindow: (victim: Entity) => Window;
 	/** Время симуляции песочницы: пауза, шаг и ускорение. */
 	readonly timeControl: TimeControlService;
 	/** Полигон: смерть не завершает забег, тело возвращается на точку входа. */

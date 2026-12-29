@@ -77,6 +77,7 @@ import { StatsWindow } from '../ui/windows/StatsWindow';
 import { SettingsWindow } from '../ui/windows/SettingsWindow';
 import { AdminWindow } from '../ui/windows/AdminWindow';
 import { RunResultsWindow } from '../ui/windows/RunResultsWindow';
+import { formatDeathCause } from '../combat/DeathCause';
 import { PauseWindow } from '../ui/windows/PauseWindow';
 import type { Window } from '../ui/Window';
 import type { InputAction } from '../input/InputAction';
@@ -731,15 +732,15 @@ export class GameFactory {
 					entityFactory,
 					timeControl,
 					explode: (x, y, radius, damage) => {
-						effectSystem.add(
-							new ExplosionEffect(
-								x,
-								y,
-								getControlled(),
-								damage,
-								radius
-							)
+						const explosion = new ExplosionEffect(
+							x,
+							y,
+							getControlled(),
+							damage,
+							radius
 						);
+						explosion.damageKind = 'debug';
+						effectSystem.add(explosion);
 					},
 				},
 				engine.canvas.width,
@@ -958,7 +959,7 @@ export class GameFactory {
 				timeControl,
 				journalUnlocked: () => journal.getUnlocked(),
 				forceDeath: () => {
-					getControlled().takeDamage(999999);
+					getControlled().takeDamage(999999, { kind: 'debug' });
 				},
 				giveItem: (id: 'damage_plus' | 'pierce') => {
 					const modifiers = {
@@ -1032,14 +1033,18 @@ export class GameFactory {
 			});
 			return win;
 		};
-		const createResultsWindow = (): Window =>
+		const createResultsWindow = (victim: Entity): Window =>
 			new RunResultsWindow(
 				stats.getRunStats(),
 				true,
 				cw,
 				ch,
 				() => navigateTo('?run=new'),
-				() => navigateTo('')
+				() => navigateTo(''),
+				'death',
+				undefined,
+				undefined,
+				formatDeathCause(victim.lastDamage)
 			);
 		// Победа: цель забега выполнена и финальная точка открыта. Забег
 		// завершается так же, как смерть, но с другим экраном итогов.
@@ -1201,6 +1206,7 @@ export class GameFactory {
 				body.removeStatus(statusId);
 			}
 			body.lastAttacker = null;
+			body.lastDamage = null;
 			body.x = Number.isFinite(body.spawnX) ? body.spawnX : player.x;
 			body.y = Number.isFinite(body.spawnY) ? body.spawnY : player.y;
 		};

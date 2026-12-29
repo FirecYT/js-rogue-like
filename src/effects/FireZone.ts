@@ -1,4 +1,5 @@
 import { Effect } from './Effect';
+import type { EffectDamageKind } from '../combat/Damage';
 import Entity from '../entities/Entity';
 import type { WorldService } from '../services/WorldService';
 import type { SpatialHash } from '../world/SpatialHash';
@@ -10,6 +11,8 @@ export class FireZone extends Effect {
 	private radius = 30;
 	private duration = 180;
 	private damageTick = 0;
+	/** Огненная зона бьёт как взрыв. */
+	public damageKind: EffectDamageKind = 'explosion';
 
 	/**
 	 * Центр зоны смещён от (x, y) на 40 единиц по направлению angle.
@@ -47,7 +50,7 @@ export class FireZone extends Effect {
 				const dy = entity.y - this.y;
 				const dist = Math.sqrt(dx * dx + dy * dy);
 				if (dist < this.radius) {
-					entity.takeDamage(this.damage, this.source);
+					entity.takeDamage(this.damage, this.damageInfo());
 					this.applyStatuses(entity);
 					this.onHit?.(entity);
 				}

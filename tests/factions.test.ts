@@ -127,7 +127,7 @@ describe('Фракции и матрица враждебности', () => {
 		world.spawn(target);
 
 		const controller = grunt.controller as EnemyFsmController;
-		grunt.takeDamage(1, scrap);
+		grunt.takeDamage(1, { kind: 'projectile', attacker: scrap });
 		controller.update(grunt, stubWorld());
 
 		expect(controller.targetEntity).toBe(scrap);

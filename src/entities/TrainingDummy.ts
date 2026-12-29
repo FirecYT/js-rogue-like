@@ -1,5 +1,6 @@
 import Entity from './Entity';
 import { HasPosition } from '../types/EntityTraits';
+import type { DamageInfo } from '../combat/Damage';
 
 /**
  * Тренировочный манекен: статичная сущность для тестирования урона.
@@ -13,7 +14,8 @@ export class TrainingDummy extends Entity implements HasPosition {
 	public readonly persistent: boolean = true;
 
 	private respawnTimer = 0;
-	private lastDamage = 0;
+	/** Последний показанный урон (число для всплывающей подписи). */
+	private lastHitAmount = 0;
 	private lastDamageTimer = 0;
 
 	/**
@@ -33,12 +35,14 @@ export class TrainingDummy extends Entity implements HasPosition {
 	 * Переопределяет takeDamage: запоминает последний урон и обновляет таймер.
 	 * При смерти запускает таймер респавна.
 	 * @param damage - Количество урона
-	 * @param attacker - Сущность, нанёсшая урон (опционально)
+	 * @param info - Канал урона и необязательный атакующий
 	 */
-	takeDamage(damage: number, attacker?: Entity): void {
-		this.lastDamage = damage;
-		this.lastDamageTimer = 60; // Показываем урон 1 секунду
-		super.takeDamage(damage, attacker);
+	takeDamage(damage: number, info: DamageInfo): void {
+		if (Number.isFinite(damage) && damage > 0) {
+			this.lastHitAmount = damage;
+			this.lastDamageTimer = 60; // Показываем урон 1 секунду
+		}
+		super.takeDamage(damage, info);
 	}
 
 	/**
@@ -66,6 +70,9 @@ export class TrainingDummy extends Entity implements HasPosition {
 		this.x = this.spawnX;
 		this.y = this.spawnY;
 		this.respawnTimer = 0;
+		this.lastDamage = null;
+		this.lastHitAmount = 0;
+		this.lastDamageTimer = 0;
 	}
 
 	/**
@@ -134,13 +141,13 @@ export class TrainingDummy extends Entity implements HasPosition {
 		ctx.fillRect(barX, barY, barWidth * hpPercent, barHeight);
 
 		// Отображение последнего урона
-		if (this.lastDamageTimer > 0 && this.lastDamage > 0) {
+		if (this.lastDamageTimer > 0 && this.lastHitAmount > 0) {
 			ctx.fillStyle = '#ff0';
 			ctx.font = '12px Arial';
 			ctx.textAlign = 'center';
 			ctx.textBaseline = 'bottom';
 			ctx.fillText(
-				`-${this.lastDamage}`,
+				`-${this.lastHitAmount}`,
 				this.x,
 				this.y - this.height / 2 - 10
 			);

@@ -216,6 +216,8 @@ export class RegionHazardSystem implements ISystem {
 			stats.burstRadius
 		);
 		explosion.statuses = [...BURST_STATUSES[entity.hazardKind]];
+		// Осколки угрозы — hazard, а не взрыв игрока/врага.
+		explosion.damageKind = 'hazard';
 		this.effectSystem.add(explosion);
 	}
 

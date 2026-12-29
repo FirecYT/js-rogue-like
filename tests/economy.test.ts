@@ -45,7 +45,7 @@ describe('Экономика лома', () => {
 	it('ремонт берёт лом за недостающие HP', () => {
 		const economy = new EconomyService(10);
 		const body = new TestBody(100);
-		body.takeDamage(60);
+		body.takeDamage(60, { kind: 'projectile' });
 
 		expect(economy.repairCost(60)).toBe(2);
 		expect(economy.repair(body)).toBe(2);
@@ -59,13 +59,13 @@ describe('Экономика лома', () => {
 	it('ремонт не проходит без лома и не поднимает мёртвых', () => {
 		const economy = new EconomyService(1);
 		const body = new TestBody(100);
-		body.takeDamage(90);
+		body.takeDamage(90, { kind: 'projectile' });
 
 		expect(economy.repair(body)).toBe(0);
 		expect(body.getHP()).toBe(10);
 
 		const corpse = new TestBody(100);
-		corpse.takeDamage(100);
+		corpse.takeDamage(100, { kind: 'projectile' });
 		economy.addScrap(100);
 		expect(economy.repair(corpse)).toBe(0);
 		expect(corpse.isDead()).toBe(true);
@@ -251,7 +251,7 @@ describe('Экономика лома', () => {
 		expect(economy.reinforceCost(12)).toBe(26);
 
 		const body = new TestBody(600);
-		body.takeDamage(500);
+		body.takeDamage(500, { kind: 'projectile' });
 		expect(economy.repair(body, 12)).toBe(11);
 		expect(body.getHP()).toBe(600);
 

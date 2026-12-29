@@ -81,7 +81,7 @@ describe('Мутации тела', () => {
 		const system = new MutationSystem(world, () => player);
 
 		applyMutation(player, 'acid_blood');
-		player.takeDamage(10, enemy);
+		player.takeDamage(10, { kind: 'projectile', attacker: enemy });
 
 		expect(enemy.hasStatus('corrosion')).toBe(true);
 		expect(far.hasStatus('corrosion')).toBe(false);

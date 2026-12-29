@@ -20,6 +20,7 @@ export class RunResultsWindow extends Window {
 	 * @param outcome - Исход: смерть, победа или обычное завершение
 	 * @param victoryTitle - Заголовок экрана победы
 	 * @param victoryText - Пояснение победы
+	 * @param deathCause - Готовая строка причины смерти (только для смерти)
 	 */
 	constructor(
 		stats: RunStats,
@@ -30,7 +31,8 @@ export class RunResultsWindow extends Window {
 		toMenu: () => void,
 		outcome: 'death' | 'victory' | 'exit' = died ? 'death' : 'exit',
 		victoryTitle = 'Источник открыт',
-		victoryText = 'Все фрагменты памяти собраны. Источник открылся — и забрал то, что осталось от забега.'
+		victoryText = 'Все фрагменты памяти собраны. Источник открылся — и забрал то, что осталось от забега.',
+		deathCause: string | null = null
 	) {
 		super();
 		this.title =
@@ -51,6 +53,12 @@ export class RunResultsWindow extends Window {
 		);
 		if (outcome === 'victory') {
 			layout.addChild(new Label(victoryText));
+		}
+		// Причина смерти — только для смерти и никогда пустым ярлыком.
+		const cause =
+			outcome === 'death' && deathCause ? deathCause.trim() : '';
+		if (cause) {
+			layout.addChild(new Label(cause));
 		}
 		layout.addChild(new Label(`Убийств: ${stats.killsTotal}, боссов: ${stats.bosses}`));
 		layout.addChild(new Label(`Предметов подобрано: ${stats.pickups}`));

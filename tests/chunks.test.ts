@@ -223,7 +223,7 @@ describe('ChunkEntityService', () => {
 			const scavenger = factory.spawn('scavenger', 100, 100);
 			service.register(scavenger, 'scavenger:0:0');
 			scavenger.setHP(1);
-			scavenger.takeDamage(99, player);
+			scavenger.takeDamage(99, { kind: 'projectile', attacker: player });
 			expect(service.isGone('scavenger:0:0')).toBe(true);
 			expect(service.snapshot().deadStableKeys).toContain('scavenger:0:0');
 

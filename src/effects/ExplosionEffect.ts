@@ -1,4 +1,5 @@
 import { Effect } from './Effect';
+import type { EffectDamageKind } from '../combat/Damage';
 import Entity from '../entities/Entity';
 import type { WorldService } from '../services/WorldService';
 import type { SpatialHash } from '../world/SpatialHash';
@@ -9,6 +10,8 @@ import type { SpatialHash } from '../world/SpatialHash';
 export class ExplosionEffect extends Effect {
 	public readonly radius: number;
 	private duration = 12;
+	/** Взрыв по умолчанию бьёт как explosion; система угроз ставит hazard. */
+	public damageKind: EffectDamageKind = 'explosion';
 
 	/**
 	 * @param x - Центр взрыва X
@@ -43,7 +46,7 @@ export class ExplosionEffect extends Effect {
 				const dy = entity.y - this.y;
 				const dist = Math.sqrt(dx * dx + dy * dy);
 				if (dist < this.radius) {
-					entity.takeDamage(this.damage, this.source);
+					entity.takeDamage(this.damage, this.damageInfo());
 					this.applyStatuses(entity);
 					// Любой взрыв контузит: короткое оглушение поверх
 					// статусов источника. Это делает ракеты и гранаты

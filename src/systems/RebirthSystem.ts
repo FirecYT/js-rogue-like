@@ -81,6 +81,8 @@ export class RebirthSystem implements ISystem {
 		}
 
 		victim.inventory.chips[chipIdx] = null;
+		// Новое тело начинает жизнь без чужой причины смерти.
+		nearest.lastDamage = null;
 
 		if (victim === this.controlSwitch.getCurrentControlled()) {
 			this.controlSwitch.switchTo(nearest);

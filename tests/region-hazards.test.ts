@@ -7,6 +7,7 @@ import {
 } from '../src/entities/RegionHazard';
 import { RegionHazardSystem } from '../src/systems/RegionHazardSystem';
 import type { Effect } from '../src/effects/Effect';
+import { ExplosionEffect } from '../src/effects/ExplosionEffect';
 import type { EffectSystem } from '../src/systems/EffectSystem';
 import type { WorldService } from '../src/services/WorldService';
 import type { RegionMap } from '../src/services/RegionMap';
@@ -147,11 +148,14 @@ describe('Региональные угрозы', () => {
 		world1.spawn(crystal);
 		world1.spawn(attacker);
 
-		crystal.takeDamage(999, attacker);
+		crystal.takeDamage(999, { kind: 'projectile', attacker });
 		expect(crystal.isDead()).toBe(true);
 		expect(effects).toHaveLength(1);
+		expect(effects[0]).toBeInstanceOf(ExplosionEffect);
+		expect((effects[0] as ExplosionEffect).damageKind).toBe('hazard');
 
 		for (let i = 0; i < 60; i++) effects[0].update(world1.all);
 		expect(attacker.hasStatus('shock')).toBe(true);
+		expect(attacker.lastDamage?.kind).toBe('hazard');
 	});
 });

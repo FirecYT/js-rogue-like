@@ -14,8 +14,8 @@ describe('Боевые статусы', () => {
 		const marked = new Player(0, 0);
 		marked.applyStatus({ id: 'mark', duration: 100, stacks: 2 });
 
-		plain.takeDamage(10);
-		marked.takeDamage(10);
+		plain.takeDamage(10, { kind: 'projectile' });
+		marked.takeDamage(10, { kind: 'projectile' });
 
 		expect(plain.getHP() - marked.getHP()).toBeCloseTo(10 * 0.08 * 2, 5);
 	});
@@ -25,7 +25,7 @@ describe('Боевые статусы', () => {
 		const base = entity.speed;
 		entity.applyStatus({ id: 'freeze', duration: 100 });
 		expect(entity.speed).toBeLessThan(base);
-		entity.takeDamage(1);
+		entity.takeDamage(1, { kind: 'projectile' });
 		expect(entity.hasStatus('freeze')).toBe(false);
 		expect(entity.speed).toBe(base);
 	});

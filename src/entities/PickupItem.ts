@@ -1,5 +1,6 @@
 import Entity from './Entity';
 import { Item } from '../items/Item';
+import type { DamageInfo } from '../combat/Damage';
 
 /**
  * Подбираемый предмет на карте: хранит Item и обрабатывает подбор сущностью.
@@ -44,7 +45,7 @@ export abstract class PickupItem extends Entity {
 	/**
 	 * Подбираемые предметы не получают урон.
 	 */
-	takeDamage(_damage: number, _attacker?: Entity): void {
+	takeDamage(_damage: number, _info: DamageInfo): void {
 		// игнорируем
 	}
 }

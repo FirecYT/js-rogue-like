@@ -3,6 +3,7 @@ import type { WorldService } from '../services/WorldService';
 import type { Team } from '../types/Team';
 import type { SpatialHash } from '../world/SpatialHash';
 import type { StatusApplication } from '../combat/Status';
+import type { DamageInfo, EffectDamageKind } from '../combat/Damage';
 import { eventBus } from '../events/EventBus';
 import { areFactionsHostile } from '../content/factions';
 
@@ -92,6 +93,14 @@ export abstract class Effect {
 
 	/** Проходит ли эффект сквозь цели (данные, а не переопределение метода). */
 	public pierce = false;
+
+	/** Канал урона эффекта; взрывы и зоны переопределяют его на explosion. */
+	public damageKind: EffectDamageKind = 'projectile';
+
+	/** Описание урона для `Entity.takeDamage`: источник и канал эффекта. */
+	protected damageInfo(): DamageInfo {
+		return { kind: this.damageKind, attacker: this.source };
+	}
 
 	/**
 	 * Накладывает статусы эффекта на поражённую цель.

@@ -25,7 +25,10 @@ export class FollowerController implements IController {
 		const leader = this.getLeader();
 		if (!leader || leader.isDead()) {
 			// Тело не переживает голову
-			entity.takeDamage(entity.getHP() + 1);
+			entity.takeDamage(entity.getHP() + 1, {
+				kind: 'hazard',
+				attacker: null,
+			});
 			return;
 		}
 
