@@ -22,6 +22,7 @@ describe('реестр тайлов', () => {
 		expect(getTileDef(TILES.WALL)?.visual).toEqual({
 			kind: 'autotile',
 			texture: 'images/walls.png',
+			layout: 'blob47',
 		});
 		expect(getTileDef(TILES.EMPTY)?.visual).toBeUndefined();
 		for (const def of getTileDefs()) {
@@ -88,6 +89,30 @@ describe('реестр тайлов', () => {
 				visual: { kind: 'random', textures: ['ok.png', ' '] },
 			})
 		).toThrow(/текстуре/);
+	});
+
+	it('принимает autotile без layout и отвергает неизвестную раскладку', () => {
+		const registry = new TileRegistry();
+		expect(() =>
+			registry.register({
+				name: 'legacy_auto',
+				passable: false,
+				opaque: false,
+				visual: { kind: 'autotile', texture: 'legacy.png' },
+			})
+		).not.toThrow();
+		expect(() =>
+			registry.register({
+				name: 'broken_auto',
+				passable: false,
+				opaque: false,
+				visual: {
+					kind: 'autotile',
+					texture: 'broken.png',
+					layout: 'unknown' as never,
+				},
+			})
+		).toThrow(/раскладка/);
 	});
 
 	it('собирает уникальные текстуры всех блоков', () => {

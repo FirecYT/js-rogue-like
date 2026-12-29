@@ -210,6 +210,11 @@ import type {
 	WorldOptions,
 } from '@firec/map-module';
 import { getTileDefs, getTileTextures } from '../map/Types';
+import {
+	autotileCell,
+	getAutotileLayout,
+	sampleAutotileMask,
+} from '../map/autotile';
 import { RuinsGenerator } from '../map/generation/RuinsGenerator';
 import { VoidGenerator } from '../map/generation/VoidGenerator';
 import { CityGenerator } from '../map/generation/CityGenerator';
@@ -1341,8 +1346,9 @@ export class GameFactory {
 	 *
 	 * Регион, чанк и координата на выбор текстуры не влияют: за это
 	 * отвечает только id блока. `sprite` — один PNG, `random` — вариант
-	 * из набора по seed чанка, `autotile` — участок атласа 4×4 по соседям
-	 * N/E/S/W.
+	 * из набора по seed чанка, `autotile` — ячейка атласа по раскладке
+	 * из `autotileLayouts.json` (`edge16` по 4 сторонам или `blob47` по
+	 * 8 соседям с внутренними углами).
 	 */
 	private static createVisuals(
 		world: World,
@@ -1378,6 +1384,7 @@ export class GameFactory {
 
 			const tileSize = visual.tileSize ?? world.config.tileSize;
 			const gap = visual.gap ?? 1;
+			const layout = getAutotileLayout(visual.layout ?? 'edge16');
 
 			visuals.set(def.id, (ctx: TileVisualContext): TileVisual => {
 				const isSame = (dx: number, dy: number): boolean =>
@@ -1385,18 +1392,13 @@ export class GameFactory {
 						ctx.globalTileX + dx,
 						ctx.globalTileY + dy
 					) === def.id;
-
-				let index = 0;
-				if (isSame(0, -1)) index |= 1;
-				if (isSame(1, 0)) index |= 2;
-				if (isSame(0, 1)) index |= 4;
-				if (isSame(-1, 0)) index |= 8;
+				const cell = autotileCell(layout, sampleAutotileMask(layout, isSame));
 
 				return {
 					sprite: engine.getImage(visual.texture),
 					spriteRect: {
-						x: (index % 4) * (tileSize + gap),
-						y: Math.floor(index / 4) * (tileSize + gap),
+						x: cell.column * (tileSize + gap),
+						y: cell.row * (tileSize + gap),
 						width: tileSize,
 						height: tileSize,
 					},

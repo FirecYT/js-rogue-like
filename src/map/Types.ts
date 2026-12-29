@@ -1,3 +1,6 @@
+import type { AutotileLayout } from './autotile';
+import { isAutotileLayout } from './autotile';
+
 /**
  * Реестр тайлов мира.
  *
@@ -29,14 +32,21 @@ export type TileId = number;
  * - `sprite` — один PNG на все клетки.
  * - `random` — набор PNG, вариант выбирается стабильно от seed чанка и
  *   координаты клетки: рисунок не мигает и переживает сейв.
- * - `autotile` — атлас 4×4 (ячейки `tileSize` с зазором `gap`), участок
- *   выбирается по соседям N/E/S/W: биты 1/2/4/8. Атлас — это всё ещё
- *   одна текстура блока, просто с вариантами кромок и швов.
+ * - `autotile` — атлас с раскладкой `layout` (по умолчанию `edge16`: 4×4,
+ *   соседи N/E/S/W; `blob47`: 8×6, восемь соседей с внутренними углами).
+ *   Ячейки `tileSize` с зазором `gap`. Атлас — это всё ещё одна текстура
+ *   блока, просто с вариантами кромок и швов.
  */
 export type TileVisualDef =
 	| { kind: 'sprite'; texture: string }
 	| { kind: 'random'; textures: string[] }
-	| { kind: 'autotile'; texture: string; tileSize?: number; gap?: number };
+	| {
+			kind: 'autotile';
+			texture: string;
+			layout?: AutotileLayout;
+			tileSize?: number;
+			gap?: number;
+	  };
 
 /** Полное определение зарегистрированного блока. */
 export interface TileDef {
@@ -91,6 +101,17 @@ export class TileRegistry {
 			}
 		}
 		if (input.visual) {
+			if (
+				input.visual.kind === 'autotile' &&
+				input.visual.layout !== undefined &&
+				!isAutotileLayout(input.visual.layout)
+			) {
+				throw new Error(
+					`У тайла «${input.name}» неизвестная раскладка автоблока: ${String(
+						input.visual.layout
+					)}`
+				);
+			}
 			const textures =
 				input.visual.kind === 'random'
 					? input.visual.textures
@@ -170,7 +191,7 @@ tileRegistry.register({
 	name: 'wall',
 	passable: false,
 	opaque: false,
-	visual: { kind: 'autotile', texture: 'images/walls.png' },
+	visual: { kind: 'autotile', texture: 'images/walls.png', layout: 'blob47' },
 });
 tileRegistry.register({
 	id: TILES.ROCK,

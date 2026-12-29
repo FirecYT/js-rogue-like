@@ -2,6 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { getTileDefs, getTileTextures } from '../src/map/Types';
+import {
+	autotileAtlasSize,
+	getAutotileLayout,
+} from '../src/map/autotile';
 import { AUDIO_SAMPLE_FILES } from '../src/services/AudioService';
 
 const root = process.cwd();
@@ -35,11 +39,13 @@ describe('ассеты', () => {
 				const file = path.join(root, texture);
 				expect(sizeOf(file), `${def.name}: ${texture}`).toBeGreaterThan(100);
 				if (visual.kind === 'autotile') {
-					// 4 варианта по 32 px и 1 px зазор между ними.
-					expect(pngSize(file), `${def.name}: ${texture}`).toEqual({
-						width: 131,
-						height: 131,
-					});
+					const layout = getAutotileLayout(visual.layout ?? 'edge16');
+					const expected = autotileAtlasSize(
+						layout,
+						visual.tileSize ?? 32,
+						visual.gap ?? 1
+					);
+					expect(pngSize(file), `${def.name}: ${texture}`).toEqual(expected);
 				} else {
 					expect(pngSize(file), `${def.name}: ${texture}`).toEqual({
 						width: 32,
