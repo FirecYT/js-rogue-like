@@ -31,6 +31,12 @@ export interface WorldStateSnapshot {
 	contract?: ContractStage;
 	/** id собранных фрагментов памяти. */
 	fragments?: string[];
+	/** Состояние дверей по стабильному ключу: true — открыта. */
+	doors?: Record<string, boolean>;
+	/** Состояние переключателей по стабильному ключу: true — включён. */
+	switches?: Record<string, boolean>;
+	/** id прочитанных записок. */
+	readNotes?: string[];
 }
 
 /** Пустой снимок мира (новый забег). */
@@ -44,6 +50,9 @@ export function emptyWorldState(): WorldStateSnapshot {
 		bunkerPowered: true,
 		contract: 'available',
 		fragments: [],
+		doors: {},
+		switches: {},
+		readNotes: [],
 	};
 }
 
@@ -60,6 +69,9 @@ export class WorldStateService {
 	private bunkerPowered = true;
 	private contract: ContractStage = 'available';
 	private readonly fragments = new Set<string>();
+	private readonly doorStates = new Map<string, boolean>();
+	private readonly switchStates = new Map<string, boolean>();
+	private readonly readNotes = new Set<string>();
 
 	/**
 	 * Восстанавливает состояние из сохранения. Вызывается до генерации чанков,
@@ -73,6 +85,9 @@ export class WorldStateService {
 		this.marketOrders.clear();
 		this.tileDeltas.clear();
 		this.fragments.clear();
+		this.doorStates.clear();
+		this.switchStates.clear();
+		this.readNotes.clear();
 		this.bunkerPowered = snapshot.bunkerPowered !== false;
 		this.contract = CONTRACT_STAGES.includes(snapshot.contract as ContractStage)
 			? (snapshot.contract as ContractStage)
@@ -92,6 +107,15 @@ export class WorldStateService {
 		}
 		for (const [key, tile] of Object.entries(snapshot.tiles ?? {})) {
 			if (Number.isFinite(tile)) this.tileDeltas.set(key, tile);
+		}
+		for (const [key, open] of Object.entries(snapshot.doors ?? {})) {
+			if (typeof open === 'boolean') this.doorStates.set(key, open);
+		}
+		for (const [key, on] of Object.entries(snapshot.switches ?? {})) {
+			if (typeof on === 'boolean') this.switchStates.set(key, on);
+		}
+		for (const id of snapshot.readNotes ?? []) {
+			if (typeof id === 'string' && id.length > 0) this.readNotes.add(id);
 		}
 	}
 
@@ -113,6 +137,9 @@ export class WorldStateService {
 			bunkerPowered: this.bunkerPowered,
 			contract: this.contract,
 			fragments: [...this.fragments],
+			doors: Object.fromEntries(this.doorStates),
+			switches: Object.fromEntries(this.switchStates),
+			readNotes: [...this.readNotes],
 		};
 	}
 
@@ -281,5 +308,54 @@ export class WorldStateService {
 	/** Все фрагменты на месте — Источник готов открыться. */
 	isSourceReady(): boolean {
 		return this.fragments.size >= TOTAL_FRAGMENTS;
+	}
+
+	/**
+	 * Состояние двери по ключу.
+	 * @param key - Стабильный ключ двери
+	 * @returns true — открыта, false — закрыта, undefined — не записано
+	 */
+	getDoorOpen(key: string): boolean | undefined {
+		return this.doorStates.get(key);
+	}
+
+	/**
+	 * Запоминает состояние двери.
+	 * @param key - Стабильный ключ двери
+	 * @param open - true — открыта, false — закрыта
+	 */
+	setDoorOpen(key: string, open: boolean): void {
+		this.doorStates.set(key, open);
+	}
+
+	/**
+	 * Состояние переключателя по ключу.
+	 * @param key - Стабильный ключ переключателя
+	 * @returns true — включён, false — выключен, undefined — не записано
+	 */
+	getSwitchState(key: string): boolean | undefined {
+		return this.switchStates.get(key);
+	}
+
+	/**
+	 * Запоминает состояние переключателя.
+	 * @param key - Стабильный ключ переключателя
+	 * @param on - true — включён, false — выключен
+	 */
+	setSwitchState(key: string, on: boolean): void {
+		this.switchStates.set(key, on);
+	}
+
+	/**
+	 * Отмечает записку прочитанной.
+	 * @param id - id записки
+	 */
+	markNoteRead(id: string): void {
+		this.readNotes.add(id);
+	}
+
+	/** @param id - id записки */
+	isNoteRead(id: string): boolean {
+		return this.readNotes.has(id);
 	}
 }

@@ -1,6 +1,5 @@
 import type { Chunk, BuildContext } from '@firec/map-module';
 import { TILES } from '../Types';
-import { REGION_DEFINITIONS } from '../../content/regions/definitions';
 import { BunkerGenerator } from './BunkerGenerator';
 import { platformWallAt, regionCenterTile } from './structures';
 
@@ -22,7 +21,7 @@ export class CrystalHallsGenerator extends BunkerGenerator {
 
 	protected buildChunk(chunk: Chunk, ctx: BuildContext): void {
 		super.buildChunk(chunk, ctx);
-		const rect = REGION_DEFINITIONS.crystal_halls.rect;
+		const rect = this.regionMap.regionRect(this.id);
 		if (!rect) return;
 		const center = regionCenterTile(rect);
 		const originX = ctx.chunkX * chunk.size;

@@ -1,7 +1,5 @@
 import type { Chunk, BuildContext } from '@firec/map-module';
 import { TILES } from '../Types';
-import type { RegionMap } from '../../services/RegionMap';
-import { REGION_DEFINITIONS } from '../../content/regions/definitions';
 import { OpenFieldGenerator } from './IcedFieldsGenerator';
 import { platformWallAt, regionCenterTile } from './structures';
 
@@ -13,17 +11,13 @@ export class AshWastesGenerator extends OpenFieldGenerator {
 	readonly id = 'ash';
 	protected readonly clusterRange: [number, number] = [1, 5];
 
-	constructor(private readonly regionMap: RegionMap) {
-		super();
-	}
-
 	canGenerate(chunkX: number, chunkY: number): boolean {
 		return this.regionMap.regionAtChunk(chunkX, chunkY).generator === this.id;
 	}
 
 	protected buildChunk(chunk: Chunk, ctx: BuildContext): void {
 		super.buildChunk(chunk, ctx);
-		const rect = REGION_DEFINITIONS.ash_wastes.rect;
+		const rect = this.regionMap.regionRect(this.id);
 		if (!rect) return;
 		const center = regionCenterTile(rect);
 		const originX = ctx.chunkX * chunk.size;

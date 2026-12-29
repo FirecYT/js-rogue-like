@@ -40,7 +40,10 @@ export class CityGenerator extends BaseGenerator {
 			for (let lx = 0; lx < chunk.size; lx++) {
 				const gx = ctx.chunkX * chunk.size + lx;
 				const gy = ctx.chunkY * chunk.size + ly;
-				if (this.cityWallAt(gx, gy)) {
+				if (
+					this.regionMap.isPlaygroundPerimeterTile(gx, gy) ||
+					this.cityWallAt(gx, gy)
+				) {
 					chunk.setTile(lx, ly, TILES.WALL);
 				}
 			}

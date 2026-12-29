@@ -96,6 +96,24 @@ export class RuinsGenerator extends BaseGenerator {
 
 		// Шаг 5: Восстановленные дома поверх руин (безопасные структуры)
 		this.stampHouses(chunk, ctx);
+
+		// В песочнице дальние руины заключены в периметр из стены.
+		if (this.regionMap.playground) {
+			const originX = ctx.chunkX * chunk.size;
+			const originY = ctx.chunkY * chunk.size;
+			for (let ly = 0; ly < chunk.size; ly++) {
+				for (let lx = 0; lx < chunk.size; lx++) {
+					if (
+						this.regionMap.isPlaygroundPerimeterTile(
+							originX + lx,
+							originY + ly
+						)
+					) {
+						chunk.setTile(lx, ly, TILES.WALL);
+					}
+				}
+			}
+		}
 	}
 
 	/**

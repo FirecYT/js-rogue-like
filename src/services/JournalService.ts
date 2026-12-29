@@ -69,14 +69,17 @@ export interface JournalEntry {
  * предметах открываются по встрече/подбору и хранятся между забегами.
  */
 export class JournalService {
-	private readonly meta: MetaState;
+	private readonly meta: MetaState | null;
 	private readonly unlocked: Set<string>;
 	private readonly fresh: Set<string>;
 
-	constructor() {
-		this.meta = loadMeta();
-		this.unlocked = new Set(this.meta.journal);
-		this.fresh = new Set(this.meta.journalNew);
+	/**
+	 * @param persist - Писать ли открытия в localStorage (false — песочница)
+	 */
+	constructor(persist = true) {
+		this.meta = persist ? loadMeta() : null;
+		this.unlocked = new Set(this.meta?.journal ?? []);
+		this.fresh = new Set(this.meta?.journalNew ?? []);
 	}
 
 	/**
@@ -87,9 +90,11 @@ export class JournalService {
 		if (this.unlocked.has(id)) return;
 		this.unlocked.add(id);
 		this.fresh.add(id);
-		this.meta.journal = [...this.unlocked];
-		this.meta.journalNew = [...this.fresh];
-		saveMeta(this.meta);
+		if (this.meta) {
+			this.meta.journal = [...this.unlocked];
+			this.meta.journalNew = [...this.fresh];
+			saveMeta(this.meta);
+		}
 	}
 
 	/**
@@ -99,8 +104,10 @@ export class JournalService {
 	markRead(id: string): void {
 		if (!this.fresh.has(id)) return;
 		this.fresh.delete(id);
-		this.meta.journalNew = [...this.fresh];
-		saveMeta(this.meta);
+		if (this.meta) {
+			this.meta.journalNew = [...this.fresh];
+			saveMeta(this.meta);
+		}
 	}
 
 	/**

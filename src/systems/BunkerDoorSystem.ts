@@ -85,9 +85,9 @@ export class BunkerDoorSystem implements ISystem {
 	 */
 	private sealChunk(chunkX: number, chunkY: number): void {
 		const region = this.regionMap.regionAtChunk(chunkX, chunkY);
-		if (region.id !== 'bunker' || !region.rect) return;
+		const rect = this.regionMap.regionRect(region.id);
+		if (region.id !== 'bunker' || !rect) return;
 
-		const rect = region.rect;
 		const x0 = rect.x * 16;
 		const y0 = rect.y * 16;
 		const x1 = (rect.x + rect.w) * 16 - 1;

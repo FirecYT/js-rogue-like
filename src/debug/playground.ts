@@ -1,43 +1,86 @@
 import type { EntityWorld } from '../core/EntityWorld';
 import type Player from '../Player';
 import type { EntityFactory } from '../services/EntityFactory';
-import { Altar } from '../entities/Altar';
-import { WeaponPickup } from '../entities/WeaponPickup';
-import { ModifierPickup } from '../entities/ModifierPickup';
-import { ChipPickup } from '../entities/ChipPickup';
-import { TrainingDummy } from '../entities/TrainingDummy';
-import { ShotgunWeapon } from '../items/weapons/ShotgunWeapon';
-import { LaserGunWeapon } from '../items/weapons/LaserGunWeapon';
-import { RocketLauncherWeapon } from '../items/weapons/RocketLauncherWeapon';
-import { FlamethrowerWeapon } from '../items/weapons/FlamethrowerWeapon';
-import { MinigunWeapon } from '../items/weapons/MinigunWeapon';
-import { RailgunWeapon } from '../items/weapons/RailgunWeapon';
-import { PlasmaRifleWeapon } from '../items/weapons/PlasmaRifleWeapon';
+import type { WorldService } from '../services/WorldService';
+import type { WorldStateService } from '../services/WorldStateService';
+import type { ScreenManager } from '../ui/ScreenManager';
+import type Engine from '../components/Engine';
 import {
-	DamageMultModifier,
-	PierceModifier,
-	SinusoidalModifier,
-	MulticastModifier,
-	ExplosiveEndModifier,
-	DestructModifier,
-	HomingModifier,
-	SplitModifier,
-} from '../items/modifiers/catalog';
+	REGION_DEFINITIONS,
+	REGION_ORDER,
+	type RegionRect,
+} from '../content/regions/definitions';
+import { regionCenterTile } from '../map/generation/structures';
+import {
+	LAB_CHUNK_BOUNDS,
+	LAB_DOORS,
+	LAB_NOTES,
+	LAB_SWITCHES,
+	LAB_TELEPORT_ARRIVAL,
+	LAB_TELEPORT_PADS,
+	labRoom,
+	labTileCenter,
+} from '../map/generation/LabLayout';
+import { Altar } from '../entities/Altar';
+import { TrainingDummy } from '../entities/TrainingDummy';
+import { Medic } from '../entities/Medic';
+import { Campfire } from '../entities/Campfire';
+import { Door } from '../entities/Door';
+import { Switch } from '../entities/Switch';
+import { Note } from '../entities/Note';
+import { TeleportPad } from '../entities/TeleportPad';
+import { ITEM_DEFINITIONS } from '../content/items/definitions';
+import {
+	ENTITY_DEFINITIONS,
+} from '../content/entities/definitions';
+import { NOTE_DEFINITIONS } from '../content/notes';
+import { presentNoteWindow } from '../ui/windows/NoteWindow';
+import { createPickupFromItem } from '../utils';
 import { TeleportChip } from '../items/chips/TeleportChip';
 import { DashChip } from '../items/chips/DashChip';
 import { RebirthChip } from '../items/chips/RebirthChip';
-import { HealChip } from '../items/chips/HealChip';
-import { ShieldChip } from '../items/chips/ShieldChip';
-import { NovaChip } from '../items/chips/NovaChip';
-import { Medic } from '../entities/Medic';
-import { Campfire } from '../entities/Campfire';
-import { eventBus } from '../events/EventBus';
 
 /**
- * Отладочный полигон: тестовые пикапы, манекены и стартовый набор предметов.
- * Включается параметром строки URL `?playground` и НЕ является частью
- * боевой сборки игры — production-фабрика создаёт только игрока с пистолетом.
+ * Полигон-конструкт (`?playground`): лаборатория в центре мира и девять
+ * регионов далеко за стенами, связанные телепортами. Не является частью
+ * обычного забега: production-фабрика создаёт только игрока с пистолетом.
  */
+
+/** Размер чанка полигона в пикселях (16 тайлов × 32 px). */
+const CHUNK_PX = 16 * 32;
+
+/**
+ * Дальние зоны регионов: девять прямоугольников 500×500 чанков в ряд
+ * далеко от лаборатории (координаты кратны 4 чанкам). Внутри — обычные
+ * генераторы региона, снаружи — периметр из стены.
+ */
+function createRegionRects(): Readonly<Record<string, RegionRect>> {
+	const rects: Record<string, RegionRect> = {};
+	REGION_ORDER.forEach((id, index) => {
+		rects[id] = { x: index * 1000, y: 1000, w: 500, h: 500 };
+	});
+	return rects;
+}
+export const PLAYGROUND_REGION_RECTS: Readonly<Record<string, RegionRect>> =
+	createRegionRects();
+
+/** Прямоугольник лаборатории в чанках (совпадает с границами LabLayout). */
+export const PLAYGROUND_LAB_RECT: RegionRect = { ...LAB_CHUNK_BOUNDS };
+
+/** Регион за пределами витрины: лаборатория и пустой пол вокруг неё. */
+export const PLAYGROUND_FALLBACK_REGION = 'void_core';
+
+/** Центр зоны в мировых координатах. */
+export function playgroundRegionCenter(
+	id: string
+): { x: number; y: number } | null {
+	const rect = PLAYGROUND_REGION_RECTS[id];
+	if (!rect) return null;
+	return {
+		x: (rect.x + rect.w / 2) * CHUNK_PX,
+		y: (rect.y + rect.h / 2) * CHUNK_PX,
+	};
+}
 
 /**
  * Проверяет, запрошен ли отладочный полигон через URL (?playground).
@@ -55,78 +98,225 @@ export function isDebugHooksEnabled(): boolean {
 	return params.has('playground') || params.has('debug');
 }
 
-/**
- * Наполняет мир тестовым контентом: всё оружие, заклинания, чипы и манекены
- * раскладываются рядом со спавном игрока; выдаёт игроку тестовый стартовый набор.
- * @param entityWorld - Контейнер сущностей мира
- * @param player - Игрок (получает стартовые чипы)
- * @param entityFactory - Конвейер сущностей для мобов и алтаря
- */
-export function populatePlayground(
+/** Зависимости наполнения полигона из GameFactory. */
+export interface PlaygroundDeps {
+	entityWorld: EntityWorld;
+	player: Player;
+	entityFactory: EntityFactory;
+	worldService: WorldService;
+	worldState: WorldStateService;
+	screenManager: ScreenManager;
+	engine: Engine;
+	/** Регистрация двери для пересинхронизации тайлов при загрузке чанков. */
+	registerDoor: (door: Door) => void;
+}
+
+/** Раскладывает предметы реестра в сетку на полу. */
+function spawnItems(
 	entityWorld: EntityWorld,
-	player: Player,
-	entityFactory: EntityFactory
+	x: number,
+	y: number,
+	ids: readonly string[],
+	columns: number,
+	spacing: number
 ): void {
-	// Тестовый стартовый набор игрока
+	ids.forEach((id, index) => {
+		const def = ITEM_DEFINITIONS[id];
+		if (!def) return;
+		const px = x + (index % columns) * spacing;
+		const py = y + Math.floor(index / columns) * spacing;
+		entityWorld.spawn(createPickupFromItem(def.factory(), px, py));
+	});
+}
+
+/**
+ * Наполняет мир конструктом песочницы: лаборатория с комнатами, дверями,
+ * кнопками, записками, арсеналом, зверинцем, ареной, стрельбищем и
+ * телепортами в девять дальних регионов. Никаких таймеров и катсцен —
+ * мир готов сразу.
+ */
+export function populatePlayground(deps: PlaygroundDeps): void {
+	const {
+		entityWorld,
+		player,
+		entityFactory,
+		worldService,
+		worldState,
+		screenManager,
+		engine,
+		registerDoor,
+	} = deps;
+
+	// Ближайшая проходимая точка к указанной (спираль до 8 колец по 16 px).
+	const findSpot = (x: number, y: number): { x: number; y: number } => {
+		if (worldService.isPassable(x, y)) return { x, y };
+		for (let ring = 1; ring <= 8; ring++) {
+			const r = ring * 16;
+			for (let a = 0; a < 8; a++) {
+				const angle = (a / 8) * Math.PI * 2;
+				const sx = x + Math.cos(angle) * r;
+				const sy = y + Math.sin(angle) * r;
+				if (worldService.isPassable(sx, sy)) return { x: sx, y: sy };
+			}
+		}
+		return { x, y };
+	};
+
+	// Стартовый набор: без него из песочницы не выбраться и не проверить смерть.
 	player.inventory.addChip(new TeleportChip());
 	player.inventory.addChip(new DashChip());
 	player.inventory.addChip(new RebirthChip());
 
-	// Все виды оружия
-	entityWorld.spawn(new WeaponPickup(800, 0, new ShotgunWeapon()));
-	entityWorld.spawn(new WeaponPickup(800, 50, new LaserGunWeapon()));
-	entityWorld.spawn(new WeaponPickup(800, 100, new RocketLauncherWeapon()));
-	entityWorld.spawn(new WeaponPickup(800, 150, new FlamethrowerWeapon()));
-	entityWorld.spawn(new WeaponPickup(800, 200, new MinigunWeapon()));
-	entityWorld.spawn(new WeaponPickup(800, 250, new RailgunWeapon()));
-	entityWorld.spawn(new WeaponPickup(800, 300, new PlasmaRifleWeapon()));
+	// Арсенал: все стволы, модификаторы и чипы реестра.
+	const itemIds = Object.keys(ITEM_DEFINITIONS);
+	const weapons = itemIds.filter((id) => ITEM_DEFINITIONS[id].kind === 'weapon');
+	const modifiers = itemIds.filter(
+		(id) => ITEM_DEFINITIONS[id].kind === 'modifier'
+	);
+	const chips = itemIds.filter((id) => ITEM_DEFINITIONS[id].kind === 'chip');
+	const armory = labRoom('armory').rect;
+	const armoryX = armory.x * 32 + 48;
+	const armoryY = armory.y * 32 + 48;
+	spawnItems(entityWorld, armoryX, armoryY, weapons, 6, 48);
+	spawnItems(entityWorld, armoryX, armoryY + 144, modifiers, 9, 48);
+	spawnItems(entityWorld, armoryX, armoryY + 336, chips, 9, 48);
 
-	// Карты модификаторов
-	entityWorld.spawn(new ModifierPickup(600, 0, new DamageMultModifier()));
-	entityWorld.spawn(new ModifierPickup(600, 50, new PierceModifier()));
-	entityWorld.spawn(new ModifierPickup(600, 100, new SinusoidalModifier()));
-	entityWorld.spawn(new ModifierPickup(600, 150, new MulticastModifier(3, 0.4)));
-	entityWorld.spawn(new ModifierPickup(600, 200, new ExplosiveEndModifier()));
-	entityWorld.spawn(new ModifierPickup(600, 250, new DestructModifier()));
-	entityWorld.spawn(new ModifierPickup(600, 300, new HomingModifier()));
-	entityWorld.spawn(new ModifierPickup(600, 350, new SplitModifier()));
+	// Спавн-двор и комната отдыха: костёр и медик.
+	const spawnCamp = labTileCenter(-8, 6);
+	const spawnMedic = labTileCenter(-8, 12);
+	entityWorld.spawn(new Campfire(spawnCamp.x, spawnCamp.y, entityWorld));
+	entityWorld.spawn(new Medic(spawnMedic.x, spawnMedic.y));
+	const loungeCamp = labTileCenter(46, -38);
+	const loungeMedic = labTileCenter(50, -38);
+	entityWorld.spawn(new Campfire(loungeCamp.x, loungeCamp.y, entityWorld));
+	entityWorld.spawn(new Medic(loungeMedic.x, loungeMedic.y));
 
-	// Чипы
-	entityWorld.spawn(new ChipPickup(700, 0, new TeleportChip()));
-	entityWorld.spawn(new ChipPickup(700, 50, new DashChip()));
-	entityWorld.spawn(new ChipPickup(700, 100, new HealChip()));
-	entityWorld.spawn(new ChipPickup(700, 150, new ShieldChip()));
-	entityWorld.spawn(new ChipPickup(700, 200, new NovaChip()));
+	// Зверинец: все рядовые враги реестра сеткой.
+	const menagerie = labRoom('menagerie').rect;
+	const enemyDefs = Object.values(ENTITY_DEFINITIONS).filter(
+		(def) => def.journal === 'enemy'
+	);
+	const mLeft = menagerie.x * 32;
+	const mTop = menagerie.y * 32;
+	enemyDefs.forEach((def, index) => {
+		const x = mLeft + 96 + (index % 5) * 112;
+		const y = mTop + 96 + Math.floor(index / 5) * 112;
+		const spot = findSpot(x, y);
+		entityFactory.spawn(def.id, spot.x, spot.y);
+	});
 
-	// Конвейер сущностей: мобы и алтарь с боссом-эталоном
-	entityFactory.spawn('rust_grunt', 900, 250);
-	entityFactory.spawn('rust_grunt', 950, 300);
-	entityFactory.spawn('scrap_hound', 1050, 250);
-	entityFactory.spawn('crystal_sentinel', 1050, 350);
-	entityFactory.spawn('cinder_mite', 1500, 600);
-	entityFactory.spawn('scavenger', 300, 350);
-	entityWorld.spawn(new Altar(500, 250, 'rust_worm', entityFactory));
-	entityWorld.spawn(new Altar(150, 650, 'scrap_tyrant', entityFactory));
-	entityWorld.spawn(new Altar(900, 700, 'crystal_serpent', entityFactory));
+	// Арена: алтари всех боссов реестра.
+	const arena = labRoom('arena').rect;
+	const bossDefs = Object.values(ENTITY_DEFINITIONS).filter(
+		(def) => def.journal === 'boss'
+	);
+	bossDefs.forEach((def, index) => {
+		const x = arena.x * 32 + 110 + (index % 3) * 180;
+		const y = arena.y * 32 + 140 + Math.floor(index / 3) * 260;
+		const spot = findSpot(x, y);
+		entityWorld.spawn(new Altar(spot.x, spot.y, def.id, entityFactory));
+	});
 
-	// Мирные структуры: медик и костёр
-	entityWorld.spawn(new Medic(430, 170));
-	entityWorld.spawn(new Campfire(250, -150, entityWorld));
+	// Стрельбище: манекены с разным запасом HP.
+	const range = labRoom('range').rect;
+	const dummyHp = [50, 100, 200, 500];
+	dummyHp.forEach((hp, index) => {
+		const spot = findSpot(
+			(range.x + 6 + index * 6) * 32 + 16,
+			(range.y + 14) * 32 + 16
+		);
+		entityWorld.spawn(new TrainingDummy(spot.x, spot.y, hp));
+	});
 
-	// Манекены для проверки урона
-	entityWorld.spawn(new TrainingDummy(400, 0, 100));
-	entityWorld.spawn(new TrainingDummy(400, 50, 50));
-	entityWorld.spawn(new TrainingDummy(400, 100, 200));
-
-	// Тестовая катсцена (запускается через 2 секунды)
-	setTimeout(() => {
-		eventBus.emit('cutsceneStart', {
-			lines: [
-				'Добро пожаловать в тестовую зону!',
-				'Здесь вы можете испытать всё оружие и заклинания.',
-				'Стреляйте по манекенам, подбирайте предметы, используйте чипы.',
-				'Удачи!',
-			],
+	// Двери лаборатории и регистрация для пересинхронизации при загрузке.
+	for (const spec of LAB_DOORS) {
+		const door = new Door(spec.rect, {
+			key: spec.key,
+			channel: spec.channel,
+			label: spec.label,
+			defaultOpen: spec.defaultOpen,
+			worldService,
+			worldState,
+			occupants: () => entityWorld.all,
 		});
-	}, 2000);
+		registerDoor(door);
+		entityWorld.spawn(door);
+	}
+
+	// Кнопки и рычаги лаборатории (связываются с дверями DoorLinkSystem).
+	for (const spec of LAB_SWITCHES) {
+		const pos = labTileCenter(spec.tileX, spec.tileY);
+		entityWorld.spawn(
+			new Switch(pos.x, pos.y, {
+				key: spec.key,
+				channel: spec.channel,
+				label: spec.label,
+				kind: spec.kind,
+				defaultOn: spec.defaultOn,
+				worldState,
+			})
+		);
+	}
+
+	// Записки и терминалы: окно с прокруткой поверх игры.
+	for (const spec of LAB_NOTES) {
+		const def = NOTE_DEFINITIONS[spec.id];
+		if (!def) continue;
+		const pos = labTileCenter(spec.tileX, spec.tileY);
+		const note = new Note(pos.x, pos.y, {
+			id: spec.id,
+			title: def.title,
+			text: def.text,
+			label: spec.label ?? 'Прочитать',
+			worldState,
+		});
+		note.onRead = (source) => {
+			presentNoteWindow(
+				screenManager,
+				{ title: source.noteTitle, text: source.text },
+				engine.canvas.width,
+				engine.canvas.height
+			);
+		};
+		entityWorld.spawn(note);
+	}
+
+	// Крыло телепортов: порталы в девять регионов и обратные плиты в зонах.
+	const arrival = labTileCenter(
+		LAB_TELEPORT_ARRIVAL.tileX,
+		LAB_TELEPORT_ARRIVAL.tileY
+	);
+	for (const pad of LAB_TELEPORT_PADS) {
+		const regionDef = REGION_DEFINITIONS[pad.regionId];
+		const rect = PLAYGROUND_REGION_RECTS[pad.regionId];
+		if (!regionDef || !rect) continue;
+		const center = regionCenterTile(rect);
+		// Точка приземления и обратная плита стартуют в одном месте; если
+		// там стена/камень, обе безопасно сдвигаются на ближний пол.
+		const zoneAnchor = labTileCenter(center.x + 2, center.y + 2);
+		const wingPos = labTileCenter(pad.tileX, pad.tileY);
+
+		entityWorld.spawn(
+			new TeleportPad(wingPos.x, wingPos.y, {
+				label: `Телепорт: ${regionDef.name}`,
+				channel: pad.regionId,
+				targetLabel: regionDef.name,
+				targetX: zoneAnchor.x,
+				targetY: zoneAnchor.y,
+				color: regionDef.palette.fog,
+				worldService,
+			})
+		);
+		entityWorld.spawn(
+			new TeleportPad(zoneAnchor.x, zoneAnchor.y, {
+				label: 'Телепорт: лаборатория',
+				channel: `${pad.regionId}_return`,
+				targetLabel: 'Лаборатория',
+				targetX: arrival.x,
+				targetY: arrival.y,
+				color: '#38bdf8',
+				worldService,
+			})
+		);
+	}
 }

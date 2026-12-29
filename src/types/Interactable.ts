@@ -7,6 +7,8 @@ import type Entity from '../entities/Entity';
 export interface Interactable {
 	/** Подсказка для HUD (например, «[E] Призвать хранителя»). */
 	readonly interactLabel: string;
+	/** Необязательный радиус взаимодействия в пикселях (по умолчанию 32). */
+	readonly interactRadius?: number;
 	/**
 	 * Выполняет взаимодействие.
 	 * @param actor - Сущность, взаимодействующая с объектом

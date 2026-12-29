@@ -432,7 +432,7 @@ function readWorld(value: unknown): WorldStateSnapshot {
 				(id): id is string => typeof id === 'string' && !!getMemoryFragment(id)
 			)
 		: [];
-	return {
+	const world: WorldStateSnapshot = {
 		altars,
 		looted,
 		traders,
@@ -444,6 +444,26 @@ function readWorld(value: unknown): WorldStateSnapshot {
 			: 'available',
 		fragments,
 	};
+	if (isRecord(record.doors)) {
+		const doors: Record<string, boolean> = {};
+		for (const [key, open] of Object.entries(record.doors)) {
+			if (typeof open === 'boolean') doors[key] = open;
+		}
+		world.doors = doors;
+	}
+	if (isRecord(record.switches)) {
+		const switches: Record<string, boolean> = {};
+		for (const [key, on] of Object.entries(record.switches)) {
+			if (typeof on === 'boolean') switches[key] = on;
+		}
+		world.switches = switches;
+	}
+	if (Array.isArray(record.readNotes)) {
+		world.readNotes = record.readNotes.filter(
+			(id): id is string => typeof id === 'string' && id.length > 0
+		);
+	}
+	return world;
 }
 
 /** Проверяет команду тела. */

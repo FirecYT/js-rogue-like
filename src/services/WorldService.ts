@@ -274,4 +274,15 @@ export class WorldService {
 	getLoadedChunks() {
 		return this.world.getLoadedChunks();
 	}
+
+	/**
+	 * Загружен ли чанк, содержащий мировую точку.
+	 * @param worldX - Мировая координата X
+	 * @param worldY - Мировая координата Y
+	 * @returns true, если чанк уже сгенерирован и находится в памяти
+	 */
+	isChunkLoadedAt(worldX: number, worldY: number): boolean {
+		const chunk = this.worldToChunk(worldX, worldY);
+		return this.world.isChunkLoaded(chunk.chunkX, chunk.chunkY);
+	}
 }

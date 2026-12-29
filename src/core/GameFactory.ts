@@ -173,6 +173,8 @@ export interface GameDebugHooks {
 	openAdmin: () => void;
 	/** Закрыть админ-панель полигона, если открыта. */
 	closeAdmin: () => void;
+	/** Управление временем песочницы (пауза, шаг, ускорение). */
+	timeControl?: TimeControlService;
 }
 import { RebirthSystem } from '../systems/RebirthSystem';
 import { StatusEffectSystem } from '../systems/StatusEffectSystem';
@@ -189,6 +191,9 @@ import {
 	isDebugHooksEnabled,
 	isPlaygroundEnabled,
 	populatePlayground,
+	PLAYGROUND_FALLBACK_REGION,
+	PLAYGROUND_REGION_RECTS,
+	PLAYGROUND_LAB_RECT,
 } from '../debug/playground';
 import {
 	World,
@@ -214,8 +219,11 @@ import { GlassPlainGenerator } from '../map/generation/GlassPlainGenerator';
 import { AltarRegionGenerator } from '../map/generation/AltarRegionGenerator';
 import { CrystalHallsGenerator } from '../map/generation/CrystalHallsGenerator';
 import { AshWastesGenerator } from '../map/generation/AshWastesGenerator';
+import { LabGenerator } from '../map/generation/LabGenerator';
+import { DoorLinkSystem } from '../systems/DoorLinkSystem';
 import { Game } from './Game';
 import type { GameContext } from './GameContext';
+import { TimeControlService } from '../services/TimeControlService';
 
 /**
  * Фабрика для создания экземпляра игры со всеми зависимостями.
@@ -228,9 +236,13 @@ export class GameFactory {
 	 */
 	static async create(boot: BootOptions): Promise<Game> {
 		// 0. Загрузка: сохранение слота и настройки из localStorage.
-		// Дельты мира восстанавливаем до генерации чанков, чтобы системы фич
-		// сразу видели использованные алтари, тайники и прилавки.
-		const saveData = boot.slot !== null ? loadSave(boot.slot) : null;
+		// Песочница изолирована: не читает слоты и не пишет мету.
+		const playground = boot.playground;
+		const saveData = playground
+			? null
+			: boot.slot !== null
+				? loadSave(boot.slot)
+				: null;
 		const worldState = new WorldStateService();
 		if (saveData) worldState.restore(saveData.world);
 		const economy = new EconomyService(
@@ -276,17 +288,24 @@ export class GameFactory {
 			}
 		);
 		const hitStop = new HitStopService();
+		/** Время песочницы: в обычном забеге всегда 1× и не заморожено. */
+		const timeControl = new TimeControlService();
 
 		// 2. Загрузка изображений (пути относительные — работают и локально, и на GitHub Pages).
 		// Список берётся из реестра тайлов: новый блок с текстурой грузится сам.
 		await engine.loadImages(getTileTextures());
 
 		// 3. Создание мира (тайловая карта): seed забега и карта зон
-		const runSeed =
-			saveData?.seed ?? boot.seed ?? (Math.random() * 0x7fffffff) | 0;
+		const runSeed = playground
+			? (boot.seed ?? (Math.random() * 0x7fffffff) | 0)
+			: (saveData?.seed ?? boot.seed ?? (Math.random() * 0x7fffffff) | 0);
 		const regionMap = new RegionMap(
 			DEFAULT_WORLD_CONFIG.chunkSize,
-			DEFAULT_WORLD_CONFIG.tileSize
+			DEFAULT_WORLD_CONFIG.tileSize,
+			playground ? PLAYGROUND_REGION_RECTS : undefined,
+			playground ? PLAYGROUND_FALLBACK_REGION : 'ruins',
+			playground,
+			playground ? PLAYGROUND_LAB_RECT : null
 		);
 		const world = this.createWorld(runSeed, regionMap, {
 			config: {
@@ -384,8 +403,8 @@ export class GameFactory {
 
 		const getControlled = () => controlSwitch.getCurrentControlled();
 		const flow = new GameFlow(boot.mode === 'menu' ? 'menu' : 'playing');
-		const journal = new JournalService();
-		const stats = new StatsService(getControlled);
+		const journal = new JournalService(!playground);
+		const stats = new StatsService(getControlled, !playground);
 		if (saveData) stats.restoreRun(saveData.stats);
 		// Угроза считается по длительности забега: после загрузки сейва
 		// давление сохраняется без отдельного поля.
@@ -653,6 +672,7 @@ export class GameFactory {
 			spawnBunkerGuard
 		);
 		systemManager.register(regionFeatureSystem);
+		systemManager.register(new DoorLinkSystem(entityWorld));
 		const hazardSystem = new RegionHazardSystem(
 			entityWorld,
 			worldService,
@@ -703,6 +723,19 @@ export class GameFactory {
 					restartWithSeed: (seed) =>
 						navigateTo(`?playground&seed=${seed}`),
 					regionCenter: (id) => regionMap.regionCenterWorld(id),
+					entityFactory,
+					timeControl,
+					explode: (x, y, radius, damage) => {
+						effectSystem.add(
+							new ExplosionEffect(
+								x,
+								y,
+								getControlled(),
+								damage,
+								radius
+							)
+						);
+					},
 				},
 				engine.canvas.width,
 				engine.canvas.height,
@@ -797,7 +830,16 @@ export class GameFactory {
 
 		// 9. Отладочный полигон (только при ?playground в URL)
 		if (isPlaygroundEnabled()) {
-			populatePlayground(entityWorld, player, entityFactory);
+			populatePlayground({
+				entityWorld,
+				player,
+				entityFactory,
+				worldService,
+				worldState,
+				screenManager,
+				engine,
+				registerDoor: (door) => regionFeatureSystem.registerDoor(door),
+			});
 		}
 		// Сенсорное управление живёт на канвасе и пишет в те же input/mouse.
 		const touch = new TouchControls({
@@ -907,6 +949,7 @@ export class GameFactory {
 						adminWindow = null;
 					}
 				},
+				timeControl,
 				journalUnlocked: () => journal.getUnlocked(),
 				forceDeath: () => {
 					getControlled().takeDamage(999999);
@@ -953,24 +996,29 @@ export class GameFactory {
 		const createPauseWindow = (): Window => {
 			const win = new PauseWindow(cw, ch, {
 				resume: () => screenManager.closeWindow(win),
-				save: () =>
-					openWindow(
-						new SlotPickerWindow(
-							'save',
-							cw,
-							ch,
-							(slot) => {
-								saveSave(slot, buildSave());
-								screenManager.closeWindowsOfType(
-									SlotPickerWindow
-								);
-							},
-							() =>
-								screenManager.closeWindowsOfType(
-									SlotPickerWindow
-								)
-						)
-					),
+				// Песочница изолирована от слотов: сохранения в паузе нет.
+				...(playground
+					? {}
+					: {
+							save: () =>
+								openWindow(
+									new SlotPickerWindow(
+										'save',
+										cw,
+										ch,
+										(slot) => {
+											saveSave(slot, buildSave());
+											screenManager.closeWindowsOfType(
+												SlotPickerWindow
+											);
+										},
+										() =>
+											screenManager.closeWindowsOfType(
+												SlotPickerWindow
+											)
+									)
+								),
+						}),
 				journal: openJournal,
 				stats: openStats,
 				settings: openSettings,
@@ -989,8 +1037,9 @@ export class GameFactory {
 			);
 		// Победа: цель забега выполнена и финальная точка открыта. Забег
 		// завершается так же, как смерть, но с другим экраном итогов.
+		// Песочница не завершается: Источник остаётся интерактивным.
 		eventBus.on('runVictory', () => {
-			if (flow.state !== 'playing') return;
+			if (flow.state !== 'playing' || playground) return;
 			flow.state = 'ended';
 			stats.endRun(false);
 			screenManager.openWindow(
@@ -1100,9 +1149,12 @@ export class GameFactory {
 		};
 
 		if (boot.mode === 'play') {
-			const meta = loadMeta();
-			meta.stats.runs++;
-			saveMeta(meta);
+			// Песочница не читает и не пишет мету: открытия журнала живут в памяти.
+			if (!playground) {
+				const meta = loadMeta();
+				meta.stats.runs++;
+				saveMeta(meta);
+			}
 			journal.unlockItem(player.inventory.weapon?.id ?? 'pistol');
 		} else {
 			screenManager.getHud().setVisible(false);
@@ -1134,12 +1186,26 @@ export class GameFactory {
 				chunks: worldService.getLoadedChunks().length,
 			}));
 
+		// Песочница: смерть не заканчивает сессию — тело возвращается на точку
+		// входа с полным здоровьем. В обычном забеге функция не вызывается.
+		const respawnPlayground = (): void => {
+			const body = getControlled();
+			body.setHP(body.maxHP);
+			for (const statusId of [...body.statuses.keys()]) {
+				body.removeStatus(statusId);
+			}
+			body.lastAttacker = null;
+			body.x = Number.isFinite(body.spawnX) ? body.spawnX : player.x;
+			body.y = Number.isFinite(body.spawnY) ? body.spawnY : player.y;
+		};
+
 		// 10. Контекст игры
 		const ctx: GameContext = {
 			engine,
 			camera,
 			audio,
 			hitStop,
+			timeControl,
 			mouse,
 			touch,
 			input,
@@ -1156,6 +1222,8 @@ export class GameFactory {
 			flow,
 			journal,
 			stats,
+			playground,
+			respawn: respawnPlayground,
 			createPauseWindow,
 			createResultsWindow,
 		};
@@ -1261,6 +1329,10 @@ export class GameFactory {
 		world.registerGenerator(new AltarRegionGenerator(regionMap));
 		world.registerGenerator(new CrystalHallsGenerator(regionMap));
 		world.registerGenerator(new AshWastesGenerator(regionMap));
+		if (regionMap.playground) {
+			// Лаборатория-конструкт перекрывает fallback Пустоты в центре.
+			world.registerGenerator(new LabGenerator(regionMap), 10);
+		}
 		return world;
 	}
 

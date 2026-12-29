@@ -54,6 +54,7 @@ describe('Гермодвери бункера', () => {
 				cy < rect.y + rect.h
 					? bunker
 					: REGION_DEFINITIONS.void_core,
+			regionRect: (id: string) => REGION_DEFINITIONS[id]?.rect ?? null,
 		} as unknown as RegionMap;
 		const player = new Player(0, 0);
 		const system = new BunkerDoorSystem(
@@ -90,6 +91,7 @@ describe('Гермодвери бункера', () => {
 		const bunker = REGION_DEFINITIONS.bunker;
 		const regionMap = {
 			regionAtChunk: () => bunker,
+			regionRect: (id: string) => REGION_DEFINITIONS[id]?.rect ?? null,
 		} as unknown as RegionMap;
 		const player = new Player(0, 0);
 		const system = new BunkerDoorSystem(

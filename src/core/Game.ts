@@ -69,8 +69,13 @@ export class Game {
 	private tick = (now: number): void => {
 		if (!this.running) return;
 
-		this.accumulator += Math.min(now - this.lastTime, Game.MAX_CATCHUP_MS);
+		const rawDelta = Math.min(now - this.lastTime, Game.MAX_CATCHUP_MS);
 		this.lastTime = now;
+		const scale = this.ctx.timeControl.scale;
+		this.accumulator += rawDelta * scale;
+		// При ускорении позволяем доиграть больше тиков за кадр, но не бесконечно.
+		const maxCatchup = Game.MAX_CATCHUP_MS * Math.max(1, scale);
+		if (this.accumulator > maxCatchup) this.accumulator = maxCatchup;
 
 		while (this.accumulator >= Game.TICK_MS) {
 			this.update();
@@ -126,6 +131,14 @@ export class Game {
 
 		if (screenManager.isGamePaused()) {
 			systemManager.updateWhilePaused();
+		} else if (this.ctx.timeControl.frozen) {
+			// Заморозка песочницы: мир стоит, но окна и F9 продолжают работать.
+			const step = this.ctx.timeControl.consumeStep();
+			if (step && !frozen) {
+				systemManager.update();
+			} else {
+				systemManager.updateWhilePaused();
+			}
 		} else if (!frozen) {
 			systemManager.update();
 		}
@@ -158,9 +171,13 @@ export class Game {
 		// новому живому телу, и старая ссылка на труп не должна завершать забег.
 		const currentControlled = controlSwitch.getCurrentControlled();
 		if (flow.state === 'playing' && currentControlled.isDead()) {
-			flow.state = 'ended';
-			this.ctx.stats.endRun(true);
-			screenManager.openWindow(this.ctx.createResultsWindow());
+			if (this.ctx.playground) {
+				this.ctx.respawn();
+			} else {
+				flow.state = 'ended';
+				this.ctx.stats.endRun(true);
+				screenManager.openWindow(this.ctx.createResultsWindow());
+			}
 		}
 
 		mouse.update();

@@ -57,7 +57,16 @@ import { isModifier } from '../items/modifiers/Modifier';
 import type { BunkerPowerService } from '../services/BunkerPowerService';
 import type { ChunkEntityService } from '../services/ChunkEntityService';
 import { BunkerSpawner } from '../entities/BunkerSpawner';
-import { BUNKER_ROOM_TILES } from '../map/generation/BunkerGenerator';
+import {
+	BUNKER_ROOM_TILES,
+	bunkerGateRects,
+} from '../map/generation/BunkerGenerator';
+import { Door, type DoorTileRect } from '../entities/Door';
+import { Switch } from '../entities/Switch';
+import { Note } from '../entities/Note';
+import { NOTE_DEFINITIONS } from '../content/notes';
+import { presentNoteWindow } from '../ui/windows/NoteWindow';
+import { LAB_CENTER_TILE } from '../map/generation/LabLayout';
 
 /** Радиус безопасной зоны дома (спавн врагов запрещён). */
 const HOUSE_SAFE_RADIUS = 256;
@@ -81,6 +90,10 @@ export class RegionFeatureSystem implements ISystem {
 	private readonly brokerRegions = new Set<string>();
 	/** Регионы, где Источник уже поставлен (один на Пустоту). */
 	private readonly sourceRegions = new Set<string>();
+	/** Регионы, где внешние ворота бункера уже поставлены. */
+	private readonly bunkerGates = new Set<string>();
+	/** Двери по чанкам: пересинхронизация тайлов при повторной загрузке. */
+	private readonly chunkDoors = new Map<string, Door[]>();
 	/** Счётчики для отладки и смоук-тестов. */
 	public debugStats = {
 		chunks: 0,
@@ -102,6 +115,9 @@ export class RegionFeatureSystem implements ISystem {
 		mechanics: 0,
 		salvagers: 0,
 		sources: 0,
+		doors: 0,
+		switches: 0,
+		notes: 0,
 	};
 	private readonly safeZones: SafeZone[] = [];
 	private journalScanCooldown = 0;
@@ -154,6 +170,8 @@ export class RegionFeatureSystem implements ISystem {
 	) {
 		this.unsubscribe = worldService.onChunkLoaded((chunkX, chunkY) => {
 			this.processChunk(chunkX, chunkY);
+			// Закрытые двери не должны «открываться» после перегенерации чанка.
+			this.syncChunkDoors(chunkX, chunkY);
 			// Ящик проверяется на каждой загрузке чанка, а не только при
 			// первом обустройстве: чанк мог быть посещён до контракта.
 			this.ensureBlackBox();
@@ -233,6 +251,7 @@ export class RegionFeatureSystem implements ISystem {
 		this.debugStats.chunks++;
 
 		const region = this.regionMap.regionAtChunk(chunkX, chunkY);
+		const rect = this.regionMap.regionRect(region.id);
 		const rng = new SeededRandom(
 			(this.runSeed ^
 				Math.imul(chunkX, 0x27d4eb2f) ^
@@ -246,8 +265,8 @@ export class RegionFeatureSystem implements ISystem {
 			this.processCityCell(chunkX, chunkY, rng, region.loot);
 		}
 
-		if (region.bossDefId && region.rect) {
-			const center = regionCenterTile(region.rect);
+		if (region.bossDefId && rect && region.id !== 'ruins') {
+			const center = regionCenterTile(rect);
 			const ccx = Math.floor(center.x / 16);
 			const ccy = Math.floor(center.y / 16);
 			if (
@@ -272,11 +291,11 @@ export class RegionFeatureSystem implements ISystem {
 		// Терминал питания бункера: один на регион, в центре.
 		if (
 			region.id === 'bunker' &&
-			region.rect &&
+			rect &&
 			this.bunkerPower &&
 			!this.bunkerTerminals.has(region.id)
 		) {
-			const center = regionCenterTile(region.rect);
+			const center = regionCenterTile(rect);
 			const ccx = Math.floor(center.x / 16);
 			const ccy = Math.floor(center.y / 16);
 			if (ccx === chunkX && ccy === chunkY) {
@@ -292,13 +311,67 @@ export class RegionFeatureSystem implements ISystem {
 					new PowerTerminal(x, baseY, this.bunkerPower)
 				);
 				this.debugStats.terminals++;
+
+				// Рубильник питания рядом с терминалом и памятка смены.
+				const propRng = new SeededRandom(
+					(this.runSeed ^ 0x60a7 ^ Math.imul(chunkX, 0x51ed) ^ Math.imul(chunkY, 0x2f1b)) >>> 0
+				);
+				const leverSpot =
+					this.findPassableNear(baseX - 32, baseY + 32, propRng, 3) ?? {
+						x: baseX - 32,
+						y: baseY + 32,
+					};
+				const lever = new Switch(leverSpot.x, leverSpot.y, {
+					key: 'bunker_power_lever',
+					channel: 'bunker_power',
+					label: 'Рубильник питания',
+					kind: 'lever',
+					defaultOn: this.bunkerPower.powered,
+					worldState: this.worldState,
+				});
+				lever.onChange = (on) => {
+					if (!on) this.bunkerPower?.cutPower();
+				};
+				this.entityWorld.spawn(lever);
+				this.debugStats.switches++;
+
+				const noteSpot =
+					this.findPassableNear(baseX + 32, baseY - 32, propRng, 3) ?? {
+						x: baseX + 32,
+						y: baseY - 32,
+					};
+				this.spawnNote(
+					'bunker_memo',
+					'bunker_memo',
+					noteSpot.x,
+					noteSpot.y,
+					'Прочитать памятку'
+				);
+			}
+		}
+
+		// Внешние ворота бункера: по одним на сторону, закрыты по умолчанию.
+		if (region.id === 'bunker' && rect && !this.bunkerGates.has(region.id)) {
+			this.bunkerGates.add(region.id);
+			const gateNames: Record<string, string> = {
+				north: 'Северные ворота бункера',
+				south: 'Южные ворота бункера',
+				west: 'Западные ворота бункера',
+				east: 'Восточные ворота бункера',
+			};
+			for (const gate of bunkerGateRects(rect)) {
+				this.spawnDoor(gate.rect, {
+					key: `bunker_gate_${gate.side}`,
+					label: gateNames[gate.side] ?? 'Ворота бункера',
+					defaultOpen: false,
+				});
 			}
 		}
 
 		// Камеры охраны: по одной в центре чанка бункера, пока есть питание.
 		if (
 			region.id === 'bunker' &&
-			region.rect &&
+			rect &&
 			this.bunkerPower?.isCameraActive()
 		) {
 			const x = chunkX * 16 * 32 + 8 * 32 + 16;
@@ -322,13 +395,13 @@ export class RegionFeatureSystem implements ISystem {
 		// Тревога камер запирает двери, а спавнер наполняет комнату охраной.
 		if (
 			region.id === 'bunker' &&
-			region.rect &&
+			rect &&
 			this.bunkerPower &&
 			this.spawnBunkerGuard &&
 			chunkX % 2 === 0 &&
 			chunkY % 2 === 0
 		) {
-			const arena = regionCenterTile(region.rect);
+			const arena = regionCenterTile(rect);
 			const arenaCellX = Math.floor(arena.x / BUNKER_ROOM_TILES);
 			const arenaCellY = Math.floor(arena.y / BUNKER_ROOM_TILES);
 			const cellX = Math.floor((chunkX * 16) / BUNKER_ROOM_TILES);
@@ -375,10 +448,10 @@ export class RegionFeatureSystem implements ISystem {
 		// Городской брокер: один на город, в центральном чанке.
 		if (
 			region.id === 'city' &&
-			region.rect &&
+			rect &&
 			!this.brokerRegions.has(region.id)
 		) {
-			const center = regionCenterTile(region.rect);
+			const center = regionCenterTile(rect);
 			const ccx = Math.floor(center.x / 16);
 			const ccy = Math.floor(center.y / 16);
 			if (ccx === chunkX && ccy === chunkY) {
@@ -421,10 +494,14 @@ export class RegionFeatureSystem implements ISystem {
 		// Источник в центре Пустоты: туда нужно вернуться с фрагментами.
 		if (
 			region.id === 'void_core' &&
-			region.rect &&
+			rect &&
 			!this.sourceRegions.has(region.id)
 		) {
-			const center = regionCenterTile(region.rect);
+			// В песочнице Источник стоит в центре лаборатории, а не в дальнем
+			// прямоугольнике Пустоты.
+			const center = this.regionMap.playground
+				? { x: LAB_CENTER_TILE.x, y: LAB_CENTER_TILE.y }
+				: regionCenterTile(rect);
 			const ccx = Math.floor(center.x / 16);
 			const ccy = Math.floor(center.y / 16);
 			if (ccx === chunkX && ccy === chunkY) {
@@ -541,6 +618,98 @@ export class RegionFeatureSystem implements ISystem {
 	}
 
 	/**
+	 * Создаёт дверь и регистрирует её для пересинхронизации тайлов при
+	 * повторной загрузке чанков.
+	 * @param rect - Проём в тайловых координатах
+	 * @param options - Ключ, канал, подпись и состояние по умолчанию
+	 * @returns Созданная дверь
+	 */
+	private spawnDoor(
+		rect: DoorTileRect,
+		options: {
+			key: string;
+			channel?: string;
+			label?: string;
+			defaultOpen?: boolean;
+		}
+	): Door {
+		const door = new Door(rect, {
+			...options,
+			worldService: this.worldService,
+			worldState: this.worldState,
+			occupants: () => this.entityWorld.all,
+		});
+		this.registerDoor(door);
+		this.entityWorld.spawn(door);
+		this.debugStats.doors++;
+		return door;
+	}
+
+	/**
+	 * Запоминает дверь в чанках, которые пересекает её проём, чтобы при
+	 * загрузке чанка вернуть закрытой двери стену.
+	 * @param door - Дверь мира
+	 */
+	public registerDoor(door: Door): void {
+		const chunkSize = this.worldService.config.chunkSize;
+		const width = Math.max(1, Math.floor(door.rect.width));
+		const height = Math.max(1, Math.floor(door.rect.height));
+		const minCX = Math.floor(door.rect.tileX / chunkSize);
+		const maxCX = Math.floor((door.rect.tileX + width - 1) / chunkSize);
+		const minCY = Math.floor(door.rect.tileY / chunkSize);
+		const maxCY = Math.floor((door.rect.tileY + height - 1) / chunkSize);
+		for (let cy = minCY; cy <= maxCY; cy++) {
+			for (let cx = minCX; cx <= maxCX; cx++) {
+				const key = `${cx}:${cy}`;
+				const list = this.chunkDoors.get(key) ?? [];
+				if (!list.includes(door)) list.push(door);
+				this.chunkDoors.set(key, list);
+			}
+		}
+	}
+
+	/** Повторно применяет состояние дверей, пересекающих загруженный чанк. */
+	private syncChunkDoors(chunkX: number, chunkY: number): void {
+		const doors = this.chunkDoors.get(`${chunkX}:${chunkY}`);
+		if (!doors) return;
+		for (const door of doors) door.syncTiles();
+	}
+
+	/** Создаёт записку из реестра текстов и привязывает окно чтения. */
+	private spawnNote(
+		registryId: string,
+		noteId: string,
+		x: number,
+		y: number,
+		label?: string
+	): Note | null {
+		const def = NOTE_DEFINITIONS[registryId];
+		if (!def) return null;
+		const note = new Note(x, y, {
+			id: noteId,
+			title: def.title,
+			text: def.text,
+			label,
+			worldState: this.worldState,
+		});
+		note.onRead = (source) => this.openNote(source);
+		this.entityWorld.spawn(note);
+		this.debugStats.notes++;
+		return note;
+	}
+
+	/** Открывает окно записки/терминала в существующем ScreenManager. */
+	private openNote(note: Note): void {
+		if (!note.hasText()) return;
+		presentNoteWindow(
+			this.screenManager,
+			{ title: note.noteTitle, text: note.text },
+			this.engine.canvas.width,
+			this.engine.canvas.height
+		);
+	}
+
+	/**
 	 * Дома руин, пересекающие чанк: безопасная зона и NPC в доме,
 	 * центр которого пришёл на этот чанк.
 	 */
@@ -582,6 +751,29 @@ export class RegionFeatureSystem implements ISystem {
 			if (rng.next() < 0.35) {
 				this.spawnMedic(wx - 40, wy + 20);
 			}
+
+			// Дверь в южном проёме и записка внутри дома.
+			const doorX = house.x + Math.floor(house.w / 2);
+			this.spawnDoor(
+				{
+					tileX: doorX - 1,
+					tileY: house.y + house.h - 1,
+					width: 2,
+					height: 1,
+				},
+				{
+					key: `ruins_door_${house.x}_${house.y}`,
+					label: 'Дверь дома',
+					defaultOpen: true,
+				}
+			);
+			this.spawnNote(
+				'ruins_house',
+				`ruins_note_${house.x}_${house.y}`,
+				(interior.x + 1) * 32 + 16,
+				(interior.y + 1) * 32 + 16,
+				'Прочитать записку'
+			);
 		}
 	}
 
@@ -599,6 +791,9 @@ export class RegionFeatureSystem implements ISystem {
 		const cellRng = new SeededRandom(createSeedFromCoords(cellX, cellY, 0xc17a));
 		const isBuilding = cellRng.next() < 0.55;
 		if (!isBuilding) return;
+		// Та же последовательность, что у CityGenerator: topGap — проём в
+		// верхней стене ячейки (CELL_TILES = 64, отступ 8..52).
+		const topGap = cellRng.nextInt(8, 64 - 12);
 
 		const wx = (cellX * 4 + 2) * 512;
 		const wy = (cellY * 4 + 2) * 512;
@@ -618,6 +813,58 @@ export class RegionFeatureSystem implements ISystem {
 		if (rng.next() < 0.25) {
 			this.spawnMedic(wx - 48, wy + 24);
 		}
+
+		// Дверь в верхней стене здания, кнопка у входа и объявление снаружи.
+		const channel = `city_door_${cellX}_${cellY}`;
+		this.spawnDoor(
+			{
+				tileX: cellX * 64 + topGap,
+				tileY: cellY * 64,
+				width: 4,
+				height: 1,
+			},
+			{
+				key: channel,
+				channel,
+				label: 'Дверь здания',
+				defaultOpen: true,
+			}
+		);
+		const propRng = new SeededRandom(
+			createSeedFromCoords(cellX, cellY, 0x0d00)
+		);
+		const buttonBaseX = (cellX * 64 + topGap) * 32 + 16;
+		const buttonBaseY = (cellY * 64 + 2) * 32 + 16;
+		const buttonSpot =
+			this.findPassableNear(buttonBaseX, buttonBaseY, propRng, 2) ?? {
+				x: buttonBaseX,
+				y: buttonBaseY,
+			};
+		const button = new Switch(buttonSpot.x, buttonSpot.y, {
+			key: `city_switch_${cellX}_${cellY}`,
+			channel,
+			label: 'Кнопка двери',
+			kind: 'button',
+			defaultOn: true,
+			worldState: this.worldState,
+		});
+		this.entityWorld.spawn(button);
+		this.debugStats.switches++;
+
+		const noteBaseX = (cellX * 64 + topGap + 2) * 32 + 16;
+		const noteBaseY = (cellY * 64 - 1) * 32 + 16;
+		const noteSpot =
+			this.findPassableNear(noteBaseX, noteBaseY, propRng, 2) ?? {
+				x: noteBaseX,
+				y: noteBaseY,
+			};
+		this.spawnNote(
+			'city_notice',
+			`city_note_${cellX}_${cellY}`,
+			noteSpot.x,
+			noteSpot.y,
+			'Прочитать объявление'
+		);
 	}
 
 	/**

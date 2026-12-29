@@ -21,7 +21,22 @@ export class VoidGenerator extends BaseGenerator {
 	 * Заполняет весь чанк ровным полом: ядро пустоты — безопасная плоскость
 	 * в центре мира без структур и спавнов.
 	 */
-	protected buildChunk(chunk: Chunk, _ctx: BuildContext): void {
+	protected buildChunk(chunk: Chunk, ctx: BuildContext): void {
 		chunk.fill(TILES.FLOOR);
+		if (!this.regionMap.playground) return;
+		const originX = ctx.chunkX * chunk.size;
+		const originY = ctx.chunkY * chunk.size;
+		for (let ly = 0; ly < chunk.size; ly++) {
+			for (let lx = 0; lx < chunk.size; lx++) {
+				if (
+					this.regionMap.isPlaygroundPerimeterTile(
+						originX + lx,
+						originY + ly
+					)
+				) {
+					chunk.setTile(lx, ly, TILES.WALL);
+				}
+			}
+		}
 	}
 }

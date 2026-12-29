@@ -26,6 +26,7 @@ function makeWorld(): FakeWorld {
 		config: { chunkSize: 16, tileSize: 32 },
 		loaded,
 		isPassable: () => true,
+		setTileAtTile: () => true,
 		getLoadedChunks: () => loaded,
 		worldToChunk: (x: number, y: number) => ({
 			chunkX: Math.floor(x / 512),

@@ -11,7 +11,14 @@ export abstract class OpenFieldGenerator extends BaseGenerator {
 	/** Минимальное и максимальное число скоплений на чанк. */
 	protected abstract readonly clusterRange: [number, number];
 
-	protected buildChunk(chunk: Chunk, _ctx: BuildContext): void {
+	/**
+	 * @param regionMap - Карта регионов: в песочнице поля получают периметр
+	 */
+	constructor(protected readonly regionMap: RegionMap) {
+		super();
+	}
+
+	protected buildChunk(chunk: Chunk, ctx: BuildContext): void {
 		chunk.fill(TILES.FLOOR);
 		const rng = new SeededRandom(chunk.seed);
 		const [minC, maxC] = this.clusterRange;
@@ -32,6 +39,21 @@ export abstract class OpenFieldGenerator extends BaseGenerator {
 				}
 			}
 		}
+		if (!this.regionMap.playground) return;
+		const originX = ctx.chunkX * chunk.size;
+		const originY = ctx.chunkY * chunk.size;
+		for (let ly = 0; ly < chunk.size; ly++) {
+			for (let lx = 0; lx < chunk.size; lx++) {
+				if (
+					this.regionMap.isPlaygroundPerimeterTile(
+						originX + lx,
+						originY + ly
+					)
+				) {
+					chunk.setTile(lx, ly, TILES.WALL);
+				}
+			}
+		}
 	}
 }
 
@@ -39,10 +61,6 @@ export abstract class OpenFieldGenerator extends BaseGenerator {
 export class IcedFieldsGenerator extends OpenFieldGenerator {
 	readonly id = 'iced';
 	protected readonly clusterRange: [number, number] = [0, 3];
-
-	constructor(private readonly regionMap: RegionMap) {
-		super();
-	}
 
 	canGenerate(chunkX: number, chunkY: number): boolean {
 		return this.regionMap.regionAtChunk(chunkX, chunkY).generator === this.id;

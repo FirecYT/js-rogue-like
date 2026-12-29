@@ -2,7 +2,6 @@ import { BaseGenerator } from '@firec/map-module';
 import type { Chunk, BuildContext } from '@firec/map-module';
 import { TILES } from '../Types';
 import type { RegionMap } from '../../services/RegionMap';
-import { REGION_DEFINITIONS } from '../../content/regions/definitions';
 import { platformWallAt, regionCenterTile } from './structures';
 
 /**
@@ -22,7 +21,7 @@ export class AltarRegionGenerator extends BaseGenerator {
 
 	protected buildChunk(chunk: Chunk, ctx: BuildContext): void {
 		chunk.fill(TILES.FLOOR);
-		const rect = REGION_DEFINITIONS.worm_altar.rect;
+		const rect = this.regionMap.regionRect(this.id);
 		if (!rect) return;
 		const center = regionCenterTile(rect);
 		const originX = ctx.chunkX * chunk.size;
@@ -31,7 +30,10 @@ export class AltarRegionGenerator extends BaseGenerator {
 			for (let lx = 0; lx < chunk.size; lx++) {
 				const gx = originX + lx;
 				const gy = originY + ly;
-				if (platformWallAt(gx, gy, center.x, center.y)) {
+				if (
+					this.regionMap.isPlaygroundPerimeterTile(gx, gy) ||
+					platformWallAt(gx, gy, center.x, center.y)
+				) {
 					chunk.setTile(lx, ly, TILES.WALL);
 				} else if (
 					Math.abs(gx - center.x) === 3 &&

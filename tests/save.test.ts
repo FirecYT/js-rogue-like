@@ -113,6 +113,33 @@ describe('SaveService', () => {
 		expect(loaded?.world.bunkerPowered).toBe(false);
 	});
 
+	it('сохраняет двери, переключатели и прочитанные записки', () => {
+		const save = sampleSave();
+		save.world.doors = { lab_armory: true, ruins_door_0_0: false };
+		save.world.switches = { lab_armory_lever: true };
+		save.world.readNotes = ['lab_terminal'];
+		saveSave(1, save);
+		const loaded = loadSave(1);
+		expect(loaded?.world.doors).toEqual({
+			lab_armory: true,
+			ruins_door_0_0: false,
+		});
+		expect(loaded?.world.switches).toEqual({ lab_armory_lever: true });
+		expect(loaded?.world.readNotes).toEqual(['lab_terminal']);
+	});
+
+	it('старый сейв без дверей/переключателей/записок грузится', () => {
+		const save = sampleSave();
+		delete save.world.doors;
+		delete save.world.switches;
+		delete save.world.readNotes;
+		saveSave(1, save);
+		const loaded = loadSave(1);
+		expect(loaded?.world.doors).toBeUndefined();
+		expect(loaded?.world.switches).toBeUndefined();
+		expect(loaded?.world.readNotes).toBeUndefined();
+	});
+
 	it('старый сейв без лома получает нулевой баланс, битый — клампится', () => {
 		const save = sampleSave();
 		delete save.scrap;

@@ -5,7 +5,8 @@ import { VerticalLayout } from '../containers/VerticalLayout';
 /** Обработчики кновок меню паузы. */
 export interface PauseHandlers {
 	resume: () => void;
-	save: () => void;
+	/** Сохранение слота; отсутствует в песочнице. */
+	save?: () => void;
 	journal: () => void;
 	stats: () => void;
 	settings: () => void;
@@ -41,7 +42,7 @@ export class PauseWindow extends Window {
 			layout.addChild(button);
 		};
 		add('Продолжить', handlers.resume);
-		add('Сохранить…', handlers.save);
+		if (handlers.save) add('Сохранить…', handlers.save);
 		add('Журнал', handlers.journal);
 		add('Статистика', handlers.stats);
 		add('Настройки', handlers.settings);

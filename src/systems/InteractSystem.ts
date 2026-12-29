@@ -52,7 +52,8 @@ export class InteractSystem implements ISystem {
 			const dx = controlled.x - entity.x;
 			const dy = controlled.y - entity.y;
 			const distance = Math.sqrt(dx * dx + dy * dy);
-			if (distance >= InteractSystem.INTERACT_RANGE) continue;
+			const range = entity.interactRadius ?? InteractSystem.INTERACT_RANGE;
+			if (distance >= range) continue;
 
 			if (this.input.isPressed(InputAction.Interact)) {
 				entity.interact(controlled);

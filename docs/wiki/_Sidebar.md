@@ -37,3 +37,7 @@
 **Лор**
 
 - [Журнал и лор](https://github.com/FirecYT/js-rogue-like/wiki/Журнал-и-лор)
+
+**Отладка**
+
+- [Полигон](https://github.com/FirecYT/js-rogue-like/wiki/Полигон)

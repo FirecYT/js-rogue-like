@@ -39,11 +39,18 @@ export class StatsService implements ISystem {
 	};
 	private readonly unsubscribes: Unsubscribe[] = [];
 	private ended = false;
+	/** Писать ли мету в localStorage (false — песочница). */
+	private readonly persist: boolean;
 
 	/**
 	 * @param getControlled - Функция получения управляемой сущности
+	 * @param persist - Вести ли мета-статистику в localStorage
 	 */
-	constructor(private readonly getControlled: () => Entity) {
+	constructor(
+		private readonly getControlled: () => Entity,
+		persist = true
+	) {
+		this.persist = persist;
 		this.unsubscribes.push(
 			eventBus.on('entityKilled', ({ killer, victim }) => {
 				if (killer !== this.getControlled()) return;
@@ -103,6 +110,18 @@ export class StatsService implements ISystem {
 
 	/** Мета-статистика всех забегов. */
 	getMetaStats(): MetaStats {
+		if (!this.persist) {
+			return {
+				runs: 0,
+				runsEnded: 0,
+				totalKills: 0,
+				totalDeaths: 0,
+				bestRunTicks: null,
+				totalTrades: 0,
+				totalPickups: 0,
+				bossesKilled: 0,
+			};
+		}
 		return loadMeta().stats;
 	}
 
@@ -113,6 +132,7 @@ export class StatsService implements ISystem {
 	endRun(died: boolean): void {
 		if (this.ended) return;
 		this.ended = true;
+		if (!this.persist) return;
 		const meta: MetaState = loadMeta();
 		meta.stats.runsEnded++;
 		meta.stats.totalKills += this.run.killsTotal;

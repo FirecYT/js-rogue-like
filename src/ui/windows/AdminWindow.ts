@@ -17,8 +17,13 @@ import Player from '../../Player';
 import { EnemyFsmController } from '../../controllers/EnemyFsmController';
 import type { AiProfile, EnemyBehavior } from '../../content/entities/definitions';
 import { ITEM_DEFINITIONS } from '../../content/items/definitions';
+import { ENTITY_DEFINITIONS } from '../../content/entities/definitions';
+import { FACTIONS, type FactionId } from '../../content/factions';
 import { REGION_DEFINITIONS, REGION_ORDER } from '../../content/regions/definitions';
 import { TILES, getTileDefs } from '../../map/Types';
+import { createPickupFromItem } from '../../utils';
+import type { EntityFactory } from '../../services/EntityFactory';
+import type { TimeControlService } from '../../services/TimeControlService';
 import type { Weapon } from '../../items/Weapon';
 import type { Chip } from '../../items/Chip';
 import type { Modifier } from '../../items/modifiers/Modifier';
@@ -52,19 +57,54 @@ export interface AdminDeps {
 	restartWithSeed: (seed: number) => void;
 	/** Центр региона в мировых координатах (null — регион без прямоугольника). */
 	regionCenter: (id: string) => { x: number; y: number } | null;
+	/** Конвейер сущностей: спавн рядовых, боссов и NPC по id реестра. */
+	entityFactory: EntityFactory;
+	/** Управление временем симуляции: пауза, шаг, ускорение. */
+	timeControl: TimeControlService;
+	/** Взрыв в точке мира (эффект и урон по всем в радиусе). */
+	explode: (x: number, y: number, radius: number, damage: number) => void;
 }
 
 /** Вкладка админ-панели. */
-type AdminTab = 'entity' | 'gear' | 'world' | 'teleport';
+type AdminTab = 'entity' | 'gear' | 'world' | 'teleport' | 'sandbox';
 
 /** Режим клика по миру вне окна. */
-type ClickMode = 'none' | 'brush' | 'teleport';
+type ClickMode = 'none' | 'brush' | 'teleport' | 'explode' | 'nuke' | 'spawn';
 
 /** Порядок переключения команд. */
 const TEAMS: Team[] = ['player', 'enemy', 'neutral'];
 
+/** Порядок переключения фракций. */
+const FACTION_IDS = Object.keys(FACTIONS) as FactionId[];
+
 /** Порядок переключения архетипов FSM. */
 const BEHAVIORS: EnemyBehavior[] = ['chaser', 'kiter', 'kamikaze', 'timid'];
+
+/** Определения, доступные для ручного спавна: враги, боссы и NPC. */
+const SPAWN_IDS = Object.keys(ENTITY_DEFINITIONS).filter((id) => {
+	const journal = ENTITY_DEFINITIONS[id].journal;
+	return journal === 'enemy' || journal === 'boss' || journal === 'npc';
+});
+
+/** Подпись режима клика по миру. */
+const CLICK_MODE_LABELS: Record<ClickMode, string> = {
+	none: 'выкл',
+	brush: 'кисть',
+	teleport: 'телепорт',
+	explode: 'взрыв',
+	nuke: 'ядерка',
+	spawn: 'спавн',
+};
+
+/** Следующий режим клика по кругу. */
+const CLICK_MODE_ORDER: ClickMode[] = [
+	'none',
+	'spawn',
+	'explode',
+	'nuke',
+	'brush',
+	'teleport',
+];
 
 /** id оружия из реестра предметов. */
 const WEAPON_IDS = Object.keys(ITEM_DEFINITIONS).filter(
@@ -106,6 +146,8 @@ export class AdminWindow extends Window {
 	private modSlot = 0;
 	/** Редактируемый seed (до перезапуска). */
 	private seedEdit: number;
+	/** Индекс выбранного определения для спавна. */
+	private spawnIndex = 0;
 	/** Строка статуса (результат последней операции). */
 	private statusText = 'Готово.';
 	/** Метка тайла под курсором (обновляется каждый кадр). */
@@ -159,10 +201,24 @@ export class AdminWindow extends Window {
 
 		if (pressEdge && this.clickMode !== 'none' && !this.isInsideWindow(mouse.x, mouse.y)) {
 			const pt = this.deps.camera.screenToWorld(mouse.x, mouse.y);
-			if (this.clickMode === 'brush') {
-				this.paintTiles(pt.x, pt.y);
-			} else {
-				this.teleportControlled(pt.x, pt.y);
+			switch (this.clickMode) {
+				case 'brush':
+					this.paintTiles(pt.x, pt.y);
+					break;
+				case 'teleport':
+					this.teleportControlled(pt.x, pt.y);
+					break;
+				case 'explode':
+					this.deps.explode(pt.x, pt.y, 160, 120);
+					this.statusText = `Взрыв в (${Math.round(pt.x)}, ${Math.round(pt.y)}).`;
+					break;
+				case 'nuke':
+					this.deps.explode(pt.x, pt.y, 700, 9999);
+					this.statusText = 'Ядерный удар.';
+					break;
+				case 'spawn':
+					this.spawnAt(pt.x, pt.y);
+					break;
 			}
 			this.commit();
 		}
@@ -217,6 +273,9 @@ export class AdminWindow extends Window {
 				break;
 			case 'teleport':
 				this.buildTeleportTab(layout);
+				break;
+			case 'sandbox':
+				this.buildSandboxTab(layout);
 				break;
 		}
 
@@ -279,6 +338,7 @@ export class AdminWindow extends Window {
 			['gear', 'Снаряжение'],
 			['world', 'Мир'],
 			['teleport', 'Телепорт'],
+			['sandbox', 'Песочница'],
 		];
 		for (const [id, title] of tabs) {
 			row.addChild(this.button(id === this.tab ? `» ${title}` : title, () => {
@@ -709,7 +769,7 @@ export class AdminWindow extends Window {
 		let count = 0;
 		for (const id of REGION_ORDER) {
 			const def = REGION_DEFINITIONS[id];
-			if (!def.rect) continue;
+			if (!this.deps.regionCenter(id)) continue;
 			if (count % 3 === 0) {
 				column = new HorizontalLayout();
 				column.spacing = 6;
@@ -734,7 +794,222 @@ export class AdminWindow extends Window {
 		));
 	}
 
+	// ==================== ВКЛАДКА: ПЕСОЧНИЦА ====================
+
+	/** Инструменты Garry's Mod: время, бессмертие, спавн, массовые действия. */
+	private buildSandboxTab(layout: VerticalLayout): void {
+		const c = this.deps.getControlled();
+		const tc = this.deps.timeControl;
+
+		// --- Время ---
+		const timeHeader = new Label(`Время: ${tc.label}`, 300);
+		timeHeader.setColor('#8bd');
+		layout.addChild(timeHeader);
+		const timeRow = new HorizontalLayout();
+		timeRow.spacing = 6;
+		timeRow.addChild(this.button(tc.frozen ? 'Пуск' : 'Заморозка', () => {
+			tc.toggleFrozen();
+			this.status(tc.frozen ? 'Время заморожено.' : 'Время идёт.');
+		}, 110));
+		timeRow.addChild(this.button('Шаг', () => {
+			tc.requestStep();
+			this.status('Один тик симуляции.');
+		}, 70));
+		timeRow.addChild(this.button(`Скорость: ${tc.label}`, () => {
+			if (tc.frozen) tc.toggleFrozen();
+			tc.cycleScale();
+			this.status(`Скорость времени: ${tc.label}.`);
+		}, 140));
+		timeRow.addChild(this.button('×1', () => {
+			tc.reset();
+			this.status('Время: ×1.');
+		}, 60));
+		layout.addChild(timeRow);
+
+		// --- Бессмертие и массовые действия ---
+		const cheatRow = new HorizontalLayout();
+		cheatRow.spacing = 6;
+		cheatRow.addChild(this.button(
+			`Бессмертие: ${c.invulnerable ? 'вкл' : 'выкл'}`,
+			() => {
+				c.invulnerable = !c.invulnerable;
+				this.status(c.invulnerable ? 'Герой неуязвим.' : 'Герой снова уязвим.');
+			},
+			140
+		));
+		cheatRow.addChild(this.button('Убить всех врагов', () => {
+			const center = this.deps.getControlled();
+			let killed = 0;
+			for (const e of [...this.deps.entityWorld.all]) {
+				if (e === center || e.isDead()) continue;
+				const isEnemy =
+					areHostile(center.team, e.team) ||
+					(e instanceof DeclarativeEntity &&
+						e.definition.journal === 'enemy');
+				if (!isEnemy) continue;
+				e.invulnerable = false;
+				e.takeDamage(999999);
+				killed++;
+			}
+			this.status(`Убито врагов: ${killed}.`);
+		}, 170));
+		cheatRow.addChild(this.button('Полный HP', () => {
+			c.setHP(c.maxHP);
+			this.status(`HP восстановлено: ${c.maxHP}.`);
+		}, 110));
+		layout.addChild(cheatRow);
+
+		// --- Команда и фракция цели ---
+		const subject = this.subject;
+		const factionRow = new HorizontalLayout();
+		factionRow.spacing = 6;
+		factionRow.addChild(new Label(
+			`Цель «${this.entityName(subject)}»: команда ${subject.team}, фракция ${subject.faction}`,
+			420
+		));
+		factionRow.addChild(this.button('Команда', () => {
+			const idx = TEAMS.indexOf(subject.team);
+			subject.team = TEAMS[(idx + 1) % TEAMS.length];
+			this.status(`Команда цели: ${subject.team}.`);
+		}, 100));
+		factionRow.addChild(this.button('Фракция <', () => {
+			const idx = FACTION_IDS.indexOf(subject.faction);
+			subject.faction =
+				FACTION_IDS[(idx - 1 + FACTION_IDS.length) % FACTION_IDS.length];
+			this.status(`Фракция цели: ${subject.faction}.`);
+		}, 100));
+		factionRow.addChild(this.button('Фракция >', () => {
+			const idx = FACTION_IDS.indexOf(subject.faction);
+			subject.faction = FACTION_IDS[(idx + 1) % FACTION_IDS.length];
+			this.status(`Фракция цели: ${subject.faction}.`);
+		}, 100));
+		layout.addChild(factionRow);
+
+		// --- Спавн сущностей ---
+		const spawnId = this.selectedSpawnId();
+		const def = ENTITY_DEFINITIONS[spawnId];
+		const spawnHeader = new Label(
+			`Спавн: ${def.name} [${def.id}] — ${def.journal ?? '—'}`, 460
+		);
+		spawnHeader.setColor('#fd8');
+		layout.addChild(spawnHeader);
+		const spawnRow = new HorizontalLayout();
+		spawnRow.spacing = 6;
+		spawnRow.addChild(this.button('Вид <', () => {
+			this.spawnIndex =
+				(this.spawnIndex - 1 + SPAWN_IDS.length) % SPAWN_IDS.length;
+			this.commit();
+		}, 80));
+		spawnRow.addChild(this.button('Вид >', () => {
+			this.spawnIndex = (this.spawnIndex + 1) % SPAWN_IDS.length;
+			this.commit();
+		}, 80));
+		spawnRow.addChild(this.button('Заспавнить', () => {
+			this.spawnSelected();
+		}, 120));
+		spawnRow.addChild(this.button('Массовый спавн', () => {
+			this.spawnMass();
+		}, 150));
+		layout.addChild(spawnRow);
+
+		// --- Предметы рядом с героем ---
+		layout.addChild(this.button('Выдать все предметы рядом', () => {
+			const center = this.deps.getControlled();
+			const ids = Object.keys(ITEM_DEFINITIONS);
+			ids.forEach((id, i) => {
+				const col = i % 10;
+				const row = Math.floor(i / 10);
+				const spot = this.findPassableNear(
+					center.x - 240 + col * 48,
+					center.y + 110 + row * 44
+				);
+				this.deps.entityWorld.spawn(
+					createPickupFromItem(
+						ITEM_DEFINITIONS[id].factory(),
+						spot.x,
+						spot.y
+					)
+				);
+			});
+			this.status(`Выдано предметов рядом: ${ids.length}.`);
+		}, 320));
+
+		// --- Режим клика по миру ---
+		const clickRow = new HorizontalLayout();
+		clickRow.spacing = 6;
+		clickRow.addChild(new Label(
+			`Клик по миру: ${CLICK_MODE_LABELS[this.clickMode]}`, 220
+		));
+		clickRow.addChild(this.button('Сменить режим', () => {
+			const idx = CLICK_MODE_ORDER.indexOf(this.clickMode);
+			this.clickMode =
+				CLICK_MODE_ORDER[(idx + 1) % CLICK_MODE_ORDER.length];
+			this.status(`Режим клика: ${CLICK_MODE_LABELS[this.clickMode]}.`);
+		}, 150));
+		layout.addChild(clickRow);
+		const hint = new Label(
+			'Клик вне окна: спавн выбранного вида у курсора, взрыв, ядерный удар, кисть или телепорт.',
+			680
+		);
+		hint.setColor('#999');
+		layout.addChild(hint);
+	}
+
 	// ==================== ОПЕРАЦИИ ====================
+
+	/** Текущий выбранный id для ручного спавна. */
+	private selectedSpawnId(): string {
+		return SPAWN_IDS[this.spawnIndex % SPAWN_IDS.length];
+	}
+
+	/** Спавнит выбранное определение в точке мира (с поиском проходимого места). */
+	private spawnAt(px: number, py: number): void {
+		const id = this.selectedSpawnId();
+		const spot = this.findPassableNear(px, py);
+		const def = ENTITY_DEFINITIONS[id];
+		if (def?.journal === 'boss') {
+			this.deps.entityFactory.spawnBoss(id, spot.x, spot.y);
+		} else {
+			this.deps.entityFactory.spawn(id, spot.x, spot.y);
+		}
+		this.statusText = `Заспавнен: ${def?.name ?? id}.`;
+	}
+
+	/** Спавнит выбранное определение рядом с управляемой сущностью. */
+	private spawnSelected(): void {
+		const c = this.deps.getControlled();
+		const id = this.selectedSpawnId();
+		const spot = this.findPassableNear(c.x + 120, c.y);
+		const def = ENTITY_DEFINITIONS[id];
+		if (def?.journal === 'boss') {
+			this.deps.entityFactory.spawnBoss(id, spot.x, spot.y);
+		} else {
+			this.deps.entityFactory.spawn(id, spot.x, spot.y);
+		}
+		this.status(`Заспавнен: ${def?.name ?? id}.`);
+	}
+
+	/** Массовый спавн выбранного вида кольцом вокруг героя. */
+	private spawnMass(): void {
+		const c = this.deps.getControlled();
+		const id = this.selectedSpawnId();
+		const def = ENTITY_DEFINITIONS[id];
+		const count = def?.journal === 'boss' ? 3 : 10;
+		for (let i = 0; i < count; i++) {
+			const angle = (i / count) * Math.PI * 2;
+			const radius = 180 + (i % 2) * 70;
+			const spot = this.findPassableNear(
+				c.x + Math.cos(angle) * radius,
+				c.y + Math.sin(angle) * radius
+			);
+			if (def?.journal === 'boss') {
+				this.deps.entityFactory.spawnBoss(id, spot.x, spot.y);
+			} else {
+				this.deps.entityFactory.spawn(id, spot.x, spot.y);
+			}
+		}
+		this.status(`Массовый спавн: ${def?.name ?? id} ×${count}.`);
+	}
 
 	/** Ставит управляемую сущность в точку мира (с поиском проходимого места). */
 	private teleportControlled(px: number, py: number): void {
