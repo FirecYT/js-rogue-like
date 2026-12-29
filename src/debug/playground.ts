@@ -1,4 +1,5 @@
 import type { EntityWorld } from '../core/EntityWorld';
+import type Entity from '../entities/Entity';
 import type Player from '../Player';
 import type { EntityFactory } from '../services/EntityFactory';
 import type { WorldService } from '../services/WorldService';
@@ -109,6 +110,8 @@ export interface PlaygroundDeps {
 	engine: Engine;
 	/** Регистрация двери для пересинхронизации тайлов при загрузке чанков. */
 	registerDoor: (door: Door) => void;
+	/** Мгновенно центрирует камеру на теле после телепорта. */
+	snapCamera?: (actor: Entity) => void;
 }
 
 /** Раскладывает предметы реестра в сетку на полу. */
@@ -145,6 +148,7 @@ export function populatePlayground(deps: PlaygroundDeps): void {
 		screenManager,
 		engine,
 		registerDoor,
+		snapCamera,
 	} = deps;
 
 	// Ближайшая проходимая точка к указанной (спираль до 8 колец по 16 px).
@@ -296,27 +300,27 @@ export function populatePlayground(deps: PlaygroundDeps): void {
 		const zoneAnchor = labTileCenter(center.x + 2, center.y + 2);
 		const wingPos = labTileCenter(pad.tileX, pad.tileY);
 
-		entityWorld.spawn(
-			new TeleportPad(wingPos.x, wingPos.y, {
-				label: `Телепорт: ${regionDef.name}`,
-				channel: pad.regionId,
-				targetLabel: regionDef.name,
-				targetX: zoneAnchor.x,
-				targetY: zoneAnchor.y,
-				color: regionDef.palette.fog,
-				worldService,
-			})
-		);
-		entityWorld.spawn(
-			new TeleportPad(zoneAnchor.x, zoneAnchor.y, {
-				label: 'Телепорт: лаборатория',
-				channel: `${pad.regionId}_return`,
-				targetLabel: 'Лаборатория',
-				targetX: arrival.x,
-				targetY: arrival.y,
-				color: '#38bdf8',
-				worldService,
-			})
-		);
+		const wingPad = new TeleportPad(wingPos.x, wingPos.y, {
+			label: `Телепорт: ${regionDef.name}`,
+			channel: pad.regionId,
+			targetLabel: regionDef.name,
+			targetX: zoneAnchor.x,
+			targetY: zoneAnchor.y,
+			color: regionDef.palette.fog,
+			worldService,
+		});
+		wingPad.onTeleport = (actor) => snapCamera?.(actor);
+		entityWorld.spawn(wingPad);
+		const returnPad = new TeleportPad(zoneAnchor.x, zoneAnchor.y, {
+			label: 'Телепорт: лаборатория',
+			channel: `${pad.regionId}_return`,
+			targetLabel: 'Лаборатория',
+			targetX: arrival.x,
+			targetY: arrival.y,
+			color: '#38bdf8',
+			worldService,
+		});
+		returnPad.onTeleport = (actor) => snapCamera?.(actor);
+		entityWorld.spawn(returnPad);
 	}
 }

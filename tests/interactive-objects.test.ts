@@ -276,6 +276,22 @@ describe('TeleportPad', () => {
 		expect(world.isPassable(body.x, body.y)).toBe(true);
 	});
 
+	it('сообщает о переносе колбэком (камера и эффекты)', () => {
+		const world = makeWorld();
+		const pad = new TeleportPad(1 * 32 + 16, 1 * 32 + 16, {
+			targetX: 3 * 32 + 16,
+			targetY: 3 * 32 + 16,
+			worldService: asWorldService(world),
+		});
+		const body = solidBody(1 * 32 + 16, 1 * 32 + 16);
+		const calls: string[] = [];
+		pad.onTeleport = (actor, source) => {
+			calls.push(`${Math.round(actor.x)}:${Math.round(actor.y)}:${source === pad}`);
+		};
+		pad.interact(body);
+		expect(calls).toEqual([`${3 * 32 + 16}:${3 * 32 + 16}:true`]);
+	});
+
 	it('ждёт загрузки чанка и не двигает плиту до неё', () => {
 		const world = makeWorld();
 		world.chunksLoaded = false;

@@ -844,6 +844,7 @@ export class GameFactory {
 				screenManager,
 				engine,
 				registerDoor: (door) => regionFeatureSystem.registerDoor(door),
+				snapCamera: (actor) => camera.snapTo(actor),
 			});
 		}
 		// Сенсорное управление живёт на канвасе и пишет в те же input/mouse.
