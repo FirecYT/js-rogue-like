@@ -56,6 +56,7 @@ describe('автотайлы', () => {
 		});
 		expect(blob47.cells).toHaveLength(48);
 		expect(blob47.cells.filter((mask) => mask === null)).toHaveLength(1);
+		expect(blob47.cells[13]).toBeNull();
 		expect(blob47.cellByMask.size).toBe(47);
 		expect(autotileAtlasSize(blob47, 32, 1)).toEqual({
 			width: 263,
@@ -126,8 +127,8 @@ describe('автотайлы', () => {
 		});
 		expect(sampled).toHaveLength(8);
 		expect(full).toBe(255);
-		expect(autotileCell(blob47, full)).toEqual({ column: 6, row: 5 });
-		expect(autotileCell(blob47, 0)).toEqual({ column: 0, row: 0 });
+		expect(autotileCell(blob47, full)).toEqual({ column: 5, row: 4 });
+		expect(autotileCell(blob47, 0)).toEqual({ column: 0, row: 5 });
 
 		const northEast = sampleAutotileMask(
 			blob47,
@@ -135,8 +136,8 @@ describe('автотайлы', () => {
 		);
 		expect(northEast).toBe(BIT_N | BIT_E);
 		expect(autotileCell(blob47, northEast)).toEqual({
-			column: 3,
-			row: 0,
+			column: 0,
+			row: 4,
 		});
 
 		const withInnerCorner = sampleAutotileMask(
@@ -149,7 +150,7 @@ describe('автотайлы', () => {
 		expect(withInnerCorner).toBe(BIT_N | BIT_NE | BIT_E);
 		expect(autotileCell(blob47, withInnerCorner)).toEqual({
 			column: 4,
-			row: 0,
+			row: 5,
 		});
 
 		// Одинокий диагональный сосед не создаёт соединения.
@@ -160,7 +161,7 @@ describe('автотайлы', () => {
 		expect(diagonalOnly).toBe(0);
 		expect(autotileCell(blob47, diagonalOnly)).toEqual({
 			column: 0,
-			row: 0,
+			row: 5,
 		});
 	});
 });
