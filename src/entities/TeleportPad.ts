@@ -1,12 +1,16 @@
 import Entity from './Entity';
 import type { Interactable } from '../types/Interactable';
+import type { MechanismSink } from '../types/Mechanism';
 import type { WorldService } from '../services/WorldService';
 
 /** Параметры телепорт-плиты. */
 export interface TeleportPadOptions {
 	/** Подпись взаимодействия (по умолчанию — «Телепорт»). */
 	label?: string;
-	/** Канал/название точки (для цвета и отладки). */
+	/**
+	 * Канал сети механизмов: плита работает только при сигнале канала.
+	 * Если канал не задан, плита всегда активна.
+	 */
 	channel?: string;
 	/** Мировая координата X точки назначения. */
 	targetX: number;
@@ -22,19 +26,27 @@ export interface TeleportPadOptions {
 
 /**
  * Телепорт-плита: по E переносит тело в заданную точку. Работает в
- * лаборатории, крыле телепортов и регионах; состояние не требуется —
- * плита всегда активна.
+ * лаборатории, крыле телепортов и регионах. Без канала сети плита всегда
+ * активна, с каналом — только при сигнале канала.
  */
-export class TeleportPad extends Entity implements Interactable {
+export class TeleportPad
+	extends Entity
+	implements Interactable, MechanismSink
+{
 	public readonly persistent = true;
 	/** Целевые координаты в мировых пикселях. */
 	public readonly targetX: number;
 	public readonly targetY: number;
+	/** Канал сети механизмов (если задан). */
 	public readonly channel: string | null;
+	/** Каналы-условия потребителя сети механизмов. */
+	public readonly requiredChannels: readonly string[];
 	public readonly targetLabel: string | null;
 	public readonly color: string;
 	private readonly label?: string;
 	private readonly worldService?: WorldService;
+	/** Разрешён ли сейчас перенос сигналом сети. */
+	private signalActive: boolean;
 	/** Актёр, ожидающий безопасной посадки на следующем тике. */
 	private pendingActor: Entity | null = null;
 	/** Встала ли плита на проходимый тайл после загрузки её чанка. */
@@ -57,6 +69,8 @@ export class TeleportPad extends Entity implements Interactable {
 		this.height = 28;
 		this.label = options.label;
 		this.channel = options.channel ?? null;
+		this.requiredChannels = this.channel ? [this.channel] : [];
+		this.signalActive = this.channel === null;
 		this.targetLabel = options.targetLabel ?? null;
 		this.color = options.color ?? '#38bdf8';
 		this.worldService = options.worldService;
@@ -70,11 +84,27 @@ export class TeleportPad extends Entity implements Interactable {
 		return this.targetLabel ? `Телепорт: ${this.targetLabel}` : 'Телепорт';
 	}
 
+	/** Плита предлагает E, только когда активна (без канала — всегда). */
+	canInteract(): boolean {
+		return this.signalActive;
+	}
+
+	/** Текущее состояние плиты как потребителя сети. */
+	getSignalState(): boolean {
+		return this.signalActive;
+	}
+
+	/** Применяет сигнал канала: true — плита активна, false — погашена. */
+	applySignal(active: boolean): void {
+		this.signalActive = active;
+	}
+
 	/**
 	 * Переносит тело в точку назначения.
 	 * @param actor - Сущность на плите
 	 */
 	interact(actor: Entity): void {
+		if (!this.signalActive) return;
 		actor.x = this.targetX;
 		actor.y = this.targetY;
 		// Тело не должно «повиснуть» в стене после переноса.

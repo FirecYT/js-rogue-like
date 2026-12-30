@@ -15,6 +15,7 @@ import {
 	LAB_CHUNK_BOUNDS,
 	LAB_CORRIDORS,
 	LAB_DOORS,
+	LAB_MECHANISM_PADS,
 	LAB_NOTES,
 	LAB_ROOMS,
 	LAB_SWITCHES,
@@ -172,6 +173,11 @@ describe('Лаборатория-конструкт', () => {
 			'regions',
 			'teleport',
 			'secret',
+			'mech',
+			'mech_lever',
+			'mech_or',
+			'mech_pulse',
+			'mech_and',
 		]) {
 			expect(() => labRoom(id)).not.toThrow();
 		}
@@ -204,6 +210,20 @@ describe('Лаборатория-конструкт', () => {
 		for (const pad of LAB_TELEPORT_PADS) {
 			expect(isLabFloorTile(pad.tileX, pad.tileY), pad.regionId).toBe(true);
 		}
+		for (const pad of LAB_MECHANISM_PADS) {
+			expect(isLabFloorTile(pad.tileX, pad.tileY), pad.channel).toBe(true);
+			expect(
+				isLabFloorTile(pad.targetTileX, pad.targetTileY),
+				`${pad.channel} target`
+			).toBe(true);
+			expect(
+				LAB_SWITCHES.some((sw) => sw.channel === pad.channel),
+				pad.channel
+			).toBe(true);
+		}
+		for (const note of LAB_NOTES) {
+			expect(NOTE_DEFINITIONS[note.id], note.id).toBeDefined();
+		}
 		expect([...LAB_TELEPORT_PADS.map((p) => p.regionId)].sort()).toEqual(
 			[...REGION_ORDER].sort()
 		);
@@ -215,6 +235,13 @@ describe('Лаборатория-конструкт', () => {
 		expect(isLabChunk(5, 2)).toBe(true);
 		expect(isLabChunk(6, 0)).toBe(false);
 		expect(isLabChunk(0, 3)).toBe(false);
+	});
+
+	it('ворота базы управляются рычагом', () => {
+		const base = LAB_SWITCHES.find((sw) => sw.key === 'lab_base_switch');
+		expect(base?.kind).toBe('lever');
+		expect(base?.channel).toBe('lab_base');
+		expect(base?.defaultOn).toBe(true);
 	});
 });
 

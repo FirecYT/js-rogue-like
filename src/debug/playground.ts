@@ -15,6 +15,7 @@ import { regionCenterTile } from '../map/generation/structures';
 import {
 	LAB_CHUNK_BOUNDS,
 	LAB_DOORS,
+	LAB_MECHANISM_PADS,
 	LAB_NOTES,
 	LAB_SWITCHES,
 	LAB_TELEPORT_ARRIVAL,
@@ -247,7 +248,7 @@ export function populatePlayground(deps: PlaygroundDeps): void {
 		entityWorld.spawn(door);
 	}
 
-	// Кнопки и рычаги лаборатории (связываются с дверями DoorLinkSystem).
+	// Кнопки и рычаги лаборатории (связываются с дверями MechanismSystem).
 	for (const spec of LAB_SWITCHES) {
 		const pos = labTileCenter(spec.tileX, spec.tileY);
 		entityWorld.spawn(
@@ -260,6 +261,23 @@ export function populatePlayground(deps: PlaygroundDeps): void {
 				worldState,
 			})
 		);
+	}
+
+	// Плиты-стенды механизмов: активны только при сигнале канала.
+	for (const spec of LAB_MECHANISM_PADS) {
+		const pos = labTileCenter(spec.tileX, spec.tileY);
+		const target = labTileCenter(spec.targetTileX, spec.targetTileY);
+		const pad = new TeleportPad(pos.x, pos.y, {
+			label: spec.label,
+			channel: spec.channel,
+			targetLabel: 'Стенд механизмов',
+			targetX: target.x,
+			targetY: target.y,
+			color: '#f59e0b',
+			worldService,
+		});
+		pad.onTeleport = (actor) => snapCamera?.(actor);
+		entityWorld.spawn(pad);
 	}
 
 	// Записки и терминалы: окно с прокруткой поверх игры.
@@ -302,7 +320,6 @@ export function populatePlayground(deps: PlaygroundDeps): void {
 
 		const wingPad = new TeleportPad(wingPos.x, wingPos.y, {
 			label: `Телепорт: ${regionDef.name}`,
-			channel: pad.regionId,
 			targetLabel: regionDef.name,
 			targetX: zoneAnchor.x,
 			targetY: zoneAnchor.y,
@@ -313,7 +330,6 @@ export function populatePlayground(deps: PlaygroundDeps): void {
 		entityWorld.spawn(wingPad);
 		const returnPad = new TeleportPad(zoneAnchor.x, zoneAnchor.y, {
 			label: 'Телепорт: лаборатория',
-			channel: `${pad.regionId}_return`,
 			targetLabel: 'Лаборатория',
 			targetX: arrival.x,
 			targetY: arrival.y,

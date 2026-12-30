@@ -204,7 +204,7 @@ import { AltarRegionGenerator } from '../map/generation/AltarRegionGenerator';
 import { CrystalHallsGenerator } from '../map/generation/CrystalHallsGenerator';
 import { AshWastesGenerator } from '../map/generation/AshWastesGenerator';
 import { LabGenerator } from '../map/generation/LabGenerator';
-import { DoorLinkSystem } from '../systems/DoorLinkSystem';
+import { MechanismSystem } from '../systems/MechanismSystem';
 import { SafeZoneRegistry } from '../services/SafeZoneRegistry';
 import { Game } from './Game';
 import type { GameContext } from './GameContext';
@@ -578,7 +578,7 @@ export class GameFactory {
 			regionEnemySpawner,
 		});
 		systemManager.register(regionFeatureSystem);
-		systemManager.register(new DoorLinkSystem(entityWorld));
+		systemManager.register(new MechanismSystem(entityWorld));
 		const hazardSystem = new RegionHazardSystem(
 			entityWorld,
 			worldService,

@@ -19,7 +19,7 @@ import type {
 } from './types';
 
 /**
- * Город: жители и торговцы зданий-ячеек, двери с кнопками, а также
+ * Город: жители и торговцы зданий-ячеек, двери с рычагами, а также
  * брокер, ремонтник и скупщик в центральном чанке.
  */
 export class CityFeature implements RegionFeatureHandler {
@@ -71,7 +71,7 @@ export class CityFeature implements RegionFeatureHandler {
 			spawnMedic(this.ctx, wx - 48, wy + 24);
 		}
 
-		// Дверь в верхней стене здания, кнопка у входа и объявление снаружи.
+		// Дверь в верхней стене здания, рычаг у входа и объявление снаружи.
 		const channel = `city_door_${cellX}_${cellY}`;
 		spawnDoor(
 			this.ctx,
@@ -91,28 +91,28 @@ export class CityFeature implements RegionFeatureHandler {
 		const propRng = new SeededRandom(
 			createSeedFromCoords(cellX, cellY, 0x0d00)
 		);
-		const buttonBaseX = (cellX * 64 + topGap) * 32 + 16;
-		const buttonBaseY = (cellY * 64 + 2) * 32 + 16;
-		const buttonSpot =
+		const leverBaseX = (cellX * 64 + topGap) * 32 + 16;
+		const leverBaseY = (cellY * 64 + 2) * 32 + 16;
+		const leverSpot =
 			findPassableNear(
 				this.ctx.worldService,
-				buttonBaseX,
-				buttonBaseY,
+				leverBaseX,
+				leverBaseY,
 				propRng,
 				2
 			) ?? {
-				x: buttonBaseX,
-				y: buttonBaseY,
+				x: leverBaseX,
+				y: leverBaseY,
 			};
-		const button = new Switch(buttonSpot.x, buttonSpot.y, {
+		const lever = new Switch(leverSpot.x, leverSpot.y, {
 			key: `city_switch_${cellX}_${cellY}`,
 			channel,
-			label: 'Кнопка двери',
-			kind: 'button',
+			label: 'Рычаг двери',
+			kind: 'lever',
 			defaultOn: true,
 			worldState: this.ctx.worldState,
 		});
-		this.ctx.entityWorld.spawn(button);
+		this.ctx.entityWorld.spawn(lever);
 		this.ctx.debugStats.switches++;
 
 		const noteBaseX = (cellX * 64 + topGap + 2) * 32 + 16;

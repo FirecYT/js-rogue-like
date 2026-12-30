@@ -134,6 +134,31 @@ export const LAB_ROOMS: readonly LabRoom[] = [
 		label: 'Секретная комната',
 		rect: { x: 38, y: 26, w: 14, h: 12 },
 	},
+	{
+		id: 'mech',
+		label: 'Комната механизмов',
+		rect: { x: 54, y: 22, w: 28, h: 20 },
+	},
+	{
+		id: 'mech_lever',
+		label: 'Стенд: рычаг и дверь',
+		rect: { x: 86, y: 22, w: 8, h: 4 },
+	},
+	{
+		id: 'mech_or',
+		label: 'Стенд: OR двух рычагов',
+		rect: { x: 86, y: 28, w: 8, h: 4 },
+	},
+	{
+		id: 'mech_pulse',
+		label: 'Стенд: кнопка и импульс',
+		rect: { x: 86, y: 34, w: 8, h: 4 },
+	},
+	{
+		id: 'mech_and',
+		label: 'Стенд: две двери в ряд',
+		rect: { x: 86, y: 40, w: 8, h: 4 },
+	},
 ];
 
 /** Коридоры лаборатории. */
@@ -178,6 +203,26 @@ export const LAB_CORRIDORS: readonly LabCorridor[] = [
 		id: 'range-secret',
 		rect: { x: 26, y: 30, w: 12, h: 4 },
 	},
+	{
+		id: 'teleport-mech',
+		rect: { x: 66, y: 20, w: 4, h: 2 },
+	},
+	{
+		id: 'mech-lever',
+		rect: { x: 82, y: 23, w: 4, h: 2 },
+	},
+	{
+		id: 'mech-or',
+		rect: { x: 82, y: 29, w: 4, h: 2 },
+	},
+	{
+		id: 'mech-pulse',
+		rect: { x: 82, y: 35, w: 4, h: 2 },
+	},
+	{
+		id: 'mech-and',
+		rect: { x: 82, y: 41, w: 4, h: 2 },
+	},
 ];
 
 /** Двери лаборатории: закрывают проёмы, привязаны к переключателям. */
@@ -203,6 +248,41 @@ export const LAB_DOORS: readonly LabDoorSpec[] = [
 		rect: { tileX: 32, tileY: 30, width: 1, height: 4 },
 		defaultOpen: false,
 	},
+	{
+		key: 'lab_mech_lever_door',
+		channel: 'lab_mech_lever',
+		label: 'Дверь стенда «Рычаг»',
+		rect: { tileX: 84, tileY: 23, width: 1, height: 2 },
+		defaultOpen: false,
+	},
+	{
+		key: 'lab_mech_or_door',
+		channel: 'lab_mech_or',
+		label: 'Дверь стенда «OR»',
+		rect: { tileX: 84, tileY: 29, width: 1, height: 2 },
+		defaultOpen: false,
+	},
+	{
+		key: 'lab_mech_pulse_door',
+		channel: 'lab_mech_pulse',
+		label: 'Дверь стенда «Импульс»',
+		rect: { tileX: 84, tileY: 35, width: 1, height: 2 },
+		defaultOpen: false,
+	},
+	{
+		key: 'lab_mech_and_door_a',
+		channel: 'lab_mech_and_a',
+		label: 'Дверь стенда «AND», первая',
+		rect: { tileX: 83, tileY: 41, width: 1, height: 2 },
+		defaultOpen: false,
+	},
+	{
+		key: 'lab_mech_and_door_b',
+		channel: 'lab_mech_and_b',
+		label: 'Дверь стенда «AND», вторая',
+		rect: { tileX: 85, tileY: 41, width: 1, height: 2 },
+		defaultOpen: false,
+	},
 ];
 
 /** Переключатели лаборатории. */
@@ -210,8 +290,8 @@ export const LAB_SWITCHES: readonly LabSwitchSpec[] = [
 	{
 		key: 'lab_base_switch',
 		channel: 'lab_base',
-		label: 'Кнопка ворот базы',
-		kind: 'button',
+		label: 'Рычаг ворот базы',
+		kind: 'lever',
 		defaultOn: true,
 		tileX: -24,
 		tileY: 0,
@@ -234,6 +314,69 @@ export const LAB_SWITCHES: readonly LabSwitchSpec[] = [
 		tileX: 22,
 		tileY: 32,
 	},
+	{
+		key: 'lab_mech_lever',
+		channel: 'lab_mech_lever',
+		label: 'Рычаг стенда «Рычаг»',
+		kind: 'lever',
+		defaultOn: false,
+		tileX: 78,
+		tileY: 23,
+	},
+	{
+		key: 'lab_mech_or_lever_a',
+		channel: 'lab_mech_or',
+		label: 'Рычаг A стенда «OR»',
+		kind: 'lever',
+		defaultOn: false,
+		tileX: 78,
+		tileY: 29,
+	},
+	{
+		key: 'lab_mech_or_lever_b',
+		channel: 'lab_mech_or',
+		label: 'Рычаг B стенда «OR»',
+		kind: 'lever',
+		defaultOn: false,
+		tileX: 80,
+		tileY: 29,
+	},
+	{
+		key: 'lab_mech_pulse_button',
+		channel: 'lab_mech_pulse',
+		label: 'Кнопка стенда «Импульс»',
+		kind: 'button',
+		defaultOn: false,
+		tileX: 78,
+		tileY: 35,
+	},
+	{
+		key: 'lab_mech_and_lever_a',
+		channel: 'lab_mech_and_a',
+		label: 'Рычаг A стенда «AND»',
+		kind: 'lever',
+		defaultOn: false,
+		tileX: 76,
+		tileY: 41,
+	},
+	{
+		key: 'lab_mech_and_lever_b',
+		channel: 'lab_mech_and_b',
+		label: 'Рычаг B стенда «AND»',
+		kind: 'lever',
+		defaultOn: false,
+		tileX: 78,
+		tileY: 41,
+	},
+	{
+		key: 'lab_mech_pad_lever',
+		channel: 'lab_mech_pad',
+		label: 'Рычаг стенда «Плита»',
+		kind: 'lever',
+		defaultOn: false,
+		tileX: 60,
+		tileY: 32,
+	},
 ];
 
 /** Записки и терминалы лаборатории (id — ключи реестра `content/notes`). */
@@ -242,6 +385,33 @@ export const LAB_NOTES: readonly LabNoteSpec[] = [
 	{ id: 'lab_regions', label: 'Стенд регионов', tileX: 28, tileY: -8 },
 	{ id: 'lab_secret', label: 'Записка', tileX: 45, tileY: 32 },
 	{ id: 'lab_pantry', label: 'Журнал кладовщика', tileX: -40, tileY: -36 },
+	{ id: 'lab_mech_lever', label: 'Стенд: рычаг', tileX: 75, tileY: 23 },
+	{ id: 'lab_mech_or', label: 'Стенд: OR', tileX: 75, tileY: 29 },
+	{ id: 'lab_mech_pulse', label: 'Стенд: импульс', tileX: 75, tileY: 35 },
+	{ id: 'lab_mech_and', label: 'Стенд: две двери', tileX: 73, tileY: 41 },
+	{ id: 'lab_mech_pad', label: 'Стенд: плита', tileX: 56, tileY: 30 },
+];
+
+/** Телепорт-плита лаборатории с каналом сети механизмов. */
+export interface LabMechanismPadSpec {
+	channel: string;
+	label: string;
+	tileX: number;
+	tileY: number;
+	targetTileX: number;
+	targetTileY: number;
+}
+
+/** Плиты-стенды механизмов: работают только при сигнале своего канала. */
+export const LAB_MECHANISM_PADS: readonly LabMechanismPadSpec[] = [
+	{
+		channel: 'lab_mech_pad',
+		label: 'Телепорт: стенд механизмов',
+		tileX: 58,
+		tileY: 32,
+		targetTileX: 72,
+		targetTileY: 38,
+	},
 ];
 
 /** Плита прибытия из дальних регионов (в крыле телепортов). */

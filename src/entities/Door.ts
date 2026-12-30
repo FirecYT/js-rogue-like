@@ -1,5 +1,6 @@
 import Entity from './Entity';
 import type { Interactable } from '../types/Interactable';
+import type { MechanismSink } from '../types/Mechanism';
 import type { WorldService } from '../services/WorldService';
 import type { WorldStateService } from '../services/WorldStateService';
 import { TILES } from '../map/Types';
@@ -39,13 +40,15 @@ export interface DoorOptions {
  * возвращает `FLOOR` при открытии. Не пишет `tileDeltas` (изменения
  * обратимы), не запирает тела в проёме и хранит состояние в сейве мира.
  */
-export class Door extends Entity implements Interactable {
+export class Door extends Entity implements Interactable, MechanismSink {
 	public readonly persistent = true;
 
 	/** Стабильный ключ состояния двери. */
 	public readonly worldKey: string;
 	/** Канал переключателя, если дверь привязана к рычагу/кнопке. */
 	public readonly channel: string | null;
+	/** Каналы-условия потребителя сети механизмов. */
+	public readonly requiredChannels: readonly string[];
 
 	private openState: boolean;
 	private readonly worldService: WorldService;
@@ -53,7 +56,7 @@ export class Door extends Entity implements Interactable {
 	private readonly occupants?: () => readonly Entity[];
 	private readonly label?: string;
 
-	/** Колбэк смены состояния (для привязки к каналу и звука). */
+	/** Колбэк смены состояния (звук и внешние эффекты). */
 	public onStateChange: ((open: boolean, door: Door) => void) | null = null;
 
 	/**
@@ -77,6 +80,7 @@ export class Door extends Entity implements Interactable {
 		this.height = height * size;
 		this.worldKey = options.key;
 		this.channel = options.channel ?? null;
+		this.requiredChannels = this.channel ? [this.channel] : [];
 		this.label = options.label;
 		this.worldService = options.worldService;
 		this.worldState = options.worldState;
@@ -143,6 +147,21 @@ export class Door extends Entity implements Interactable {
 	 */
 	interact(actor: Entity): void {
 		this.setOpen(!this.openState, actor);
+	}
+
+	/** Текущее состояние двери как потребителя сети (открыта ли). */
+	getSignalState(): boolean {
+		return this.openState;
+	}
+
+	/**
+	 * Применяет сигнал канала: 1 — открыто, 0 — закрыто.
+	 * Если проём занят телом, состояние не меняется, и система повторит
+	 * попытку на следующем тике.
+	 * @param active - Сигнал сети
+	 */
+	applySignal(active: boolean): void {
+		this.setOpen(active, null);
 	}
 
 	/** Применяет состояние двери к тайлам проёма (без дельт мира). */
