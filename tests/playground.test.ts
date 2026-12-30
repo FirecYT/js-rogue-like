@@ -18,6 +18,7 @@ import {
 	LAB_MECHANISM_PADS,
 	LAB_NOTES,
 	LAB_ROOMS,
+	LAB_SPAWNERS,
 	LAB_SWITCHES,
 	LAB_TELEPORT_ARRIVAL,
 	LAB_TELEPORT_PADS,
@@ -26,6 +27,7 @@ import {
 	labRoom,
 } from '../src/map/generation/LabLayout';
 import { NOTE_DEFINITIONS, NOTE_POOLS } from '../src/content/notes';
+import { ENTITY_DEFINITIONS } from '../src/content/entities/definitions';
 import { noteParagraphs } from '../src/ui/windows/NoteWindow';
 
 describe('Витрина песочницы (?playground)', () => {
@@ -220,6 +222,20 @@ describe('Лаборатория-конструкт', () => {
 				LAB_SWITCHES.some((sw) => sw.channel === pad.channel),
 				pad.channel
 			).toBe(true);
+		}
+		for (const spawner of LAB_SPAWNERS) {
+			expect(
+				isLabFloorTile(spawner.tileX, spawner.tileY),
+				spawner.channel
+			).toBe(true);
+			expect(
+				LAB_SWITCHES.some((sw) => sw.channel === spawner.channel),
+				spawner.channel
+			).toBe(true);
+			expect(
+				ENTITY_DEFINITIONS[spawner.enemyDefId],
+				spawner.enemyDefId
+			).toBeDefined();
 		}
 		for (const note of LAB_NOTES) {
 			expect(NOTE_DEFINITIONS[note.id], note.id).toBeDefined();

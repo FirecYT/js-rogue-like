@@ -17,6 +17,7 @@ import {
 	LAB_DOORS,
 	LAB_MECHANISM_PADS,
 	LAB_NOTES,
+	LAB_SPAWNERS,
 	LAB_SWITCHES,
 	LAB_TELEPORT_ARRIVAL,
 	LAB_TELEPORT_PADS,
@@ -31,6 +32,7 @@ import { Door } from '../entities/Door';
 import { Switch } from '../entities/Switch';
 import { Note } from '../entities/Note';
 import { TeleportPad } from '../entities/TeleportPad';
+import { Spawner } from '../entities/Spawner';
 import { ITEM_DEFINITIONS } from '../content/items/definitions';
 import {
 	ENTITY_DEFINITIONS,
@@ -278,6 +280,23 @@ export function populatePlayground(deps: PlaygroundDeps): void {
 		});
 		pad.onTeleport = (actor) => snapCamera?.(actor);
 		entityWorld.spawn(pad);
+	}
+
+	// Спавнеры-стенды: выпускают врагов только при сигнале канала.
+	for (const spec of LAB_SPAWNERS) {
+		const pos = labTileCenter(spec.tileX, spec.tileY);
+		entityWorld.spawn(
+			new Spawner(pos.x, pos.y, {
+				channel: spec.channel,
+				world: worldService,
+				getTarget: () => player,
+				spawnEnemy: (x, y) => {
+					entityFactory.spawn(spec.enemyDefId, x, y);
+					return true;
+				},
+				getEntities: () => entityWorld.all,
+			})
+		);
 	}
 
 	// Записки и терминалы: окно с прокруткой поверх игры.

@@ -27,6 +27,8 @@ import type {
 export class BunkerFeature implements RegionFeatureHandler {
 	public readonly id = 'bunker' as const;
 	private readonly terminals = new Set<string>();
+	/** Регионы, где рубильник питания уже поставлен. */
+	private readonly powerLevers = new Set<string>();
 	/** Регионы, где внешние ворота бункера уже поставлены. */
 	private readonly gates = new Set<string>();
 
@@ -35,6 +37,7 @@ export class BunkerFeature implements RegionFeatureHandler {
 	/** Обустраивает чанк бункера. */
 	setupChunk(chunk: RegionChunkSetup): void {
 		const { chunkX, chunkY, region, rect, rng } = chunk;
+		this.placePowerLever(region, rect);
 		this.placeTerminal(chunk);
 		this.placeGates(region, rect);
 		this.placeCamera(chunkX, chunkY, rect, rng);
@@ -47,36 +50,33 @@ export class BunkerFeature implements RegionFeatureHandler {
 		);
 	}
 
-	/** Терминал питания, рубильник и памятка смены: один раз на регион. */
-	private placeTerminal(chunk: RegionChunkSetup): void {
-		const { chunkX, chunkY, region, rect } = chunk;
-		if (!rect || !this.ctx.bunkerPower || this.terminals.has(region.id)) {
+	/**
+	 * Рубильник питания: один раз на регион, сразу при первой загрузке
+	 * любого чанка бункера. Спавнеры комнат в далёких от центра чанках
+	 * должны видеть канал `bunker_power`, даже если центр ещё не загружен.
+	 */
+	private placePowerLever(
+		region: RegionChunkSetup['region'],
+		rect: RegionChunkSetup['rect']
+	): void {
+		if (
+			!rect ||
+			!this.ctx.bunkerPower ||
+			this.powerLevers.has(region.id)
+		) {
 			return;
 		}
+		this.powerLevers.add(region.id);
 		const center = regionCenterTile(rect);
-		const ccx = Math.floor(center.x / 16);
-		const ccy = Math.floor(center.y / 16);
-		if (ccx !== chunkX || ccy !== chunkY) return;
-
-		this.terminals.add(region.id);
 		const baseX = center.x * 32 + 16;
 		const baseY = center.y * 32 + 16;
-		// Отодвигаем терминал от алтаря босса, если рядом есть проход.
-		const offsetX = baseX + 96;
-		const x = this.ctx.worldService.isPassable(offsetX, baseY)
-			? offsetX
-			: baseX;
-		this.ctx.entityWorld.spawn(
-			new PowerTerminal(x, baseY, this.ctx.bunkerPower)
-		);
-		this.ctx.debugStats.terminals++;
-
-		// Рубильник питания рядом с терминалом и памятка смены.
+		const centerChunkX = Math.floor(center.x / 16);
+		const centerChunkY = Math.floor(center.y / 16);
 		const propRng = new SeededRandom(
 			(this.ctx.runSeed ^
 				0x60a7 ^
-				Math.imul(chunkX, 0x51ed) ^
-				Math.imul(chunkY, 0x2f1b)) >>>
+				Math.imul(centerChunkX, 0x51ed) ^
+				Math.imul(centerChunkY, 0x2f1b)) >>>
 				0
 		);
 		const leverSpot =
@@ -103,7 +103,40 @@ export class BunkerFeature implements RegionFeatureHandler {
 		};
 		this.ctx.entityWorld.spawn(lever);
 		this.ctx.debugStats.switches++;
+	}
 
+	/** Терминал питания и памятка смены: один раз на регион. */
+	private placeTerminal(chunk: RegionChunkSetup): void {
+		const { chunkX, chunkY, region, rect } = chunk;
+		if (!rect || !this.ctx.bunkerPower || this.terminals.has(region.id)) {
+			return;
+		}
+		const center = regionCenterTile(rect);
+		const ccx = Math.floor(center.x / 16);
+		const ccy = Math.floor(center.y / 16);
+		if (ccx !== chunkX || ccy !== chunkY) return;
+
+		this.terminals.add(region.id);
+		const baseX = center.x * 32 + 16;
+		const baseY = center.y * 32 + 16;
+		// Отодвигаем терминал от алтаря босса, если рядом есть проход.
+		const offsetX = baseX + 96;
+		const x = this.ctx.worldService.isPassable(offsetX, baseY)
+			? offsetX
+			: baseX;
+		this.ctx.entityWorld.spawn(
+			new PowerTerminal(x, baseY, this.ctx.bunkerPower)
+		);
+		this.ctx.debugStats.terminals++;
+
+		// Памятка смены рядом с терминалом.
+		const propRng = new SeededRandom(
+			(this.ctx.runSeed ^
+				0x60a7 ^
+				Math.imul(chunkX, 0x51ed) ^
+				Math.imul(chunkY, 0x2f1b)) >>>
+				0
+		);
 		const noteSpot =
 			findPassableNear(
 				this.ctx.worldService,

@@ -21,6 +21,9 @@ import {
 import { ContractBroker } from '../src/entities/ContractBroker';
 import { Source } from '../src/entities/Source';
 import { Door } from '../src/entities/Door';
+import { Switch } from '../src/entities/Switch';
+import { Spawner } from '../src/entities/Spawner';
+import { MechanismSystem } from '../src/systems/MechanismSystem';
 import { Trader } from '../src/entities/Trader';
 import { HealChip } from '../src/items/chips/HealChip';
 import type { Pathfinder } from '../src/services/Pathfinder';
@@ -243,6 +246,42 @@ describe('Фичи регионов по данным', () => {
 			)
 		).toHaveLength(4);
 		enabled.system.dispose();
+	});
+
+	it('комнатный спавнер бункера видит канал питания до загрузки центра', () => {
+		const bunker = REGION_DEFINITIONS.bunker;
+		const rect = bunker.rect!;
+		const power = new BunkerPowerService();
+		const enabled = makeFeatureSystem(
+			{
+				...bunker,
+				id: 'custom_vault_spawner',
+				features: ['bunker'],
+			},
+			{ bunkerPower: power }
+		);
+		try {
+			// Крайний чанк бункера, а не центральный: рубильник уже должен быть.
+			enabled.world.fireLoad(rect.x, rect.y);
+			const lever = enabled.entityWorld.all.find(
+				(entity): entity is Switch =>
+					entity instanceof Switch &&
+					entity.channel === 'bunker_power'
+			);
+			const spawner = enabled.entityWorld.all.find(
+				(entity): entity is Spawner => entity instanceof Spawner
+			);
+			expect(lever).toBeDefined();
+			expect(spawner).toBeDefined();
+			expect(spawner?.channel).toBe('bunker_power');
+
+			const mechanism = new MechanismSystem(enabled.entityWorld);
+			mechanism.update();
+			expect(spawner?.active).toBe(true);
+			mechanism.dispose();
+		} finally {
+			enabled.system.dispose();
+		}
 	});
 
 	it('торговец берёт городские правила из данных региона', () => {

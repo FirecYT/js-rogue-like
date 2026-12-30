@@ -377,6 +377,15 @@ export const LAB_SWITCHES: readonly LabSwitchSpec[] = [
 		tileX: 60,
 		tileY: 32,
 	},
+	{
+		key: 'lab_mech_spawner_lever',
+		channel: 'lab_mech_spawner',
+		label: 'Рычаг стенда «Спавнер»',
+		kind: 'lever',
+		defaultOn: false,
+		tileX: 57,
+		tileY: 36,
+	},
 ];
 
 /** Записки и терминалы лаборатории (id — ключи реестра `content/notes`). */
@@ -390,6 +399,7 @@ export const LAB_NOTES: readonly LabNoteSpec[] = [
 	{ id: 'lab_mech_pulse', label: 'Стенд: импульс', tileX: 75, tileY: 35 },
 	{ id: 'lab_mech_and', label: 'Стенд: две двери', tileX: 73, tileY: 41 },
 	{ id: 'lab_mech_pad', label: 'Стенд: плита', tileX: 56, tileY: 30 },
+	{ id: 'lab_mech_spawner', label: 'Стенд: спавнер', tileX: 55, tileY: 35 },
 ];
 
 /** Телепорт-плита лаборатории с каналом сети механизмов. */
@@ -411,6 +421,24 @@ export const LAB_MECHANISM_PADS: readonly LabMechanismPadSpec[] = [
 		tileY: 32,
 		targetTileX: 72,
 		targetTileY: 38,
+	},
+];
+
+/** Активный спавнер лаборатории: враг и канал, включающий спавн. */
+export interface LabSpawnerSpec {
+	channel: string;
+	enemyDefId: string;
+	tileX: number;
+	tileY: number;
+}
+
+/** Спавнеры-стенды: выпускают врагов только при сигнале своего канала. */
+export const LAB_SPAWNERS: readonly LabSpawnerSpec[] = [
+	{
+		channel: 'lab_mech_spawner',
+		enemyDefId: 'rust_grunt',
+		tileX: 63,
+		tileY: 36,
 	},
 ];
 
