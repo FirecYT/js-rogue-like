@@ -17,10 +17,7 @@ import { BossRewardSystem } from '../systems/BossRewardSystem';
 import { CleanupSystem } from '../systems/CleanupSystem';
 import { EffectSystem } from '../systems/EffectSystem';
 import { PickupSystem } from '../systems/PickupSystem';
-import {
-	EnemySpawnerSystem,
-	countActiveEnemies,
-} from '../systems/EnemySpawnerSystem';
+import { EnemySpawnerSystem } from '../systems/EnemySpawnerSystem';
 import { UISystem } from '../systems/UISystem';
 import { ProgressionSystem } from '../systems/ProgressionSystem';
 import { CutsceneSystem } from '../systems/CutsceneSystem';
@@ -39,8 +36,7 @@ import {
 	type ChoiceGateSummary,
 } from '../systems/ChoiceGateSystem';
 import type { BootOptions } from './BootOptions';
-import { ELITE_CHANCE, applyRandomEliteAffix } from '../content/elites';
-import { pickWeightedSpawn } from '../content/spawns';
+import { RegionEnemySpawner } from '../services/RegionEnemySpawner';
 import { navigateTo } from './BootOptions';
 import { GameFlow } from './GameFlow';
 import { eventBus } from '../events/EventBus';
@@ -486,6 +482,7 @@ export class GameFactory {
 			journal,
 			effectSystem
 		);
+		const regionEnemySpawner = new RegionEnemySpawner(entityFactory);
 		// Чанковые сущности: подписка на загрузку/выгрузку должна быть
 		// раньше системы фич, чтобы NPC и боссы восстанавливались до
 		// расстановки домов и алтарей.
@@ -549,28 +546,6 @@ export class GameFactory {
 				GameFactory.restoreBodyRuntime(player, saveData.controlled);
 			}
 		}
-		// Охрана комнатных спавнеров бункера: та же таблица региона, что и
-		// у чанкового спавна, с элитными аффиксами.
-		const spawnBunkerGuard = (
-			x: number,
-			y: number,
-			ignoreLimit = false
-		): boolean => {
-			if (
-				!ignoreLimit &&
-				countActiveEnemies(entityWorld) >= EnemySpawnerSystem.MAX_ACTIVE
-			) {
-				return false;
-			}
-			const region = regionMap.regionAtWorld(x, y);
-			const defId = pickWeightedSpawn(region.spawns);
-			if (!defId) return false;
-			const spawned = entityFactory.spawn(defId, x, y);
-			if (Math.random() < ELITE_CHANCE) {
-				applyRandomEliteAffix(spawned);
-			}
-			return true;
-		};
 		const interactSystem = new InteractSystem(
 			entityWorld,
 			getControlled,
@@ -597,7 +572,7 @@ export class GameFactory {
 				contract: worldState.getContractStage(),
 			}),
 			chunkEntities,
-			spawnBunkerGuard
+			regionEnemySpawner
 		);
 		systemManager.register(regionFeatureSystem);
 		systemManager.register(new DoorLinkSystem(entityWorld));
@@ -625,7 +600,7 @@ export class GameFactory {
 				entityWorld,
 				worldService,
 				regionMap,
-				entityFactory,
+				regionEnemySpawner,
 				() => regionFeatureSystem.getSafeZones(),
 				bunkerPower,
 				chunkEntities,

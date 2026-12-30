@@ -13,6 +13,7 @@ import {
 	countActiveEnemies,
 } from '../src/systems/EnemySpawnerSystem';
 import { RegionMap } from '../src/services/RegionMap';
+import { RegionEnemySpawner } from '../src/services/RegionEnemySpawner';
 
 interface FakeWorld extends WorldService {
 	load(chunkX: number, chunkY: number): void;
@@ -262,7 +263,7 @@ describe('ChunkEntityService', () => {
 			entityWorld,
 			world,
 			regionMap,
-			factory,
+			new RegionEnemySpawner(factory),
 			() => [],
 			undefined,
 			service,
@@ -302,6 +303,51 @@ describe('ChunkEntityService', () => {
 		}
 	});
 
+	it('чанковый спавнер не заселяет регион с enemySpawn manual (бункер)', () => {
+		const entityWorld = new EntityWorld();
+		const player = new Player(100 * 512 + 256, -50 * 512 + 256);
+		entityWorld.spawn(player);
+		const factory = new EntityFactory(
+			entityWorld,
+			{} as Pathfinder,
+			() => player
+		);
+		const world = makeWorld();
+		const service = new ChunkEntityService(
+			entityWorld,
+			factory,
+			world,
+			() => player
+		);
+		const regionMap = new RegionMap(16, 32);
+		const spawner = new EnemySpawnerSystem(
+			() => player,
+			entityWorld,
+			world,
+			regionMap,
+			new RegionEnemySpawner(factory),
+			() => [],
+			undefined,
+			service,
+			42
+		);
+		try {
+			const region = regionMap.regionAtChunk(100, -50);
+			expect(region.id).toBe('bunker');
+			expect(region.enemySpawn).toBe('manual');
+			world.load(100, -50);
+			spawner.update();
+			expect(
+				entityWorld.all.filter(
+					(entity) => entity instanceof DeclarativeEntity
+				)
+			).toHaveLength(0);
+		} finally {
+			spawner.dispose();
+			service.dispose();
+		}
+	});
+
 	it('далёкий чанк заселяется в память и просыпается при подходе', () => {
 		const entityWorld = new EntityWorld();
 		const player = new Player(256, 256);
@@ -324,7 +370,7 @@ describe('ChunkEntityService', () => {
 			entityWorld,
 			world,
 			regionMap,
-			factory,
+			new RegionEnemySpawner(factory),
 			() => [],
 			undefined,
 			service,

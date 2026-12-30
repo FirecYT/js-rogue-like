@@ -4,9 +4,6 @@ import type { EntityDefinition } from './entities/definitions';
 /** Идентификатор элитного аффикса. */
 export type EliteAffixId = 'armored' | 'ferocious' | 'swift' | 'ancient';
 
-/** Шанс, что обычный враг родится элитой (0..1). */
-export const ELITE_CHANCE = 0.12;
-
 /**
  * Элитный аффикс: короткое имя, цвет тела и множители характеристик.
  * Аффиксы не водятся на боссах, турелях и мирных NPC.

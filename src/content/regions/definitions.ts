@@ -84,6 +84,9 @@ export interface RegionRect {
 	h: number;
 }
 
+/** Режим заселения чанков региона: обычный чанковый спавн или ручные фичи. */
+export type RegionEnemySpawnMode = 'chunks' | 'manual';
+
 /** Id генератора чанков региона. */
 export type RegionGeneratorId =
 	| 'void'
@@ -118,6 +121,10 @@ export interface RegionDefinition {
 	safe?: boolean;
 	/** Глубина выживания 0..1: задаёт число врагов на чанк (1 + danger * 2, 1–5) и шанс схронов. */
 	danger?: number;
+	/** Шанс, что обычный враг региона родится элитой (0..1). */
+	eliteChance: number;
+	/** Кто заселяет регион: чанковый спавнер или фичи региона вручную. */
+	enemySpawn: RegionEnemySpawnMode;
 	/** Босс алтаря региона (для алтарных регионов). */
 	bossDefId?: string;
 	/** Пул лута для тайников, прилавков и структур. */
@@ -155,6 +162,8 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 		generator: 'void',
 		spawns: [],
 		safe: true,
+		eliteChance: 0,
+		enemySpawn: 'chunks',
 		loot: [],
 	},
 
@@ -172,6 +181,8 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 		generator: 'city',
 		spawns: [],
 		safe: true,
+		eliteChance: 0,
+		enemySpawn: 'chunks',
 		loot: [
 			() => new ShotgunWeapon(),
 			() => new DamagePlusModifier(),
@@ -200,6 +211,8 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 		lootChance: 0.12,
 		generator: 'bunker',
 		bossDefId: 'bunker_warden',
+		eliteChance: 0.15,
+		enemySpawn: 'manual',
 		spawns: [
 			{ defId: 'rust_grunt', weight: 4 },
 			{ defId: 'rust_sniper', weight: 2 },
@@ -252,6 +265,8 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 		rect: { x: 80, y: 30, w: 40, h: 40 },
 		lootChance: 0.12,
 		generator: 'crystal',
+		eliteChance: 0.2,
+		enemySpawn: 'chunks',
 		spawns: [
 			{ defId: 'crystal_sentinel', weight: 3 },
 			{ defId: 'glass_wisp', weight: 1 },
@@ -286,6 +301,8 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 		rect: { x: -106, y: -56, w: 12, h: 12 },
 		lootChance: 0.1,
 		generator: 'altar',
+		eliteChance: 0.25,
+		enemySpawn: 'chunks',
 		spawns: [{ defId: 'rust_grunt', weight: 2 }],
 		bossDefId: 'rust_worm',
 		campfireChance: 0.06,
@@ -311,6 +328,8 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 		rect: { x: -230, y: -30, w: 60, h: 60 },
 		lootChance: 0.08,
 		generator: 'iced',
+		eliteChance: 0.25,
+		enemySpawn: 'chunks',
 		campfireChance: 0.04,
 		scavengerChance: 0.06,
 		spawns: [
@@ -340,6 +359,8 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 		rect: { x: 170, y: -30, w: 60, h: 60 },
 		lootChance: 0.08,
 		generator: 'glass',
+		eliteChance: 0.25,
+		enemySpawn: 'chunks',
 		spawns: [
 			{ defId: 'glass_shard', weight: 3 },
 			{ defId: 'glass_wisp', weight: 2 },
@@ -370,6 +391,8 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 		rect: { x: -230, y: 30, w: 60, h: 60 },
 		lootChance: 0.08,
 		generator: 'ash',
+		eliteChance: 0.2,
+		enemySpawn: 'chunks',
 		campfireChance: 0.05,
 		scavengerChance: 0.07,
 		spawns: [
@@ -404,6 +427,8 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 		},
 		rect: null,
 		generator: 'ruins',
+		eliteChance: 0.05,
+		enemySpawn: 'chunks',
 		spawns: [
 			{ defId: 'rust_grunt', weight: 3 },
 			{ defId: 'scrap_hound', weight: 2 },

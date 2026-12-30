@@ -10,7 +10,12 @@ import type { ScreenManager } from '../ui/ScreenManager';
 import type Engine from '../components/Engine';
 import type { FloatingTextSystem } from './FloatingTextSystem';
 import FloatingText from '../components/FloatingText';
-import type { SafeZone } from './EnemySpawnerSystem';
+import {
+	EnemySpawnerSystem,
+	countActiveEnemies,
+	type SafeZone,
+} from './EnemySpawnerSystem';
+import type { RegionEnemySpawner } from '../services/RegionEnemySpawner';
 import { Altar } from '../entities/Altar';
 import { Medic } from '../entities/Medic';
 import { Campfire } from '../entities/Campfire';
@@ -143,7 +148,7 @@ export class RegionFeatureSystem implements ISystem {
 	 * @param goal - Цель забега
 	 * @param getMarketState - Сигналы рынка для городских заказов
 	 * @param chunkEntities - Реестр сущностей чанков (дедупликация NPC)
-	 * @param spawnBunkerGuard - Фабрика охраны для комнатных спавнеров и патрульных
+	 * @param regionEnemySpawner - Общий спавн врагов региона (охрана бункера)
 	 */
 	constructor(
 		private readonly entityWorld: EntityWorld,
@@ -162,11 +167,7 @@ export class RegionFeatureSystem implements ISystem {
 		private readonly goal: RunGoal = MEMORY_GOAL,
 		private readonly getMarketState?: () => MarketState,
 		private readonly chunkEntities?: ChunkEntityService,
-		private readonly spawnBunkerGuard?: (
-			x: number,
-			y: number,
-			ignoreLimit?: boolean
-		) => boolean
+		private readonly regionEnemySpawner?: RegionEnemySpawner
 	) {
 		this.unsubscribe = worldService.onChunkLoaded((chunkX, chunkY) => {
 			this.processChunk(chunkX, chunkY);
@@ -394,10 +395,10 @@ export class RegionFeatureSystem implements ISystem {
 		// Комнатные спавнеры бункера: по одному на комнату (2×2 чанка).
 		// Тревога камер запирает двери, а спавнер наполняет комнату охраной.
 		if (
-			region.id === 'bunker' &&
+			region.enemySpawn === 'manual' &&
 			rect &&
 			this.bunkerPower &&
-			this.spawnBunkerGuard &&
+			this.regionEnemySpawner &&
 			chunkX % 2 === 0 &&
 			chunkY % 2 === 0
 		) {
@@ -423,7 +424,7 @@ export class RegionFeatureSystem implements ISystem {
 							this.bunkerPower,
 							this.worldService,
 							this.getControlled,
-							this.spawnBunkerGuard,
+							(x, y) => this.spawnRegionGuard(x, y),
 							() => this.entityWorld.all
 						)
 					);
@@ -437,7 +438,7 @@ export class RegionFeatureSystem implements ISystem {
 						this.findPassableNear(spot.x + 100, spot.y, rng, 5) ??
 						spot;
 					if (
-						this.spawnBunkerGuard(patrolSpot.x, patrolSpot.y, true)
+						this.spawnRegionGuard(patrolSpot.x, patrolSpot.y, true)
 					) {
 						this.debugStats.patrols++;
 					}
@@ -1260,6 +1261,25 @@ export class RegionFeatureSystem implements ISystem {
 			if (this.worldService.isPassable(x, y)) return { x, y };
 		}
 		return null;
+	}
+
+	/**
+	 * Создаёт охранника региона в точке через общий спавн врагов.
+	 * @param x - Мировая координата X
+	 * @param y - Мировая координата Y
+	 * @param ignoreLimit - Не проверять общий лимит активных (патрульный комнаты)
+	 * @returns true, если враг создан
+	 */
+	private spawnRegionGuard(x: number, y: number, ignoreLimit = false): boolean {
+		if (!this.regionEnemySpawner) return false;
+		if (
+			!ignoreLimit &&
+			countActiveEnemies(this.entityWorld) >= EnemySpawnerSystem.MAX_ACTIVE
+		) {
+			return false;
+		}
+		const region = this.regionMap.regionAtWorld(x, y);
+		return this.regionEnemySpawner.spawn(region, x, y) !== null;
 	}
 
 	/**
