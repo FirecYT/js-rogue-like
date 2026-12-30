@@ -441,6 +441,7 @@ function readWorld(value: unknown): WorldStateSnapshot {
 		marketOrders,
 		tiles,
 		bunkerPowered: record.bunkerPowered !== false,
+		bunkerAlarmTicks: readCount(record.bunkerAlarmTicks),
 		contract: CONTRACT_STAGES.includes(record.contract as ContractStage)
 			? (record.contract as ContractStage)
 			: 'available',

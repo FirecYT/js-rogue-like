@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { BunkerPowerService } from '../src/services/BunkerPowerService';
+import { EntityWorld } from '../src/core/EntityWorld';
 import { SecurityCamera } from '../src/entities/SecurityCamera';
+import {
+	BunkerAlarm,
+	BUNKER_ALARM_CHANNEL,
+	BUNKER_ALARM_ON_CUT_TICKS,
+	BUNKER_POWER_CHANNEL,
+} from '../src/entities/BunkerAlarm';
+import { Switch } from '../src/entities/Switch';
+import { MechanismSystem } from '../src/systems/MechanismSystem';
+import { WorldStateService } from '../src/services/WorldStateService';
 import Player from '../src/Player';
 import type { WorldService } from '../src/services/WorldService';
 
@@ -9,73 +18,114 @@ function openWorld(): WorldService {
 	return { isPassable: () => true } as unknown as WorldService;
 }
 
-/** Питание бункера: одноразовое отключение и окно тревоги. */
-describe('Питание бункера', () => {
-	it('отключается один раз и поднимает тревогу', () => {
-		const power = new BunkerPowerService();
-		expect(power.powered).toBe(true);
-		expect(power.cutPower()).toBe(true);
-		expect(power.powered).toBe(false);
-		expect(power.isAlarmActive()).toBe(true);
-		expect(power.cutPower()).toBe(false);
+/** Питание и тревога бункера на каналах сети механизмов. */
+describe('Питание и тревога бункера', () => {
+	it('реле тревоги даёт импульс и истекает по тикам', () => {
+		const state = new WorldStateService();
+		const alarm = new BunkerAlarm(0, 0, 0, state);
+		expect(alarm.channels).toContain(BUNKER_ALARM_CHANNEL);
+		expect(alarm.signalMode).toBe('pulse');
+		expect(alarm.isSignalActive()).toBe(false);
+
+		alarm.raise(BUNKER_ALARM_ON_CUT_TICKS);
+		expect(alarm.isSignalActive()).toBe(true);
+		expect(alarm.remainingTicks).toBe(900);
+		expect(state.getBunkerAlarmTicks()).toBe(900);
+
+		for (let i = 0; i < 899; i++) alarm.update();
+		expect(alarm.isSignalActive()).toBe(true);
+		alarm.update();
+		expect(alarm.isSignalActive()).toBe(false);
+		expect(state.getBunkerAlarmTicks()).toBe(0);
 	});
 
-	it('тревога истекает по тикам', () => {
-		const power = new BunkerPowerService();
-		power.cutPower();
-		for (let i = 0; i < BunkerPowerService.ALARM_DURATION; i++) {
-			power.tick();
-		}
-		expect(power.isAlarmActive()).toBe(false);
+	it('реле не складывает время, а берёт больший остаток', () => {
+		const alarm = new BunkerAlarm(0, 0);
+		alarm.raise(600);
+		alarm.raise(120);
+		expect(alarm.remainingTicks).toBe(600);
+		alarm.raise(900);
+		expect(alarm.remainingTicks).toBe(900);
 	});
 
-	it('камера замечает цель в конусе и поднимает тревогу', () => {
-		const power = new BunkerPowerService();
+	it('остаток тревоги переживает сохранение мира', () => {
+		const state = new WorldStateService();
+		const alarm = new BunkerAlarm(0, 0, 0, state);
+		alarm.raise(600);
+		alarm.update();
+
+		const snapshot = state.snapshot();
+		expect(snapshot.bunkerAlarmTicks).toBe(599);
+		const restored = new WorldStateService();
+		restored.restore(snapshot);
+		const reloaded = new BunkerAlarm(
+			0,
+			0,
+			restored.getBunkerAlarmTicks(),
+			restored
+		);
+		expect(reloaded.remainingTicks).toBe(599);
+		expect(reloaded.isSignalActive()).toBe(true);
+	});
+
+	it('камера замечает цель в конусе и поднимает импульс тревоги', () => {
+		const entityWorld = new EntityWorld();
 		const target = new Player(100, 0);
 		const camera = new SecurityCamera(
 			0,
 			0,
 			0,
-			power,
 			openWorld(),
 			() => target
 		);
+		const lever = new Switch(200, 200, {
+			key: 'test_power',
+			channel: BUNKER_POWER_CHANNEL,
+			kind: 'lever',
+			defaultOn: true,
+		});
+		entityWorld.spawn(lever);
+		entityWorld.spawn(camera);
+		const system = new MechanismSystem(entityWorld);
+
+		system.update();
+		expect(camera.getSignalState()).toBe(true);
 		camera.update();
-		expect(power.isAlarmActive()).toBe(true);
+		expect(camera.isSignalActive()).toBe(true);
+		system.update();
+		expect(system.getChannelSignal(BUNKER_ALARM_CHANNEL)).toBe(true);
 	});
 
 	it('камера слепнет без питания', () => {
-		const power = new BunkerPowerService();
-		power.cutPower();
-		for (let i = 0; i < BunkerPowerService.ALARM_DURATION; i++) power.tick();
+		const entityWorld = new EntityWorld();
 		const target = new Player(100, 0);
 		const camera = new SecurityCamera(
 			0,
 			0,
 			0,
-			power,
 			openWorld(),
 			() => target
 		);
+		entityWorld.spawn(camera);
+		const system = new MechanismSystem(entityWorld);
+
+		// Источника питания нет — сеть гасит камеру.
+		system.update();
+		expect(camera.getSignalState()).toBe(false);
 		camera.update();
-		expect(power.isAlarmActive()).toBe(false);
+		expect(camera.isSignalActive()).toBe(false);
+		system.update();
+		expect(system.getChannelSignal(BUNKER_ALARM_CHANNEL)).toBe(false);
 	});
 
 	it('камера не видит сквозь стену', () => {
-		const power = new BunkerPowerService();
 		const target = new Player(100, 0);
 		const walled = {
 			isPassable: (x: number) => x < 50,
 		} as unknown as WorldService;
-		const camera = new SecurityCamera(
-			0,
-			0,
-			0,
-			power,
-			walled,
-			() => target
-		);
+		const camera = new SecurityCamera(0, 0, 0, walled, () => target);
+		camera.applySignal(true);
 		camera.update();
-		expect(power.isAlarmActive()).toBe(false);
+		expect(camera.isSignalActive()).toBe(false);
 	});
 });

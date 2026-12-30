@@ -4,7 +4,6 @@ import type { EntityWorld } from '../core/EntityWorld';
 import type Entity from '../entities/Entity';
 import type { WorldService } from '../services/WorldService';
 import type { RegionMap } from '../services/RegionMap';
-import type { BunkerPowerService } from '../services/BunkerPowerService';
 import { TILES } from '../map/Types';
 import {
 	BUNKER_ARENA_HALF,
@@ -20,8 +19,9 @@ import {
 const OCCUPANCY_RADIUS = 14;
 
 /**
- * Гермодвери бункера: во время тревоги внутренние проёмы комнат закрываются,
- * отрезая игрока от соседних помещений. Когда тревога стихает, двери снова
+ * Гермодвери бункера: потребитель канала тревоги. Пока сигнал
+ * `bunker_alarm` активен, внутренние проёмы комнат закрываются, отрезая
+ * игрока от соседних помещений. Когда тревога стихает, двери снова
  * открываются. Вне тревоги бункер остаётся проходимым.
  *
  * Двери не трогают внешний контур, арену Смотрителя и тайлы, занятые
@@ -42,14 +42,14 @@ export class BunkerDoorSystem implements ISystem {
 	/**
 	 * @param world - Сервис мира для чтения и замены тайлов
 	 * @param regionMap - Карта регионов: система работает только в бункере
-	 * @param power - Питание и тревога бункера
+	 * @param isAlarmActive - Сигнал канала тревоги бункера
 	 * @param entityWorld - Сущности для проверки занятости тайла
 	 * @param getControlled - Текущее управляемое тело
 	 */
 	constructor(
 		private readonly world: WorldService,
 		private readonly regionMap: RegionMap,
-		private readonly power: BunkerPowerService,
+		private readonly isAlarmActive: () => boolean,
 		private readonly entityWorld: EntityWorld,
 		private readonly getControlled: () => Entity
 	) {
@@ -64,7 +64,7 @@ export class BunkerDoorSystem implements ISystem {
 
 	/** Закрывает/открывает двери на смене состояния тревоги. */
 	update(): void {
-		const alarm = this.power.isAlarmActive();
+		const alarm = this.isAlarmActive();
 		if (alarm === this.alarm) return;
 		this.alarm = alarm;
 

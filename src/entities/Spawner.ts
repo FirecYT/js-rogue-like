@@ -23,9 +23,12 @@ export const SPAWNER_ATTEMPTS = 8;
 export interface SpawnerOptions {
 	/**
 	 * Канал сети механизмов: спавнер активен только при сигнале канала.
-	 * Если канал не задан, спавнер активен всегда (пока `setActive` не выключит).
+	 * Если ни канал, ни `channels` не заданы, спавнер активен всегда
+	 * (пока `setActive` не выключит).
 	 */
 	channel?: string;
+	/** Несколько каналов-условий (AND); альтернатива одиночному `channel`. */
+	channels?: readonly string[];
 	/** Радиус, в котором игрок будит спавнер, px. */
 	activationRadius?: number;
 	/** Радиус подсчёта живых врагов спавнера, px. */
@@ -98,9 +101,16 @@ export class Spawner extends Entity implements MechanismSink {
 		this.solid = false;
 		this.width = 16;
 		this.height = 16;
-		this.channel = options.channel ?? null;
-		this.requiredChannels = this.channel ? [this.channel] : [];
-		this.active = this.channel === null;
+		this.channel =
+			options.channel ??
+			Spawner.normalizeChannels(options.channels)[0] ??
+			null;
+		const channels = Spawner.normalizeChannels(options.channels);
+		if (options.channel && !channels.includes(options.channel)) {
+			channels.unshift(options.channel);
+		}
+		this.requiredChannels = channels;
+		this.active = this.requiredChannels.length === 0;
 		this.activationRadius = Spawner.positive(
 			options.activationRadius,
 			SPAWNER_ACTIVATION_RADIUS
@@ -230,6 +240,19 @@ export class Spawner extends Entity implements MechanismSink {
 			if (this.spawnEnemy(x, y)) return true;
 		}
 		return false;
+	}
+
+	/** Нормализует список каналов: строки без дублей и пустых значений. */
+	private static normalizeChannels(
+		channels: readonly string[] | undefined
+	): string[] {
+		if (!Array.isArray(channels)) return [];
+		const result: string[] = [];
+		for (const channel of channels) {
+			if (typeof channel !== 'string' || channel.length === 0) continue;
+			if (!result.includes(channel)) result.push(channel);
+		}
+		return result;
 	}
 
 	/** Нормализует положительное конечное число. */

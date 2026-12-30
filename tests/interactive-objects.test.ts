@@ -402,6 +402,55 @@ describe('Switch и MechanismSystem', () => {
 		expect(door.isClosed()).toBe(true);
 	});
 
+	it('рычаг вещает уровень сразу в несколько каналов', () => {
+		const world = makeWorld();
+		const entityWorld = new EntityWorld();
+		const doorA = new Door(
+			{ tileX: 2, tileY: 2, width: 1, height: 1 },
+			{
+				key: 'multi_a',
+				channel: 'chan_a',
+				worldService: asWorldService(world),
+			}
+		);
+		const doorB = new Door(
+			{ tileX: 3, tileY: 2, width: 1, height: 1 },
+			{
+				key: 'multi_b',
+				channel: 'chan_b',
+				worldService: asWorldService(world),
+			}
+		);
+		const lever = new Switch(80, 80, {
+			key: 'multi_lever',
+			channel: 'chan_a',
+			channels: ['chan_b', 'chan_a'],
+			kind: 'lever',
+			defaultOn: false,
+		});
+		entityWorld.spawn(doorA);
+		entityWorld.spawn(doorB);
+		entityWorld.spawn(lever);
+		const system = new MechanismSystem(entityWorld);
+		const actor = solidBody(0, 0);
+
+		expect(lever.channel).toBe('chan_a');
+		expect(lever.channels).toEqual(['chan_b', 'chan_a']);
+		system.update();
+		expect(doorA.isClosed()).toBe(true);
+		expect(doorB.isClosed()).toBe(true);
+
+		lever.interact(actor);
+		system.update();
+		expect(doorA.isOpen()).toBe(true);
+		expect(doorB.isOpen()).toBe(true);
+
+		lever.interact(actor);
+		system.update();
+		expect(doorA.isClosed()).toBe(true);
+		expect(doorB.isClosed()).toBe(true);
+	});
+
 	it('потребителю нужны все каналы (AND) и его предикат', () => {
 		const entityWorld = new EntityWorld();
 		const leverA = new Switch(32, 32, {

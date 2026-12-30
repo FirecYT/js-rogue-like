@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { BunkerDoorSystem } from '../src/systems/BunkerDoorSystem';
-import { BunkerPowerService } from '../src/services/BunkerPowerService';
 import { EntityWorld } from '../src/core/EntityWorld';
+import { BunkerAlarm, BUNKER_ALARM_CHANNEL } from '../src/entities/BunkerAlarm';
+import { MechanismSystem } from '../src/systems/MechanismSystem';
 import { REGION_DEFINITIONS } from '../src/content/regions/definitions';
 import Player from '../src/Player';
 import type { WorldService } from '../src/services/WorldService';
@@ -41,9 +42,12 @@ function fakeWorld() {
 
 /** Карта регионов только из бункера: всё остальное — безопасная пустота. */
 describe('Гермодвери бункера', () => {
-	it('закрываются на тревоге и открываются после неё', () => {
+	it('закрываются по импульсу тревоги и открываются после истечения', () => {
 		const { world, walls, emitChunk } = fakeWorld();
-		const power = new BunkerPowerService();
+		const entityWorld = new EntityWorld();
+		const alarm = new BunkerAlarm(0, 0);
+		entityWorld.spawn(alarm);
+		const mechanism = new MechanismSystem(entityWorld);
 		const bunker = REGION_DEFINITIONS.bunker;
 		const rect = bunker.rect!;
 		const regionMap = {
@@ -60,8 +64,8 @@ describe('Гермодвери бункера', () => {
 		const system = new BunkerDoorSystem(
 			world,
 			regionMap,
-			power,
-			new EntityWorld(),
+			() => mechanism.getChannelSignal(BUNKER_ALARM_CHANNEL),
+			entityWorld,
 			() => player
 		);
 
@@ -70,15 +74,17 @@ describe('Гермодвери бункера', () => {
 		emitChunk(85, -56);
 		emitChunk(84, -55);
 		emitChunk(85, -55);
+		mechanism.update();
+		system.update();
 		expect(walls.size).toBe(0);
 
-		power.cutPower();
+		alarm.raise(900);
+		mechanism.update();
 		system.update();
 		expect(walls.size).toBeGreaterThan(0);
 
-		for (let i = 0; i < BunkerPowerService.ALARM_DURATION; i++) {
-			power.tick();
-		}
+		for (let i = 0; i < 900; i++) alarm.update();
+		mechanism.update();
 		system.update();
 		expect(walls.size).toBe(0);
 
@@ -87,7 +93,10 @@ describe('Гермодвери бункера', () => {
 
 	it('не трогает внешние стены бункера', () => {
 		const { world, walls, emitChunk } = fakeWorld();
-		const power = new BunkerPowerService();
+		const entityWorld = new EntityWorld();
+		const alarm = new BunkerAlarm(0, 0);
+		entityWorld.spawn(alarm);
+		const mechanism = new MechanismSystem(entityWorld);
 		const bunker = REGION_DEFINITIONS.bunker;
 		const regionMap = {
 			regionAtChunk: () => bunker,
@@ -97,13 +106,14 @@ describe('Гермодвери бункера', () => {
 		const system = new BunkerDoorSystem(
 			world,
 			regionMap,
-			power,
-			new EntityWorld(),
+			() => mechanism.getChannelSignal(BUNKER_ALARM_CHANNEL),
+			entityWorld,
 			() => player
 		);
 
 		emitChunk(bunker.rect!.x, bunker.rect!.y);
-		power.cutPower();
+		alarm.raise(900);
+		mechanism.update();
 		system.update();
 
 		// В пограничном чанке все проёмы упираются во внешнюю стену,

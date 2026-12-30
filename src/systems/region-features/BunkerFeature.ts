@@ -4,9 +4,16 @@ import {
 	BUNKER_ROOM_TILES,
 	bunkerGateRects,
 } from '../../map/generation/BunkerGenerator';
+import type Entity from '../../entities/Entity';
 import { PowerTerminal } from '../../entities/PowerTerminal';
 import { SecurityCamera } from '../../entities/SecurityCamera';
 import { BunkerSpawner } from '../../entities/BunkerSpawner';
+import {
+	BunkerAlarm,
+	BUNKER_ALARM_CHANNEL,
+	BUNKER_ALARM_ON_CUT_TICKS,
+	BUNKER_POWER_CHANNEL,
+} from '../../entities/BunkerAlarm';
 import { Switch } from '../../entities/Switch';
 import {
 	findPassableNear,
@@ -27,8 +34,10 @@ import type {
 export class BunkerFeature implements RegionFeatureHandler {
 	public readonly id = 'bunker' as const;
 	private readonly terminals = new Set<string>();
-	/** Регионы, где рубильник питания уже поставлен. */
-	private readonly powerLevers = new Set<string>();
+	/** Рубильники питания по id региона. */
+	private readonly powerLevers = new Map<string, Switch>();
+	/** Реле тревоги по id региона. */
+	private readonly powerAlarms = new Map<string, BunkerAlarm>();
 	/** Регионы, где внешние ворота бункера уже поставлены. */
 	private readonly gates = new Set<string>();
 
@@ -51,22 +60,16 @@ export class BunkerFeature implements RegionFeatureHandler {
 	}
 
 	/**
-	 * Рубильник питания: один раз на регион, сразу при первой загрузке
-	 * любого чанка бункера. Спавнеры комнат в далёких от центра чанках
-	 * должны видеть канал `bunker_power`, даже если центр ещё не загружен.
+	 * Рубильник питания и реле тревоги: один раз на регион, сразу при первой
+	 * загрузке любого чанка бункера. Спавнеры, камеры и двери в далёких
+	 * чанках должны видеть каналы `bunker_power` и `bunker_alarm`, даже если
+	 * центр ещё не загружен.
 	 */
 	private placePowerLever(
 		region: RegionChunkSetup['region'],
 		rect: RegionChunkSetup['rect']
 	): void {
-		if (
-			!rect ||
-			!this.ctx.bunkerPower ||
-			this.powerLevers.has(region.id)
-		) {
-			return;
-		}
-		this.powerLevers.add(region.id);
+		if (!rect || this.powerLevers.has(region.id)) return;
 		const center = regionCenterTile(rect);
 		const baseX = center.x * 32 + 16;
 		const baseY = center.y * 32 + 16;
@@ -90,27 +93,58 @@ export class BunkerFeature implements RegionFeatureHandler {
 				x: baseX - 32,
 				y: baseY + 32,
 			};
+		const worldState = this.ctx.worldState;
+		const powered = worldState?.isBunkerPowered() ?? true;
+		// Старый сейв мог сохранить рычаг включённым после отключения питания:
+		// каноничное состояние питания — `bunkerPowered`.
+		worldState?.setSwitchState('bunker_power_lever', powered);
+		const alarm = new BunkerAlarm(
+			baseX,
+			baseY,
+			worldState?.getBunkerAlarmTicks() ?? 0,
+			worldState
+		);
+		this.powerAlarms.set(region.id, alarm);
+		this.ctx.entityWorld.spawn(alarm);
 		const lever = new Switch(leverSpot.x, leverSpot.y, {
 			key: 'bunker_power_lever',
-			channel: 'bunker_power',
+			channel: BUNKER_POWER_CHANNEL,
 			label: 'Рубильник питания',
 			kind: 'lever',
-			defaultOn: this.ctx.bunkerPower.powered,
-			worldState: this.ctx.worldState,
+			defaultOn: powered,
+			worldState,
 		});
+		this.powerLevers.set(region.id, lever);
 		lever.onChange = (on) => {
-			if (!on) this.ctx.bunkerPower?.cutPower();
+			worldState?.setBunkerPowered(on);
+			if (!on) alarm.raise(BUNKER_ALARM_ON_CUT_TICKS);
 		};
 		this.ctx.entityWorld.spawn(lever);
 		this.ctx.debugStats.switches++;
 	}
 
+	/** Есть ли питание бункера по его рубильнику. */
+	private isPowerOn(regionId: string): boolean {
+		const lever = this.powerLevers.get(regionId);
+		if (lever) return lever.isOn();
+		return this.ctx.worldState?.isBunkerPowered() ?? true;
+	}
+
+	/** Гасит канал `bunker_power`: рубильник уходит вниз, тревога растёт. */
+	private cutPower(regionId: string, actor: Entity): void {
+		const lever = this.powerLevers.get(regionId);
+		if (lever) {
+			if (lever.isOn()) lever.setOn(false, actor);
+			return;
+		}
+		this.ctx.worldState?.setBunkerPowered(false);
+		this.powerAlarms.get(regionId)?.raise(BUNKER_ALARM_ON_CUT_TICKS);
+	}
+
 	/** Терминал питания и памятка смены: один раз на регион. */
 	private placeTerminal(chunk: RegionChunkSetup): void {
 		const { chunkX, chunkY, region, rect } = chunk;
-		if (!rect || !this.ctx.bunkerPower || this.terminals.has(region.id)) {
-			return;
-		}
+		if (!rect || this.terminals.has(region.id)) return;
 		const center = regionCenterTile(rect);
 		const ccx = Math.floor(center.x / 16);
 		const ccy = Math.floor(center.y / 16);
@@ -125,7 +159,12 @@ export class BunkerFeature implements RegionFeatureHandler {
 			? offsetX
 			: baseX;
 		this.ctx.entityWorld.spawn(
-			new PowerTerminal(x, baseY, this.ctx.bunkerPower)
+			new PowerTerminal(
+				x,
+				baseY,
+				() => this.isPowerOn(region.id),
+				(actor) => this.cutPower(region.id, actor)
+			)
 		);
 		this.ctx.debugStats.terminals++;
 
@@ -180,14 +219,14 @@ export class BunkerFeature implements RegionFeatureHandler {
 		}
 	}
 
-	/** Камеры охраны: по одной в центре чанка бункера, пока есть питание. */
+	/** Камеры охраны: по одной в центре чанка бункера; без питания слепнут. */
 	private placeCamera(
 		chunkX: number,
 		chunkY: number,
 		rect: RegionChunkSetup['rect'],
 		rng: RegionChunkSetup['rng']
 	): void {
-		if (!rect || !this.ctx.bunkerPower?.isCameraActive()) return;
+		if (!rect) return;
 		const x = chunkX * 16 * 32 + 8 * 32 + 16;
 		const y = chunkY * 16 * 32 + 8 * 32 + 16;
 		if (this.ctx.worldService.isPassable(x, y)) {
@@ -196,9 +235,12 @@ export class BunkerFeature implements RegionFeatureHandler {
 					x,
 					y,
 					rng.next() * Math.PI * 2,
-					this.ctx.bunkerPower,
 					this.ctx.worldService,
-					this.ctx.getControlled
+					this.ctx.getControlled,
+					this.ctx.worldState?.isBunkerPowered() ?? true,
+					() =>
+						this.ctx.getChannelSignal?.(BUNKER_ALARM_CHANNEL) ??
+						false
 				)
 			);
 			this.ctx.debugStats.cameras++;
@@ -216,7 +258,6 @@ export class BunkerFeature implements RegionFeatureHandler {
 		if (
 			region.enemySpawn !== 'manual' ||
 			!rect ||
-			!this.ctx.bunkerPower ||
 			!this.ctx.regionEnemySpawner ||
 			chunkX % 2 !== 0 ||
 			chunkY % 2 !== 0
@@ -249,7 +290,6 @@ export class BunkerFeature implements RegionFeatureHandler {
 			new BunkerSpawner(
 				spot.x,
 				spot.y,
-				this.ctx.bunkerPower,
 				this.ctx.worldService,
 				this.ctx.getControlled,
 				(x, y) => spawnRegionGuard(this.ctx, x, y),

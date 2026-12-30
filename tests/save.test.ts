@@ -49,6 +49,7 @@ function sampleSave(): SaveData {
 			marketOrders: { 'trader:10:20': ['contract', 'bosses'] },
 			tiles: { '10:15': 0, '-3:7': 1 },
 			bunkerPowered: true,
+			bunkerAlarmTicks: 0,
 			contract: 'accepted',
 			fragments: ['fragment_ice'],
 		},
@@ -103,12 +104,30 @@ describe('SaveService', () => {
 		expect(save?.world).toEqual(emptyWorldState());
 	});
 
-	it('сохраняет отключённое питание бункера', () => {
+	it('сохраняет отключённое питание и остаток тревоги бункера', () => {
 		const save = sampleSave();
 		save.world.bunkerPowered = false;
+		save.world.bunkerAlarmTicks = 600;
 		saveSave(4, save);
 		const loaded = loadSave(4);
 		expect(loaded?.world.bunkerPowered).toBe(false);
+		expect(loaded?.world.bunkerAlarmTicks).toBe(600);
+	});
+
+	it('старый сейв без тревоги бункера и с битым остатком получает 0', () => {
+		const save = sampleSave();
+		delete save.world.bunkerAlarmTicks;
+		saveSave(4, save);
+		expect(loadSave(4)?.world.bunkerAlarmTicks).toBe(0);
+
+		const broken = sampleSave();
+		broken.world.bunkerAlarmTicks = Number.NaN;
+		saveSave(4, broken);
+		expect(loadSave(4)?.world.bunkerAlarmTicks).toBe(0);
+
+		const world = new WorldStateService();
+		world.restore({ ...sampleSave().world, bunkerAlarmTicks: -5 });
+		expect(world.getBunkerAlarmTicks()).toBe(0);
 	});
 
 	it('сохраняет двери, переключатели и прочитанные записки', () => {

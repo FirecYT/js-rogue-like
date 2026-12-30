@@ -6,7 +6,6 @@ import type { WorldService } from '../services/WorldService';
 import type { RegionMap } from '../services/RegionMap';
 import type { ChunkEntityService } from '../services/ChunkEntityService';
 import type { RegionEnemySpawner } from '../services/RegionEnemySpawner';
-import type { BunkerPowerService } from '../services/BunkerPowerService';
 import type { RegionDefinition } from '../content/regions/definitions';
 import { DeclarativeEntity } from '../entities/DeclarativeEntity';
 import { SeededRandom, createSeedFromCoords } from '@firec/map-module';
@@ -66,7 +65,6 @@ export class EnemySpawnerSystem implements ISystem {
 	 * @param regionMap - Карта регионов: таблица спавна региона
 	 * @param enemySpawner - Общий спавн врагов региона (выбор, создание, элита)
 	 * @param safeZones - Реестр безопасных зон торговцев и домов
-	 * @param bunkerPower - Питание и тревога бункера
 	 * @param chunkEntities - Реестр заселённых чанков и сохранённых сущностей
 	 * @param runSeed - Seed забега для детерминированного заселения
 	 */
@@ -77,7 +75,6 @@ export class EnemySpawnerSystem implements ISystem {
 		private readonly regionMap: RegionMap,
 		private readonly enemySpawner: RegionEnemySpawner,
 		private readonly safeZones: SafeZoneRegistry,
-		private readonly bunkerPower?: BunkerPowerService,
 		private readonly chunkEntities?: ChunkEntityService,
 		private readonly runSeed = 0
 	) {
@@ -91,7 +88,6 @@ export class EnemySpawnerSystem implements ISystem {
 
 	/** Наполняет очередь все загруженные, но ещё не заселённые чанки. */
 	update(): void {
-		this.bunkerPower?.tick();
 		// Будим чанки у игрока и усыпляем далёкие каждый тик: это не даёт
 		// копиться симуляции и не создаёт «волну» врагов на границе региона.
 		this.chunkEntities?.stream();

@@ -6,7 +6,6 @@ import { RegionMap } from '../src/services/RegionMap';
 import { SafeZoneRegistry } from '../src/services/SafeZoneRegistry';
 import { WorldStateService } from '../src/services/WorldStateService';
 import { RegionEnemySpawner } from '../src/services/RegionEnemySpawner';
-import { BunkerPowerService } from '../src/services/BunkerPowerService';
 import { RegionFeatureSystem } from '../src/systems/RegionFeatureSystem';
 import { FloatingTextSystem } from '../src/systems/FloatingTextSystem';
 import { housesForChunk } from '../src/map/structures/houses';
@@ -24,6 +23,15 @@ import { Door } from '../src/entities/Door';
 import { Switch } from '../src/entities/Switch';
 import { Spawner } from '../src/entities/Spawner';
 import { MechanismSystem } from '../src/systems/MechanismSystem';
+import {
+	BunkerAlarm,
+	BUNKER_ALARM_CHANNEL,
+	BUNKER_ALARM_ON_CUT_TICKS,
+	BUNKER_POWER_CHANNEL,
+} from '../src/entities/BunkerAlarm';
+import { PowerTerminal } from '../src/entities/PowerTerminal';
+import { SecurityCamera } from '../src/entities/SecurityCamera';
+import { regionCenterTile } from '../src/map/generation/structures';
 import { Trader } from '../src/entities/Trader';
 import { HealChip } from '../src/items/chips/HealChip';
 import type { Pathfinder } from '../src/services/Pathfinder';
@@ -81,7 +89,7 @@ function makeRegionMap(region: RegionDefinition): RegionMap {
 
 function makeFeatureSystem(
 	region: RegionDefinition,
-	options: { bunkerPower?: BunkerPowerService } = {}
+	options: { getChannelSignal?: (channel: string) => boolean } = {}
 ): {
 	system: RegionFeatureSystem;
 	world: FakeWorld;
@@ -111,7 +119,7 @@ function makeFeatureSystem(
 		economy: {} as EconomyService,
 		safeZones,
 		worldState: new WorldStateService(),
-		bunkerPower: options.bunkerPower,
+		getChannelSignal: options.getChannelSignal,
 		regionEnemySpawner: new RegionEnemySpawner(factory),
 	});
 	return { system, world, entityWorld, safeZones };
@@ -222,9 +230,7 @@ describe('Фичи регионов по данным', () => {
 			id: 'bunker',
 			features: [],
 		};
-		const disabled = makeFeatureSystem(disabledRegion, {
-			bunkerPower: new BunkerPowerService(),
-		});
+		const disabled = makeFeatureSystem(disabledRegion);
 		disabled.world.fireLoad(rect.x, rect.y);
 		expect(
 			disabled.entityWorld.all.some((entity) => entity instanceof Door)
@@ -236,9 +242,7 @@ describe('Фичи регионов по данным', () => {
 			id: 'custom_vault',
 			features: ['bunker'],
 		};
-		const enabled = makeFeatureSystem(enabledRegion, {
-			bunkerPower: new BunkerPowerService(),
-		});
+		const enabled = makeFeatureSystem(enabledRegion);
 		enabled.world.fireLoad(rect.x, rect.y);
 		expect(
 			enabled.entityWorld.all.filter(
@@ -248,36 +252,106 @@ describe('Фичи регионов по данным', () => {
 		enabled.system.dispose();
 	});
 
-	it('комнатный спавнер бункера видит канал питания до загрузки центра', () => {
+	it('комнатный спавнер бункера видит каналы питания и тревоги до загрузки центра', () => {
 		const bunker = REGION_DEFINITIONS.bunker;
 		const rect = bunker.rect!;
-		const power = new BunkerPowerService();
-		const enabled = makeFeatureSystem(
-			{
-				...bunker,
-				id: 'custom_vault_spawner',
-				features: ['bunker'],
-			},
-			{ bunkerPower: power }
-		);
+		const enabled = makeFeatureSystem({
+			...bunker,
+			id: 'custom_vault_spawner',
+			features: ['bunker'],
+		});
 		try {
-			// Крайний чанк бункера, а не центральный: рубильник уже должен быть.
+			// Крайний чанк бункера, а не центральный: рубильник и реле уже должны быть.
 			enabled.world.fireLoad(rect.x, rect.y);
 			const lever = enabled.entityWorld.all.find(
 				(entity): entity is Switch =>
 					entity instanceof Switch &&
-					entity.channel === 'bunker_power'
+					entity.channel === BUNKER_POWER_CHANNEL
+			);
+			const alarm = enabled.entityWorld.all.find(
+				(entity): entity is BunkerAlarm =>
+					entity instanceof BunkerAlarm
+			);
+			const camera = enabled.entityWorld.all.find(
+				(entity): entity is SecurityCamera =>
+					entity instanceof SecurityCamera
 			);
 			const spawner = enabled.entityWorld.all.find(
 				(entity): entity is Spawner => entity instanceof Spawner
 			);
 			expect(lever).toBeDefined();
+			expect(alarm).toBeDefined();
+			expect(camera?.requiredChannels).toContain(BUNKER_POWER_CHANNEL);
+			expect(camera?.channels).toContain(BUNKER_ALARM_CHANNEL);
 			expect(spawner).toBeDefined();
-			expect(spawner?.channel).toBe('bunker_power');
+			expect(spawner?.channel).toBe(BUNKER_POWER_CHANNEL);
+			expect(spawner?.requiredChannels).toEqual([
+				BUNKER_POWER_CHANNEL,
+				BUNKER_ALARM_CHANNEL,
+			]);
 
 			const mechanism = new MechanismSystem(enabled.entityWorld);
 			mechanism.update();
+			expect(spawner?.active).toBe(false);
+			alarm!.raise(600);
+			mechanism.update();
 			expect(spawner?.active).toBe(true);
+			lever!.interact(new Player(0, 0));
+			mechanism.update();
+			expect(spawner?.active).toBe(false);
+			mechanism.dispose();
+		} finally {
+			enabled.system.dispose();
+		}
+	});
+
+	it('терминал бункера гасит канал питания и поднимает тревогу', () => {
+		const bunker = REGION_DEFINITIONS.bunker;
+		const rect = bunker.rect!;
+		const enabled = makeFeatureSystem({
+			...bunker,
+			id: 'custom_vault_terminal',
+			features: ['bunker'],
+		});
+		try {
+			const center = regionCenterTile(rect);
+			enabled.world.fireLoad(
+				Math.floor(center.x / 16),
+				Math.floor(center.y / 16)
+			);
+			const terminal = enabled.entityWorld.all.find(
+				(entity): entity is PowerTerminal =>
+					entity instanceof PowerTerminal
+			);
+			const lever = enabled.entityWorld.all.find(
+				(entity): entity is Switch =>
+					entity instanceof Switch &&
+					entity.channel === BUNKER_POWER_CHANNEL
+			);
+			const alarm = enabled.entityWorld.all.find(
+				(entity): entity is BunkerAlarm =>
+					entity instanceof BunkerAlarm
+			);
+			const mechanism = new MechanismSystem(enabled.entityWorld);
+			expect(terminal).toBeDefined();
+			expect(lever?.isOn()).toBe(true);
+			expect(alarm?.isSignalActive()).toBe(false);
+
+			terminal!.interact(new Player(0, 0));
+			mechanism.update();
+			expect(lever?.isOn()).toBe(false);
+			expect(mechanism.getChannelSignal(BUNKER_POWER_CHANNEL)).toBe(false);
+			expect(mechanism.getChannelSignal(BUNKER_ALARM_CHANNEL)).toBe(true);
+			expect(alarm?.remainingTicks).toBe(BUNKER_ALARM_ON_CUT_TICKS);
+
+			// Повторное взаимодействие без питания ничего не меняет.
+			terminal!.interact(new Player(0, 0));
+			expect(alarm?.remainingTicks).toBe(BUNKER_ALARM_ON_CUT_TICKS);
+
+			// Рубильник возвращает питание, тревога идёт дальше своим импульсом.
+			lever!.interact(new Player(0, 0));
+			mechanism.update();
+			expect(mechanism.getChannelSignal(BUNKER_POWER_CHANNEL)).toBe(true);
 			mechanism.dispose();
 		} finally {
 			enabled.system.dispose();

@@ -266,7 +266,6 @@ describe('ChunkEntityService', () => {
 			regionMap,
 			new RegionEnemySpawner(factory),
 			new SafeZoneRegistry(),
-			undefined,
 			service,
 			42
 		);
@@ -328,7 +327,6 @@ describe('ChunkEntityService', () => {
 			regionMap,
 			new RegionEnemySpawner(factory),
 			new SafeZoneRegistry(),
-			undefined,
 			service,
 			42
 		);
@@ -373,7 +371,6 @@ describe('ChunkEntityService', () => {
 			regionMap,
 			new RegionEnemySpawner(factory),
 			new SafeZoneRegistry(),
-			undefined,
 			service,
 			42
 		);

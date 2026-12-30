@@ -10,7 +10,6 @@ import type { RegionEnemySpawner } from '../../services/RegionEnemySpawner';
 import type { JournalService } from '../../services/JournalService';
 import type { WorldStateService } from '../../services/WorldStateService';
 import type { EconomyService } from '../../services/EconomyService';
-import type { BunkerPowerService } from '../../services/BunkerPowerService';
 import type { ChunkEntityService } from '../../services/ChunkEntityService';
 import type { SafeZoneRegistry } from '../../services/SafeZoneRegistry';
 import type { MarketState } from '../../content/market';
@@ -72,7 +71,8 @@ export interface RegionFeatureDeps {
 	safeZones: SafeZoneRegistry;
 	journal?: JournalService;
 	worldState?: WorldStateService;
-	bunkerPower?: BunkerPowerService;
+	/** Сигнал канала сети механизмов по последнему расчёту. */
+	getChannelSignal?: (channel: string) => boolean;
 	goal?: RunGoal;
 	getMarketState?: () => MarketState;
 	chunkEntities?: ChunkEntityService;

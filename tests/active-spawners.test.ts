@@ -6,7 +6,11 @@ import { Spawner } from '../src/entities/Spawner';
 import { BunkerSpawner } from '../src/entities/BunkerSpawner';
 import { Switch } from '../src/entities/Switch';
 import { MechanismSystem } from '../src/systems/MechanismSystem';
-import { BunkerPowerService } from '../src/services/BunkerPowerService';
+import {
+	BunkerAlarm,
+	BUNKER_ALARM_CHANNEL,
+	BUNKER_POWER_CHANNEL,
+} from '../src/entities/BunkerAlarm';
 import { isMechanismSink } from '../src/types/Mechanism';
 import type { WorldService } from '../src/services/WorldService';
 
@@ -320,8 +324,7 @@ describe('Spawner', () => {
 });
 
 describe('BunkerSpawner', () => {
-	it('работает как раньше: канал питания, тревога и лимит 4', () => {
-		const power = new BunkerPowerService();
+	it('работает только при питании и тревоге, лимит 4 и пауза 90', () => {
 		const entityWorld = new EntityWorld();
 		const actor = new Player(0, 0);
 		const target = new Player(100, 0);
@@ -330,7 +333,6 @@ describe('BunkerSpawner', () => {
 		const spawner = new BunkerSpawner(
 			0,
 			0,
-			power,
 			openWorld(),
 			() => target,
 			(x, y) => {
@@ -342,27 +344,39 @@ describe('BunkerSpawner', () => {
 		);
 		const lever = new Switch(80, 80, {
 			key: 'bunker_power_lever',
-			channel: 'bunker_power',
+			channel: BUNKER_POWER_CHANNEL,
 			kind: 'lever',
-			defaultOn: power.powered,
+			defaultOn: true,
 		});
-		lever.onChange = (on) => {
-			if (!on) power.cutPower();
-		};
+		const alarm = new BunkerAlarm(30, 30);
 		entityWorld.spawn(lever);
+		entityWorld.spawn(alarm);
 		entityWorld.spawn(spawner);
 		const system = new MechanismSystem(entityWorld);
 
+		// Питание есть, тревоги нет — охрана не появляется.
 		system.update();
-		expect(spawner.channel).toBe('bunker_power');
-		expect(spawner.active).toBe(true);
-
-		// Без тревоги охрана не появляется.
+		expect(spawner.channel).toBe(BUNKER_POWER_CHANNEL);
+		expect(spawner.requiredChannels).toEqual([
+			BUNKER_POWER_CHANNEL,
+			BUNKER_ALARM_CHANNEL,
+		]);
+		expect(spawner.active).toBe(false);
 		spawner.update();
 		expect(spawned).toBe(0);
 
-		// Тревога поднята — спавнер держит до 4 охранников с паузой 90 тиков.
-		power.raiseAlarm(600);
+		// Тревога без питания — тоже молчит.
+		lever.interact(actor);
+		alarm.raise(600);
+		system.update();
+		expect(spawner.active).toBe(false);
+		spawner.update();
+		expect(spawned).toBe(0);
+
+		// Оба канала активны — спавнер держит до 4 охранников с паузой 90 тиков.
+		lever.interact(actor);
+		system.update();
+		expect(spawner.active).toBe(true);
 		spawner.update();
 		expect(spawned).toBe(1);
 		for (let i = 0; i < 3; i++) {
@@ -375,13 +389,8 @@ describe('BunkerSpawner', () => {
 		// Рубильник режет питание: канал гаснет, спавн невозможен.
 		lever.interact(actor);
 		system.update();
-		expect(power.powered).toBe(false);
+		expect(lever.isOn()).toBe(false);
 		expect(spawner.active).toBe(false);
-		spawner.update();
-		expect(spawned).toBe(4);
-
-		// Даже при включённом сигнале канала без питания и тревоги спавна нет.
-		spawner.applySignal(true);
 		spawner.update();
 		expect(spawned).toBe(4);
 	});

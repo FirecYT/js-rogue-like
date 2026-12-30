@@ -53,7 +53,6 @@ import { WorldStateService } from '../services/WorldStateService';
 import { EconomyService } from '../services/EconomyService';
 import { SCRAP_RULES, killScrap } from '../content/economy';
 import { AudioService } from '../services/AudioService';
-import { BunkerPowerService } from '../services/BunkerPowerService';
 import { HitStopService } from '../services/HitStopService';
 import { loadMeta, saveMeta } from '../services/MetaStorage';
 import { settingsState } from '../services/SettingsService';
@@ -159,6 +158,7 @@ import { RebirthSystem } from '../systems/RebirthSystem';
 import { StatusEffectSystem } from '../systems/StatusEffectSystem';
 import { MutationSystem } from '../systems/MutationSystem';
 import { BunkerDoorSystem } from '../systems/BunkerDoorSystem';
+import { BUNKER_ALARM_CHANNEL } from '../entities/BunkerAlarm';
 import { TriggerSystem } from '../systems/TriggerSystem';
 import { ExplosionEffect } from '../effects/ExplosionEffect';
 import { PlayerProgression } from '../systems/PlayerProgression';
@@ -249,12 +249,6 @@ export class GameFactory {
 		const camera = new Camera(canvas);
 		camera.setMinZoom(settings.minZoom);
 		const audio = new AudioService();
-		const bunkerPower = new BunkerPowerService(
-			worldState.isBunkerPowered(),
-			() => {
-				worldState.markBunkerUnpowered();
-			}
-		);
 		const hitStop = new HitStopService();
 		/** Время песочницы: в обычном забеге всегда 1× и не заморожено. */
 		const timeControl = new TimeControlService();
@@ -437,11 +431,13 @@ export class GameFactory {
 		systemManager.register(new RebirthSystem(entityWorld, controlSwitch));
 		systemManager.register(new StatusEffectSystem(entityWorld));
 		systemManager.register(new MutationSystem(entityWorld, getControlled));
+		const mechanismSystem = new MechanismSystem(entityWorld);
+		systemManager.register(mechanismSystem);
 		systemManager.register(
 			new BunkerDoorSystem(
 				worldService,
 				regionMap,
-				bunkerPower,
+				() => mechanismSystem.getChannelSignal(BUNKER_ALARM_CHANNEL),
 				entityWorld,
 				getControlled
 			)
@@ -568,7 +564,8 @@ export class GameFactory {
 			safeZones,
 			journal,
 			worldState,
-			bunkerPower,
+			getChannelSignal: (channel) =>
+				mechanismSystem.getChannelSignal(channel),
 			goal,
 			getMarketState: () => ({
 				bosses: stats.getRunStats().bosses,
@@ -578,7 +575,6 @@ export class GameFactory {
 			regionEnemySpawner,
 		});
 		systemManager.register(regionFeatureSystem);
-		systemManager.register(new MechanismSystem(entityWorld));
 		const hazardSystem = new RegionHazardSystem(
 			entityWorld,
 			worldService,
@@ -605,7 +601,6 @@ export class GameFactory {
 				regionMap,
 				regionEnemySpawner,
 				safeZones,
-				bunkerPower,
 				chunkEntities,
 				runSeed
 			)

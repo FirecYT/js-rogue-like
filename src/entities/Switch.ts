@@ -18,6 +18,8 @@ export interface SwitchOptions {
 	key: string;
 	/** Канал сети механизмов. */
 	channel?: string;
+	/** Несколько каналов сразу; рычаг вещает уровень во все. */
+	channels?: readonly string[];
 	/** Подпись для HUD. */
 	label?: string;
 	/** Вид: рычаг (по умолчанию) или кнопка. */
@@ -73,8 +75,12 @@ export class Switch extends Entity implements Interactable, MechanismSource {
 		this.width = 18;
 		this.height = 18;
 		this.worldKey = options.key;
-		this.channel = options.channel ?? null;
-		this.channels = this.channel ? [this.channel] : [];
+		const channels = Switch.normalizeChannels(options.channels);
+		if (options.channel && !channels.includes(options.channel)) {
+			channels.unshift(options.channel);
+		}
+		this.channel = options.channel ?? channels[0] ?? null;
+		this.channels = channels;
 		this.kind = options.kind ?? 'lever';
 		this.signalMode = this.kind === 'button' ? 'pulse' : 'level';
 		this.impulseTicks = Switch.normalizeImpulseTicks(options.impulseTicks);
@@ -149,6 +155,19 @@ export class Switch extends Entity implements Interactable, MechanismSource {
 		if (this.pulseRemaining === 0) {
 			this.onChange?.(false, null, this);
 		}
+	}
+
+	/** Нормализует список каналов: строки без дублей и пустых значений. */
+	private static normalizeChannels(
+		channels: readonly string[] | undefined
+	): string[] {
+		if (!Array.isArray(channels)) return [];
+		const result: string[] = [];
+		for (const channel of channels) {
+			if (typeof channel !== 'string' || channel.length === 0) continue;
+			if (!result.includes(channel)) result.push(channel);
+		}
+		return result;
 	}
 
 	/** Нормализует длительность импульса: конечное положительное целое. */

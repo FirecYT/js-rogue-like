@@ -1,6 +1,13 @@
 import Entity from './Entity';
 import type { WorldService } from '../services/WorldService';
-import type { BunkerPowerService } from '../services/BunkerPowerService';
+import type {
+	MechanismSink,
+	MechanismSource,
+} from '../types/Mechanism';
+import {
+	BUNKER_ALARM_CHANNEL,
+	BUNKER_POWER_CHANNEL,
+} from './BunkerAlarm';
 
 /** Радиус обзора камеры, px. */
 const SIGHT_RANGE = 300;
@@ -9,36 +16,50 @@ const SIGHT_HALF_ANGLE = 0.42;
 /** Амплитуда качания камеры, радианы. */
 const SWEEP_AMPLITUDE = 0.55;
 /** Сколько тиков держится тревога после обнаружения. */
-const ALERT_DURATION = 600;
+export const CAMERA_ALERT_DURATION = 600;
 /** Пауза между срабатываниями, чтобы камера не продлевала тревогу каждый кадр. */
-const ALERT_COOLDOWN = 240;
+export const CAMERA_ALERT_COOLDOWN = 240;
 
 /**
  * Камера охраны бункера: качается в конусе и поднимает тревогу, заметив
- * управляемую сущность. Работает только при питании; после отключения
- * терминала слепнет. Тревога не мешает игроку напрямую — она лишь
- * удваивает поток подкреплений.
+ * управляемую сущность. Потребитель канала `bunker_power`: без питания
+ * слепнет. Одновременно источник импульса `bunker_alarm`: при обнаружении
+ * держит тревогу 600 тиков с паузой 240 тиков между срабатываниями.
  */
-export class SecurityCamera extends Entity {
+export class SecurityCamera
+	extends Entity
+	implements MechanismSink, MechanismSource
+{
 	public readonly persistent = true;
+	public readonly requiredChannels: readonly string[] = [
+		BUNKER_POWER_CHANNEL,
+	];
+	public readonly channels: readonly string[] = [BUNKER_ALARM_CHANNEL];
+	public readonly signalMode = 'pulse';
+
 	private frame = 0;
 	private alertCooldown = 0;
+	private powered: boolean;
+	private pulseRemaining = 0;
+	private readonly isAlarmActive?: () => boolean;
 
 	/**
 	 * @param x - Мировая координата X
 	 * @param y - Мировая координата Y
 	 * @param baseAngle - Направление качания, радианы
-	 * @param power - Состояние питания бункера
 	 * @param world - Сервис мира для проверки линии видимости
 	 * @param getTarget - Функция управляемой сущности
+	 * @param initialPowered - Питание до первого расчёта сети
+	 * @param isAlarmActive - Глобальный сигнал тревоги для отрисовки
 	 */
 	constructor(
 		x: number,
 		y: number,
 		private readonly baseAngle: number,
-		private readonly power: BunkerPowerService,
 		private readonly world: WorldService,
-		private readonly getTarget: () => Entity
+		private readonly getTarget: () => Entity,
+		initialPowered = true,
+		isAlarmActive?: () => boolean
 	) {
 		super(x, y, 1);
 		this.team = 'neutral';
@@ -46,6 +67,8 @@ export class SecurityCamera extends Entity {
 		this.solid = false;
 		this.width = 12;
 		this.height = 12;
+		this.powered = initialPowered;
+		this.isAlarmActive = isAlarmActive;
 	}
 
 	/** Текущий угол обзора с учётом качания. */
@@ -53,11 +76,27 @@ export class SecurityCamera extends Entity {
 		return this.baseAngle + Math.sin(this.frame * 0.012) * SWEEP_AMPLITUDE;
 	}
 
-	/** Обновляет качание и проверяет обнаружение цели. */
+	/** Есть ли питание камеры (состояние потребителя сети). */
+	getSignalState(): boolean {
+		return this.powered;
+	}
+
+	/** Применяет сигнал канала `bunker_power`. */
+	applySignal(active: boolean): void {
+		this.powered = active;
+	}
+
+	/** Идёт ли импульс тревоги от этой камеры. */
+	isSignalActive(): boolean {
+		return this.pulseRemaining > 0;
+	}
+
+	/** Обновляет качание, импульс и проверяет обнаружение цели. */
 	update(): void {
 		this.frame++;
 		if (this.alertCooldown > 0) this.alertCooldown--;
-		if (!this.power.isCameraActive()) return;
+		if (this.pulseRemaining > 0) this.pulseRemaining--;
+		if (!this.powered) return;
 
 		const target = this.getTarget();
 		if (target.isDead()) return;
@@ -71,8 +110,11 @@ export class SecurityCamera extends Entity {
 		if (!this.hasLineOfSight(target)) return;
 
 		if (this.alertCooldown === 0) {
-			this.alertCooldown = ALERT_COOLDOWN;
-			this.power.raiseAlarm(ALERT_DURATION);
+			this.alertCooldown = CAMERA_ALERT_COOLDOWN;
+			this.pulseRemaining = Math.max(
+				this.pulseRemaining,
+				CAMERA_ALERT_DURATION
+			);
 		}
 	}
 
@@ -97,9 +139,12 @@ export class SecurityCamera extends Entity {
 	 */
 	render(ctx: CanvasRenderingContext2D): void {
 		const angle = this.angle;
-		const active = this.power.isCameraActive();
+		const active = this.powered;
+		const alarm = this.isAlarmActive
+			? this.isAlarmActive()
+			: this.isSignalActive();
 		if (active) {
-			ctx.fillStyle = this.power.isAlarmActive()
+			ctx.fillStyle = alarm
 				? 'rgba(239, 68, 68, 0.16)'
 				: 'rgba(148, 163, 184, 0.12)';
 			ctx.beginPath();
@@ -129,7 +174,7 @@ export class SecurityCamera extends Entity {
 		);
 		ctx.stroke();
 		ctx.fillStyle = active
-			? this.power.isAlarmActive()
+			? alarm
 				? '#ef4444'
 				: '#facc15'
 			: '#374151';

@@ -29,8 +29,10 @@ export interface WorldStateSnapshot {
 	marketOrders?: Record<string, MarketSignalId[]>;
 	/** Изменённые тайлы (сломанные стены): `tileX:tileY` → id тайла. */
 	tiles?: Record<string, number>;
-	/** Питание бункера: false — терминал уже выключен. */
+	/** Питание бункера: false — канал `bunker_power` погашен. */
 	bunkerPowered?: boolean;
+	/** Остаток тревоги бункера (`bunker_alarm`), тики. */
+	bunkerAlarmTicks?: number;
 	/** Этап городского контракта на чёрный ящик. */
 	contract?: ContractStage;
 	/** id собранных фрагментов памяти. */
@@ -52,6 +54,7 @@ export function emptyWorldState(): WorldStateSnapshot {
 		marketOrders: {},
 		tiles: {},
 		bunkerPowered: true,
+		bunkerAlarmTicks: 0,
 		contract: 'available',
 		fragments: [],
 		doors: {},
@@ -71,6 +74,7 @@ export class WorldStateService {
 	private readonly marketOrders = new Map<string, MarketSignalId[]>();
 	private readonly tileDeltas = new Map<string, number>();
 	private bunkerPowered = true;
+	private bunkerAlarmTicks = 0;
 	private contract: ContractStage = 'available';
 	private readonly fragments = new Set<string>();
 	private readonly doorStates = new Map<string, boolean>();
@@ -93,6 +97,7 @@ export class WorldStateService {
 		this.switchStates.clear();
 		this.readNotes.clear();
 		this.bunkerPowered = snapshot.bunkerPowered !== false;
+		this.bunkerAlarmTicks = normalizeTicks(snapshot.bunkerAlarmTicks);
 		this.contract = CONTRACT_STAGES.includes(snapshot.contract as ContractStage)
 			? (snapshot.contract as ContractStage)
 			: 'available';
@@ -140,6 +145,7 @@ export class WorldStateService {
 			),
 			tiles: Object.fromEntries(this.tileDeltas),
 			bunkerPowered: this.bunkerPowered,
+			bunkerAlarmTicks: this.bunkerAlarmTicks,
 			contract: this.contract,
 			fragments: [...this.fragments],
 			doors: Object.fromEntries(this.doorStates),
@@ -239,9 +245,22 @@ export class WorldStateService {
 		return this.bunkerPowered;
 	}
 
-	/** Запоминает, что питание бункера отключено. */
-	markBunkerUnpowered(): void {
-		this.bunkerPowered = false;
+	/** Запоминает состояние питания бункера. */
+	setBunkerPowered(powered: boolean): void {
+		this.bunkerPowered = powered;
+	}
+
+	/** Остаток тревоги бункера в тиках. */
+	getBunkerAlarmTicks(): number {
+		return this.bunkerAlarmTicks;
+	}
+
+	/**
+	 * Запоминает остаток тревоги бункера.
+	 * @param ticks - Остаток в тиках (неотрицательное целое)
+	 */
+	setBunkerAlarmTicks(ticks: number): void {
+		this.bunkerAlarmTicks = normalizeTicks(ticks);
 	}
 
 	/** Текущий этап контракта на чёрный ящик. */
@@ -363,4 +382,12 @@ export class WorldStateService {
 	isNoteRead(id: string): boolean {
 		return this.readNotes.has(id);
 	}
+}
+
+/** Нормализует остаток тревоги: конечное неотрицательное целое. */
+function normalizeTicks(value: unknown): number {
+	if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+		return 0;
+	}
+	return Math.floor(value);
 }

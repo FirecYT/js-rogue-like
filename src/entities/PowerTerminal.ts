@@ -1,10 +1,10 @@
 import Entity from './Entity';
-import type { BunkerPowerService } from '../services/BunkerPowerService';
 import type { Interactable } from '../types/Interactable';
 
 /**
- * Терминал питания бункера: выключает охрану и поднимает тревогу.
- * Постоянная структура (не удаляется очисткой), стоит в центре бункера.
+ * Терминал питания бункера: отключает питание и поднимает тревогу.
+ * Управляет тем же каналом `bunker_power`, что и рубильник: просто гасит
+ * его. Постоянная структура, стоит в центре бункера.
  */
 export class PowerTerminal extends Entity implements Interactable {
 	public readonly persistent = true;
@@ -13,12 +13,14 @@ export class PowerTerminal extends Entity implements Interactable {
 	/**
 	 * @param x - Мировая координата X
 	 * @param y - Мировая координата Y
-	 * @param power - Состояние питания бункера
+	 * @param isPowered - Есть ли сейчас питание на канале
+	 * @param cutPower - Погасить канал `bunker_power` и поднять тревогу
 	 */
 	constructor(
 		x: number,
 		y: number,
-		private readonly power: BunkerPowerService
+		private readonly isPowered: () => boolean,
+		private readonly cutPower: (actor: Entity) => void
 	) {
 		super(x, y, 1);
 		this.team = 'neutral';
@@ -30,17 +32,18 @@ export class PowerTerminal extends Entity implements Interactable {
 
 	/** Подсказка зависит от состояния питания. */
 	get interactLabel(): string {
-		return this.power.powered
+		return this.isPowered()
 			? 'Отключить питание бункера'
 			: 'Питание уже отключено';
 	}
 
 	/**
-	 * Отключает питание (один раз).
-	 * @param _actor - Взаимодействующая сущность
+	 * Отключает питание, если оно ещё есть.
+	 * @param actor - Взаимодействующая сущность
 	 */
-	interact(_actor: Entity): void {
-		this.power.cutPower();
+	interact(actor: Entity): void {
+		if (!this.isPowered()) return;
+		this.cutPower(actor);
 	}
 
 	/** Анимация мигания индикатора. */
@@ -58,7 +61,7 @@ export class PowerTerminal extends Entity implements Interactable {
 		ctx.fillStyle = '#111827';
 		ctx.fillRect(this.x - 6, this.y - 6, 12, 7);
 		const blink = Math.sin(this.frame * 0.12) > 0;
-		ctx.fillStyle = this.power.powered
+		ctx.fillStyle = this.isPowered()
 			? blink
 				? '#4ade80'
 				: '#166534'
