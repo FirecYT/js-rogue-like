@@ -6,6 +6,61 @@
 затронутые системы. Правила уровней (коммит / снапшот / релиз) — в
 `docs/process/versioning.md`.
 
+## p2026.12.30.3
+
+### Новое
+
+- **Фичи регионов данными.** В `RegionDefinition` добавлено
+  `features: RegionFeatureId[]`: `void_core` — `['void-source']`, `city` —
+  `['city']` и `traderIsCity: true`, `bunker` — `['bunker', 'wild']`,
+  `ruins` — `['houses', 'wild']`, остальные регионы — `['wild']`.
+  `RegionFeatureSystem` вызывает только объявленные фичи, а их поведение
+  вынесено в `src/systems/region-features/`: `HousesFeature`, `CityFeature`,
+  `BunkerFeature`, `VoidSourceFeature`, `WildFeature`,
+  `RegionFeatureInteractions`, `helpers`, `types`.
+- **`SafeZoneRegistry`.** Новый `src/services/SafeZoneRegistry.ts` — отдельный
+  владелец безопасных зон (`add`, `getSafeZones`, `contains(x, y, margin)`,
+  `clear`); `EnemySpawnerSystem` и фичи зависят от реестра, а не от
+  `RegionFeatureSystem.getSafeZones()`.
+
+### Изменено
+
+- `RegionFeatureSystem` стал координатором с объектом зависимостей
+  `RegionFeatureDeps`: обрабатывает чанк, ведёт журнал и метку региона,
+  ставит алтарь по `bossDefId` и чёрный ящик. `BunkerDoorSystem` проверяет
+  `region.features.includes('bunker')`, `trader.isCity` берётся из
+  `region.traderIsCity`. У `ruins` убран ложный `bossDefId: 'rust_worm'`;
+  алтарь ставится по `bossDefId` без исключения для руин.
+- В `docs/tasks/` добавлены задачи `mechanism-network`, `active-spawners`,
+  `bunker-signals`, `physical-wiring` и `building-mode`; обновлены
+  `docs/DOCUMENTATION.md` и затронутые страницы вики.
+
+### Исправлено
+
+- **Записка у двери города.** `InteractSystem` выбирает ближайший доступный
+  `Interactable`, а не первый в `entityWorld.all`: дверь с большим радиусом
+  больше не перекрывает записку, `E` читает записку.
+- **`E` на двери с каналом.** У `Interactable` появился `canInteract?()`;
+  `Door.canInteract()` возвращает `false` при наличии `channel`. Дверь
+  здания города (`city_door_*`) и двери лаборатории управляются
+  кнопкой/рычагом и не предлагают `E`. Двери без канала (ворота бункера,
+  дома руин) по-прежнему открываются по `E`; прямой `Door.interact()` и
+  обратная синхронизация в `DoorLinkSystem` сохранены.
+- Вики: «Город», «Управление», «Полигон» — дверь с каналом управляется
+  переключателем, подсказка `E` относится к ближайшему объекту; дата
+  проверки — `p2026.12.30.3`.
+
+### Техническое
+
+- Новые модули: `src/services/SafeZoneRegistry.ts`,
+  `src/systems/region-features/*`.
+- Новый `tests/region-features.test.ts` (фичи по объявлению, руины без
+  алтаря, `traderIsCity`, ворота бункера, безопасные зоны); расширен
+  `tests/interactive-objects.test.ts` (ближайший интерактив и `canInteract`);
+  обновлены `tests/black-box.test.ts` и `tests/chunks.test.ts`.
+- Итог: 54 файла / 297 тестов; `tsc`, lint и build зелёные. Правила спавна,
+  лута и построек не изменились.
+
 ## p2026.12.30.2
 
 ### Новое
