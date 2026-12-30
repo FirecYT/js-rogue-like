@@ -7,7 +7,7 @@ export class PistolWeapon extends Weapon {
 	id = 'pistol';
 	name = 'Pistol';
 	fireRate = 15;
-	modifierSlotsCount = 4;
+	modifierSlotsCount = 3;
 	projectileId = 'bullet';
 	projectileName = 'Пуля';
 	baseDamage = 5;

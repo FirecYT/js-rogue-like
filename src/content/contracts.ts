@@ -30,8 +30,8 @@ export const BLACK_BOX_CONTRACT = {
 	rewards: [
 		'mod_homing',
 		'mod_split',
-		'mod_hit_shock',
-		'mod_hit_corrosion',
+		'mod_detonator',
+		'mod_echo',
 		'siphon',
 		'blood_circuit',
 		'overdrive',

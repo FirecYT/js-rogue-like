@@ -167,8 +167,10 @@ export class Inventory {
 			this.weapon.cooldown.setDuration(this.weapon.effectiveFireRate());
 			this.weapon.cooldown.start();
 		}
-		this.weapon.registerShot();
-		this.weapon.fire(this.entity, angle);
+		// Сначала разрешаем выстрел (заряд и карты), затем учитываем тепло:
+		// карты греют любой ствол, даже без собственного heatPerShot.
+		const modifierHeat = this.weapon.fire(this.entity, angle);
+		this.weapon.registerShot(modifierHeat);
 	}
 
 	/**

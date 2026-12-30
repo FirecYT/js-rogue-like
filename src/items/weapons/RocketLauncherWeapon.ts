@@ -8,7 +8,7 @@ export class RocketLauncherWeapon extends Weapon {
 	id = 'rocket_launcher';
 	name = 'Rocket Launcher';
 	fireRate = 90;
-	modifierSlotsCount = 4;
+	modifierSlotsCount = 8;
 	projectileId = 'rocket';
 	projectileName = 'Ракета';
 	baseDamage = 15;

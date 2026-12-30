@@ -15,8 +15,13 @@ import { RocketEffect } from '../effects/RocketEffect';
 import { PlasmaBall } from '../effects/PlasmaBall';
 import { SpatialHash } from '../world/SpatialHash';
 
-/** Фабрика эффекта по спецификации снаряда. */
-type SpecFactory = (source: Entity, spec: ProjectileSpec) => Effect;
+/** Фабрика эффекта по спецификации снаряда и точке появления. */
+type SpecFactory = (
+	source: Entity,
+	spec: ProjectileSpec,
+	x: number,
+	y: number
+) => Effect;
 
 /**
  * Система эффектов: управляет жизненным циклом снарядов, лучей, зон и взрывов.
@@ -64,10 +69,10 @@ export class EffectSystem implements ISystem, IRenderable {
 	 * Регистрирует фабрики стандартных снарядов.
 	 */
 	private registerDefaultFactories(): void {
-		this.specFactories.set('bullet', (source, spec) => {
+		this.specFactories.set('bullet', (source, spec, x, y) => {
 			const effect = new BulletEffect(
-				source.x,
-				source.y,
+				x,
+				y,
 				spec.angle,
 				source,
 				spec.damage
@@ -102,25 +107,27 @@ export class EffectSystem implements ISystem, IRenderable {
 					this.add(explosion);
 				};
 			}
+			this.attachPayload(effect, source, spec);
 			return effect;
 		});
 
-		this.specFactories.set('laser', (source, spec) => {
+		this.specFactories.set('laser', (source, spec, x, y) => {
 			const laser = new LaserBeam(
-				source.x,
-				source.y,
+				x,
+				y,
 				spec.angle,
 				source,
 				spec.damage
 			);
 			laser.statuses = [...(spec.statuses ?? [])];
+			this.attachPayload(laser, source, spec);
 			return laser;
 		});
 
-		this.specFactories.set('fire_zone', (source, spec) => {
+		this.specFactories.set('fire_zone', (source, spec, x, y) => {
 			const zone = new FireZone(
-				source.x,
-				source.y,
+				x,
+				y,
 				spec.angle,
 				source,
 				spec.damage
@@ -130,13 +137,14 @@ export class EffectSystem implements ISystem, IRenderable {
 				...(spec.statuses ?? []),
 				{ id: 'burn', duration: 180, power: 1 },
 			];
+			this.attachPayload(zone, source, spec);
 			return zone;
 		});
 
-		this.specFactories.set('plasma', (source, spec) => {
+		this.specFactories.set('plasma', (source, spec, x, y) => {
 			const plasma = new PlasmaBall(
-				source.x,
-				source.y,
+				x,
+				y,
 				spec.angle,
 				source,
 				spec.damage
@@ -169,26 +177,28 @@ export class EffectSystem implements ISystem, IRenderable {
 					this.add(explosion);
 				};
 			}
+			this.attachPayload(plasma, source, spec);
 			return plasma;
 		});
 
 		// Мгновенный взрыв в точке источника (импульсный чип)
-		this.specFactories.set('explosion', (source, spec) => {
+		this.specFactories.set('explosion', (source, spec, x, y) => {
 			const explosion = new ExplosionEffect(
-				source.x,
-				source.y,
+				x,
+				y,
 				source,
 				spec.damage,
 				spec.radius ?? 40
 			);
 			explosion.statuses = [...(spec.statuses ?? [])];
+			this.attachPayload(explosion, source, spec);
 			return explosion;
 		});
 
-		this.specFactories.set('rocket', (source, spec) => {
+		this.specFactories.set('rocket', (source, spec, x, y) => {
 			const rocket = new RocketEffect(
-				source.x,
-				source.y,
+				x,
+				y,
 				spec.angle,
 				source,
 				spec.damage
@@ -205,8 +215,87 @@ export class EffectSystem implements ISystem, IRenderable {
 				explosion.statuses = [...rocket.statuses];
 				this.add(explosion);
 			};
+			this.attachPayloadOnDeath(rocket, source, spec);
 			return rocket;
 		});
+	}
+
+	/**
+	 * Вешает payload на попадание эффекта: срабатывает один раз на цель
+	 * (пронзающий снаряд — на каждой новой цели).
+	 * @param effect - Основной эффект
+	 * @param source - Источник выстрела
+	 * @param spec - Спецификация основного снаряда
+	 */
+	private attachPayload(
+		effect: Effect,
+		source: Entity,
+		spec: ProjectileSpec
+	): void {
+		const payload = spec.payload;
+		if (
+			!payload ||
+			payload.length === 0 ||
+			spec.payloadTrigger !== 'onHit'
+		) {
+			return;
+		}
+		const baseOnHit = effect.onHit;
+		const triggered = new Set<Entity>();
+		effect.onHit = (target: Entity) => {
+			baseOnHit?.(target);
+			if (triggered.has(target)) return;
+			triggered.add(target);
+			this.spawnPayload(source, payload, target.x, target.y);
+		};
+	}
+
+	/**
+	 * Вешает payload на гибель эффекта (ракета детонирует при столкновении
+	 * или в конце полёта).
+	 * @param effect - Основной эффект
+	 * @param source - Источник выстрела
+	 * @param spec - Спецификация основного снаряда
+	 */
+	private attachPayloadOnDeath(
+		effect: Effect,
+		source: Entity,
+		spec: ProjectileSpec
+	): void {
+		const payload = spec.payload;
+		if (
+			!payload ||
+			payload.length === 0 ||
+			spec.payloadTrigger !== 'onHit'
+		) {
+			return;
+		}
+		const baseOnDeath = effect.onDeath;
+		let fired = false;
+		effect.onDeath = () => {
+			baseOnDeath?.();
+			if (fired) return;
+			fired = true;
+			this.spawnPayload(source, payload, effect.x, effect.y);
+		};
+	}
+
+	/**
+	 * Материализует payload-снаряды в точке срабатывания триггера.
+	 * @param source - Источник выстрела
+	 * @param payload - Спецификации payload (глубина 1)
+	 * @param x - Мировая X точки срабатывания
+	 * @param y - Мировая Y точки срабатывания
+	 */
+	private spawnPayload(
+		source: Entity,
+		payload: readonly ProjectileSpec[],
+		x: number,
+		y: number
+	): void {
+		for (const payloadSpec of payload) {
+			this.materialize(source, payloadSpec, x, y);
+		}
 	}
 
 	/**
@@ -224,8 +313,15 @@ export class EffectSystem implements ISystem, IRenderable {
 	 * Создаёт эффект по спецификации; неизвестный снаряд становится обычной пулей.
 	 * @param source - Сущность-источник выстрела
 	 * @param spec - Спецификация снаряда
+	 * @param x - Точка появления (по умолчанию — позиция источника)
+	 * @param y - Точка появления (по умолчанию — позиция источника)
 	 */
-	private materialize(source: Entity, spec: ProjectileSpec): void {
+	private materialize(
+		source: Entity,
+		spec: ProjectileSpec,
+		x = source.x,
+		y = source.y
+	): void {
 		const factory =
 			this.specFactories.get(spec.projectileId) ??
 			this.specFactories.get('bullet');
@@ -233,7 +329,7 @@ export class EffectSystem implements ISystem, IRenderable {
 			console.warn(`No effect factory for projectile "${spec.projectileId}"`);
 			return;
 		}
-		this.add(factory(source, spec));
+		this.add(factory(source, spec, x, y));
 	}
 
 	/**

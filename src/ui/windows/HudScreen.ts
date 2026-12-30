@@ -435,7 +435,16 @@ export class HudScreen extends Component {
 		let color = '#94a3b8';
 		if (weapon.maxHeat > 0) {
 			label = weapon.overheated ? 'ПЕРЕГРЕВ' : 'ТЕПЛО';
-			fraction = weapon.heat / weapon.maxHeat;
+			if (weapon.overheated) {
+				// Пока висит штраф перегрева, полоска плавно стекает вместе
+				// с перезарядкой, а не стоит на 100% до самого сброса.
+				const progress = weapon.cooldown.progress();
+				fraction = Number.isFinite(progress)
+					? Math.max(0, Math.min(1, progress))
+					: 0;
+			} else {
+				fraction = weapon.heat / weapon.maxHeat;
+			}
 			color = weapon.overheated
 				? '#ef4444'
 				: fraction > 0.7

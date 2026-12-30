@@ -1,8 +1,14 @@
 import type { Item } from './Item';
 import { isWeapon, type Weapon } from './Weapon';
-import { isModifier, type Modifier } from './modifiers/Modifier';
+import {
+	formatModifierPrice,
+	isModifier,
+	type Modifier,
+	type ModifierTag,
+} from './modifiers/Modifier';
 import { isChip, type Chip } from './Chip';
 import { freshCastState } from './CastState';
+import { resolveModifierStack } from './modifiers/stack';
 import {
 	STATUS_DEFINITIONS,
 	statusEffectSummary,
@@ -126,33 +132,38 @@ function describeTrigger(trigger: TriggerSpec): string {
 	return `Триггер: ${when[trigger.kind]} — ${effect}${cooldown}`;
 }
 
+/** Русские подписи тегов карт (видны только в `ItemStats`). */
+const MODIFIER_TAG_LABELS: Record<ModifierTag, string> = {
+	damage: 'урон',
+	projectile: 'снаряд',
+	trajectory: 'траектория',
+	copy: 'копии',
+	status: 'статус',
+	trigger: 'триггер',
+	payload: 'payload',
+	heat: 'тепло',
+	terrain: 'местность',
+	homing: 'наведение',
+	support: 'поддержка',
+};
+
 /** Технические строки оружия с учётом установленных модификаторов. */
 function weaponStats(weapon: Weapon): ItemStatInfo {
-	const cast = freshCastState();
-	cast.statuses.push(...weapon.innateStatuses);
-	for (const modifier of weapon.modifierSlots) {
-		modifier?.applyToCast(cast);
-	}
-
+	const { main, payload } = resolveModifierStack(
+		weapon.modifierSlots,
+		weapon.baseDamage,
+		weapon.innateStatuses
+	);
 	const baseDamage = weapon.baseDamage * weapon.damageMultiplier;
-	const damagePerProjectile =
-		(weapon.baseDamage + cast.damageAdd) *
-		cast.damageMult *
-		weapon.damageMultiplier;
-	const projectiles = Math.max(1, weapon.shots * cast.copies);
-	const hasModifiers = weapon.modifierSlots.some((modifier) => modifier);
+	const statuses = mergeStatuses([
+		...main.statuses,
+		...(payload?.statuses ?? []),
+	]);
 
 	const lines: string[] = [];
 	lines.push(
 		`Урон: ${num(baseDamage)}${weapon.shots > 1 ? ` × ${weapon.shots}` : ''}`
 	);
-	if (hasModifiers) {
-		lines.push(
-			`С модификаторами: ${num(damagePerProjectile)} × ${projectiles} = ${num(
-				damagePerProjectile * projectiles
-			)} за выстрел`
-		);
-	}
 	lines.push(
 		`Темп: ${num(60 / weapon.fireRate)} выстр./с (интервал ${ticksToSeconds(
 			weapon.fireRate
@@ -206,28 +217,37 @@ function weaponStats(weapon: Weapon): ItemStatInfo {
 	if (modifierNames.length > 0) {
 		lines.push(`Модификаторы: ${modifierNames.join(', ')}`);
 	}
-	if (cast.statuses.length > 0) {
-		lines.push(`Статусы: ${statusSummary(cast.statuses)}`);
+	if (statuses.length > 0) {
+		lines.push(`Статусы: ${statusSummary(statuses)}`);
 	}
 
 	return {
 		lines,
-		statuses: mergeStatuses(cast.statuses),
+		statuses,
 	};
 }
 
 /** Технические строки карты модификатора: что именно она меняет. */
 function modifierStats(modifier: Modifier): ItemStatInfo {
-	const before = freshCastState();
-	const after = freshCastState();
+	const before = freshCastState(1);
+	const after = freshCastState(1);
 	modifier.applyToCast(after);
 
 	const lines: string[] = [];
-	if (after.damageAdd !== before.damageAdd) {
-		lines.push(`Урон снаряда: +${num(after.damageAdd - before.damageAdd)}`);
-	}
-	if (after.damageMult !== before.damageMult) {
-		lines.push(`Урон снаряда: ×${num(after.damageMult / before.damageMult)}`);
+	if (modifier.id === 'mod_damage_plus') {
+		const diff = after.damage - before.damage;
+		if (diff !== 0) {
+			lines.push(`Урон снаряда: ${diff > 0 ? '+' : ''}${num(diff)}`);
+		}
+	} else if (modifier.id === 'mod_damage_mult') {
+		const ratio = after.damage / before.damage;
+		if (ratio !== 1) {
+			lines.push(`Урон снаряда: ×${num(ratio)}`);
+		}
+	} else if ((modifier.price.damagePenalty ?? 0) > 0) {
+		lines.push(
+			`Урон снаряда: −${percent(modifier.price.damagePenalty ?? 0)}`
+		);
 	}
 	if (after.copies !== before.copies) {
 		lines.push(`Снарядов за выстрел: ×${num(after.copies / before.copies)}`);
@@ -252,6 +272,15 @@ function modifierStats(modifier: Modifier): ItemStatInfo {
 	if (after.homing && !before.homing) {
 		lines.push('Самонаведение на ближайшую цель');
 	}
+	if (modifier.id === 'mod_detonator') {
+		lines.push('Payload при попадании: 50% урона, +50% тепла, глубина 1');
+	}
+	if (modifier.id === 'mod_valve') {
+		lines.push('Обнуляет тепло карт левее');
+	}
+	if (modifier.id === 'mod_echo') {
+		lines.push('Повторяет следующую карту; несколько Эхо складываются; тепло карты — один раз');
+	}
 	if (modifier.trigger) {
 		lines.push(describeTrigger(modifier.trigger));
 	}
@@ -260,6 +289,15 @@ function modifierStats(modifier: Modifier): ItemStatInfo {
 	}
 	if (lines.length === 0) {
 		lines.push('Не меняет снаряд напрямую');
+	}
+	const price = formatModifierPrice(modifier.price);
+	if (price) lines.push(`Цена: ${price}`);
+	if (modifier.tags.length > 0) {
+		lines.push(
+			`Теги: ${modifier.tags
+				.map((tag) => MODIFIER_TAG_LABELS[tag])
+				.join(', ')}`
+		);
 	}
 
 	return {

@@ -3,9 +3,15 @@ import { Item } from './Item';
 import Cooldown from '../components/Cooldown';
 import { eventBus } from '../events/EventBus';
 import type { Modifier } from './modifiers/Modifier';
-import type { ProjectileSpec } from './CastState';
-import { freshCastState } from './CastState';
+import type { CastState, ProjectileSpec } from './CastState';
+import { MAX_CAST_COPIES } from './CastState';
+import { resolveModifierStack } from './modifiers/stack';
 import type { StatusApplication } from '../combat/Status';
+
+/** Конечное неотрицательное число: битые значения не попадают в выстрел. */
+function safeNumber(value: number): number {
+	return Number.isFinite(value) ? Math.max(0, value) : 0;
+}
 
 /** Состояние оружия, которое переживает сохранение и загрузку. */
 export interface WeaponRuntime {
@@ -65,8 +71,8 @@ export abstract class Weapon implements Item {
 	heatPerShot = 0;
 	/** Предел тепла: дальше — перегрев и длинная перезарядка. */
 	maxHeat = 100;
-	/** Остывание за тик. */
-	coolRate = 0;
+	/** Остывание за тик (по умолчанию 0.5; стволы со своим охлаждением переопределяют). */
+	coolRate = 0.5;
 	/** Штраф перезарядки при перегреве, тики. */
 	overheatPenalty = 90;
 	/** Текущее тепло (для HUD и тестов). */
@@ -134,13 +140,14 @@ export abstract class Weapon implements Item {
 	/**
 	 * Производит выстрел: все модификаторы слотов (по порядку) накапливают
 	 * состояние каста, затем собственный снаряд оружия выпускается с учётом
-	 * состояния (копии веером, урон, пронзание, волна, взрыв, разрушение).
-	 * Эмитит weaponFired со спецификациями снарядов.
+	 * состояния (копии веером, урон, пронзание, волна, взрыв, разрушение,
+	 * payload). Эмитит weaponFired со спецификациями снарядов.
 	 * @param source - Сущность-источник
 	 * @param angle - Угол выстрела в радианах
+	 * @returns Тепло от карт модификаторов за этот выстрел
 	 */
-	fire(source: Entity, angle: number): void {
-		const specs = this.resolveShot(angle);
+	fire(source: Entity, angle: number): number {
+		const { specs, heat } = this.resolveShot(angle);
 		if (specs.length > 0) {
 			eventBus.emit('weaponFired', { source, specs });
 		}
@@ -161,6 +168,7 @@ export abstract class Weapon implements Item {
 				distance: this.recoil,
 			});
 		}
+		return heat;
 	}
 
 	/**
@@ -174,9 +182,10 @@ export abstract class Weapon implements Item {
 
 	/**
 	 * Учитывает выстрел: тепло, топливо, раскрутка, сброс заряда.
-	 * Вызывается инвентарём сразу после запуска перезарядки.
+	 * Вызывается инвентарём сразу после разрешения выстрела.
+	 * @param extraHeat - Тепло от карт модификаторов (греет любой ствол)
 	 */
-	registerShot(): void {
+	registerShot(extraHeat = 0): void {
 		this.lastShotTicks = 0;
 		this.idleTicks = 0;
 
@@ -189,8 +198,10 @@ export abstract class Weapon implements Item {
 			if (this.fuel <= 0) this.fuelLocked = true;
 		}
 
-		if (this.heatPerShot > 0) {
-			this.heat += this.heatPerShot;
+		const addedHeat =
+			safeNumber(this.heatPerShot) + safeNumber(extraHeat);
+		if (addedHeat > 0) {
+			this.heat += addedHeat;
 			if (this.heat >= this.maxHeat && !this.overheated) {
 				this.overheated = true;
 				this.heat = this.maxHeat;
@@ -254,26 +265,76 @@ export abstract class Weapon implements Item {
 	}
 
 	/**
-	 * Разрешает выстрел: сворачивает модификаторы в состояние каста и строит
-	 * спецификации снарядов (копии распределяются веером вокруг угла выстрела).
+	 * Разрешает выстрел: сворачивает упорядоченный стек слотов в основной
+	 * и payload-касты и строит спецификации снарядов (копии распределяются
+	 * веером вокруг угла выстрела).
 	 * @param angle - Базовый угол выстрела
-	 * @returns Спецификации снарядов выстрела
+	 * @returns Спецификации снарядов и тепло от карт
 	 */
-	private resolveShot(angle: number): ProjectileSpec[] {
-		const state = freshCastState();
-		state.statuses.push(...this.innateStatuses);
-		for (const modifier of this.modifierSlots) {
-			modifier?.applyToCast(state);
+	private resolveShot(angle: number): {
+		specs: ProjectileSpec[];
+		heat: number;
+	} {
+		const { main, payload, heat } = resolveModifierStack(
+			this.modifierSlots,
+			this.baseDamage,
+			this.innateStatuses
+		);
+		const weaponMult = this.damageMultiplier * this.chargeMultiplier();
+		const damage = safeNumber(main.damage * weaponMult);
+		const shots = Number.isFinite(this.shots) ? this.shots : 1;
+		const copies = Math.min(
+			MAX_CAST_COPIES,
+			Math.max(1, Math.floor(shots * main.copies))
+		);
+		const spread = safeNumber(this.shotSpread) + safeNumber(main.spread);
+
+		const specs: ProjectileSpec[] = [];
+		for (let i = 0; i < copies; i++) {
+			const offset =
+				copies > 1 ? -spread / 2 + (spread * i) / (copies - 1) : 0;
+			const specAngle = angle + offset;
+			const spec: ProjectileSpec = {
+				projectileId: this.projectileId,
+				angle: specAngle,
+				damage,
+				pierce: main.pierce,
+				wave: main.wave,
+				explodeOnHit: main.explodeOnHit,
+				destruct: main.destruct,
+				homing: main.homing,
+				statuses: [...main.statuses],
+			};
+			if (payload) {
+				spec.payload = this.buildPayloadSpecs(
+					payload,
+					specAngle,
+					weaponMult
+				);
+				spec.payloadTrigger = 'onHit';
+			}
+			specs.push(spec);
 		}
+		return { specs, heat: safeNumber(heat) };
+	}
 
-		const copies = Math.max(1, this.shots * state.copies);
-		const spread = this.shotSpread + state.spread;
-		const damage =
-			(this.baseDamage + state.damageAdd) *
-			state.damageMult *
-			this.damageMultiplier *
-			this.chargeMultiplier();
-
+	/**
+	 * Строит спецификации payload-снарядов (глубина 1, без вложенности).
+	 * @param payload - Состояние payload-сегмента
+	 * @param angle - Угол основного снаряда
+	 * @param weaponMult - Множитель урона ствола и заряда
+	 */
+	private buildPayloadSpecs(
+		payload: CastState,
+		angle: number,
+		weaponMult: number
+	): ProjectileSpec[] {
+		const damage = safeNumber(payload.damage * weaponMult);
+		const copies = Math.min(
+			MAX_CAST_COPIES,
+			Math.max(1, Math.floor(payload.copies))
+		);
+		const spread = safeNumber(payload.spread);
 		const specs: ProjectileSpec[] = [];
 		for (let i = 0; i < copies; i++) {
 			const offset =
@@ -282,12 +343,12 @@ export abstract class Weapon implements Item {
 				projectileId: this.projectileId,
 				angle: angle + offset,
 				damage,
-				pierce: state.pierce,
-				wave: state.wave,
-				explodeOnHit: state.explodeOnHit,
-				destruct: state.destruct,
-				homing: state.homing,
-				statuses: [...state.statuses],
+				pierce: payload.pierce,
+				wave: payload.wave,
+				explodeOnHit: payload.explodeOnHit,
+				destruct: payload.destruct,
+				homing: payload.homing,
+				statuses: [...payload.statuses],
 			});
 		}
 		return specs;

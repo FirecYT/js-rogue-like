@@ -24,7 +24,7 @@ describe('Технические данные предметов', () => {
 		expect(text).toContain('Урон: 5');
 		expect(text).toContain('Темп: 4');
 		expect(text).toContain('Снаряд');
-		expect(text).toContain('Слоты модификаторов: 4');
+		expect(text).toContain('Слоты модификаторов: 3');
 	});
 
 	it('дробовик показывает веер, отдачу и намеренный прорыв', () => {

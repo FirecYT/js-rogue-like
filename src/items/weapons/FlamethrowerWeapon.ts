@@ -7,7 +7,7 @@ export class FlamethrowerWeapon extends Weapon {
 	id = 'flamethrower';
 	name = 'Flamethrower';
 	fireRate = 20;
-	modifierSlotsCount = 4;
+	modifierSlotsCount = 5;
 	projectileId = 'fire_zone';
 	projectileName = 'Огненная зона';
 	baseDamage = 3;

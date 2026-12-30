@@ -29,16 +29,16 @@ import {
 	ThirdShotNovaModifier,
 	KillHealModifier,
 	ChipHealModifier,
-	HitShockModifier,
 	KillExplosionModifier,
 	KillHasteModifier,
 	ChipNovaModifier,
-	HitBurnModifier,
-	HitCorrosionModifier,
 	FifthShotNovaModifier,
-	HitSlowModifier,
+	SlowModifier,
 	ChipHasteModifier,
 	ThirdShotHealModifier,
+	DetonatorModifier,
+	ValveModifier,
+	EchoModifier,
 } from '../../items/modifiers/catalog';
 import { DashChip } from '../../items/chips/DashChip';
 import { TeleportChip } from '../../items/chips/TeleportChip';
@@ -310,14 +310,6 @@ export const ITEM_DEFINITIONS: Record<string, ItemJournalDefinition> = {
 			'Каждое использование чипа подлечивает носителя: конденсаторы делятся остатком.',
 		factory: () => new ChipHealModifier(),
 	},
-	mod_hit_shock: {
-		id: 'mod_hit_shock',
-		kind: 'modifier',
-		name: 'Контактный разряд',
-		description:
-			'Попадание замыкает цель на контур: короткий шок и цепь по соседям.',
-		factory: () => new HitShockModifier(),
-	},
 	mod_kill_explosion: {
 		id: 'mod_kill_explosion',
 		kind: 'modifier',
@@ -342,22 +334,6 @@ export const ITEM_DEFINITIONS: Record<string, ItemJournalDefinition> = {
 			'Каждый чип оставляет после себя импульс. Инженер, проектировавший это, считал побочный эффект функцией.',
 		factory: () => new ChipNovaModifier(),
 	},
-	mod_hit_burn: {
-		id: 'mod_hit_burn',
-		kind: 'modifier',
-		name: 'Тлеющий контакт',
-		description:
-			'Любое попадание оставляет на цели тлеющий след: огонь догоняет убегающих.',
-		factory: () => new HitBurnModifier(),
-	},
-	mod_hit_corrosion: {
-		id: 'mod_hit_corrosion',
-		kind: 'modifier',
-		name: 'Кислотный след',
-		description:
-			'Попадание покрывает цель кислотой: чем дольше она живёт, тем хуже держится её броня.',
-		factory: () => new HitCorrosionModifier(),
-	},
 	mod_fifth_shot_nova: {
 		id: 'mod_fifth_shot_nova',
 		kind: 'modifier',
@@ -369,10 +345,34 @@ export const ITEM_DEFINITIONS: Record<string, ItemJournalDefinition> = {
 	mod_hit_slow: {
 		id: 'mod_hit_slow',
 		kind: 'modifier',
-		name: 'Тяжёлый контакт',
+		name: 'Замедление',
 		description:
-			'Попадание налипает на сочленения: цель двигается и стреляет медленнее. Чем чаще бьёшь, тем тяжелее ей даётся каждый шаг.',
-		factory: () => new HitSlowModifier(),
+			'Попадание налипает на сочленения: цель двигается и стреляет медленнее. Обычная карта статуса, без отдельного триггера.',
+		factory: () => new SlowModifier(),
+	},
+	mod_detonator: {
+		id: 'mod_detonator',
+		kind: 'modifier',
+		name: 'Детонатор',
+		description:
+			'Разделитель стека: карты правее собираются в отдельный payload и вылетают при попадании основного снаряда. Глубина один, дальше детонаторы не срабатывают.',
+		factory: () => new DetonatorModifier(),
+	},
+	mod_valve: {
+		id: 'mod_valve',
+		kind: 'modifier',
+		name: 'Вентиль',
+		description:
+			'Сбросной клапан: обнуляет накопленное тепло карт левее. Собственное тепло клапана остаётся — за сброс тоже платят.',
+		factory: () => new ValveModifier(),
+	},
+	mod_echo: {
+		id: 'mod_echo',
+		kind: 'modifier',
+		name: 'Эхо',
+		description:
+			'Резонатор: повторяет следующую карту ещё раз; тепло карты платится один раз. Несколько эхо подряд складываются — каждое добавляет ещё один повтор. Детонатор не копирует.',
+		factory: () => new EchoModifier(),
 	},
 	mod_chip_haste: {
 		id: 'mod_chip_haste',

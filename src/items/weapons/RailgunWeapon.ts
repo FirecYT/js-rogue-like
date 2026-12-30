@@ -9,7 +9,7 @@ export class RailgunWeapon extends Weapon {
 	id = 'railgun';
 	name = 'Railgun';
 	fireRate = 75;
-	modifierSlotsCount = 4;
+	modifierSlotsCount = 5;
 	projectileId = 'laser';
 	projectileName = 'Рельсовый луч';
 	baseDamage = 70;

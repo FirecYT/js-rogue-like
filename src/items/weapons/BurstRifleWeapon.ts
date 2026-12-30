@@ -8,7 +8,7 @@ export class BurstRifleWeapon extends Weapon {
 	id = 'burst_rifle';
 	name = 'Очередь';
 	fireRate = 12;
-	modifierSlotsCount = 4;
+	modifierSlotsCount = 6;
 	projectileId = 'bullet';
 	projectileName = 'Очередь пуль';
 	baseDamage = 3;

@@ -8,7 +8,7 @@ export class MinigunWeapon extends Weapon {
 	id = 'minigun';
 	name = 'Minigun';
 	fireRate = 6;
-	modifierSlotsCount = 4;
+	modifierSlotsCount = 3;
 	projectileId = 'bullet';
 	projectileName = 'Поток пуль';
 	baseDamage = 3;

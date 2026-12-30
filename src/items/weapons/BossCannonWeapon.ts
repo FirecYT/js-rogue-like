@@ -9,7 +9,7 @@ export class BossCannonWeapon extends Weapon {
 	id = 'boss_cannon';
 	name = 'Корпусная пушка';
 	fireRate = 90;
-	modifierSlotsCount = 4;
+	modifierSlotsCount = 12;
 	projectileId = 'bullet';
 	projectileName = 'Тяжёлая пуля';
 	baseDamage = 12;

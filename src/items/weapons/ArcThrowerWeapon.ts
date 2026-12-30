@@ -9,7 +9,7 @@ export class ArcThrowerWeapon extends Weapon {
 	id = 'arc_thrower';
 	name = 'Дуговой метатель';
 	fireRate = 50;
-	modifierSlotsCount = 3;
+	modifierSlotsCount = 4;
 	projectileId = 'laser';
 	projectileName = 'Дуга';
 	baseDamage = 12;

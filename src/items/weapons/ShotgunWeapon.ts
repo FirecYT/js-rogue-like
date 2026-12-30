@@ -7,7 +7,7 @@ export class ShotgunWeapon extends Weapon {
 	id = 'shotgun';
 	name = 'Shotgun';
 	fireRate = 25;
-	modifierSlotsCount = 4;
+	modifierSlotsCount = 7;
 	projectileId = 'bullet';
 	projectileName = 'Картечь';
 	baseDamage = 4;

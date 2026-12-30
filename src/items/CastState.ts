@@ -1,15 +1,17 @@
 import type { StatusApplication } from '../combat/Status';
 
+/** Предел числа копий снаряда за один выстрел. */
+export const MAX_CAST_COPIES = 128;
+
 /**
- * Состояние каста: накапливается модификаторами оружия и применяется
- * к собственному снаряду оружия при выстреле. Снаряд нельзя заменить —
- * можно изменить только его поведение (урон, копии, траектория, взрыв…).
+ * Состояние каста: накапливается модификаторами оружия в порядке слотов
+ * и применяется к собственному снаряду оружия при выстреле. Снаряд нельзя
+ * заменить — можно изменить только его поведение (урон, копии, траектория,
+ * взрыв…).
  */
 export interface CastState {
-	/** Плоская прибавка к урону снаряда. */
-	damageAdd: number;
-	/** Множитель урона снаряда. */
-	damageMult: number;
+	/** Текущий урон снаряда: каждая карта меняет его по очереди. */
+	damage: number;
 	/** Снаряд проходит сквозь цели. */
 	pierce: boolean;
 	/** Параметры синусоидального смещения траектории (null — без волны). */
@@ -26,15 +28,18 @@ export interface CastState {
 	homing: boolean;
 	/** Статусы, накладываемые снарядом при попадании. */
 	statuses: StatusApplication[];
+	/** Накопленное тепло от карт сегмента (цена выстрела). */
+	heat: number;
 }
 
 /**
- * Создаёт нейтральное состояние каста (единичные множители, без эффектов).
+ * Создаёт состояние каста с заданным начальным уроном (обычно baseDamage
+ * ствола; для расчёта вклада одной карты — 1 или 0).
+ * @param baseDamage - Начальный урон снаряда
  */
-export function freshCastState(): CastState {
+export function freshCastState(baseDamage = 0): CastState {
 	return {
-		damageAdd: 0,
-		damageMult: 1,
+		damage: baseDamage,
 		pierce: false,
 		wave: null,
 		copies: 1,
@@ -43,6 +48,7 @@ export function freshCastState(): CastState {
 		destruct: false,
 		homing: false,
 		statuses: [],
+		heat: 0,
 	};
 }
 
@@ -71,4 +77,8 @@ export interface ProjectileSpec {
 	statuses?: StatusApplication[];
 	/** Радиус поражения (для снаряда-взрыва 'explosion'). */
 	radius?: number;
+	/** Вложенный выстрел глубины 1 (payload «Детонатора»), без вложенности. */
+	payload?: ProjectileSpec[];
+	/** Условие запуска payload. */
+	payloadTrigger?: 'onHit';
 }

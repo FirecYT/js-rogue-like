@@ -88,16 +88,16 @@ describe('Настраиваемые параметры предметов', () 
 		const plus = new DamagePlusModifier();
 		expect(plus.bonus).toBe(3);
 		plus.bonus = 30;
-		let state = freshCastState();
+		let state = freshCastState(0);
 		plus.applyToCast(state);
-		expect(state.damageAdd).toBe(30);
+		expect(state.damage).toBe(30);
 
 		const mult = new DamageMultModifier();
 		expect(mult.factor).toBe(2);
 		mult.factor = 8;
-		state = freshCastState();
+		state = freshCastState(1);
 		mult.applyToCast(state);
-		expect(state.damageMult).toBe(8);
+		expect(state.damage).toBe(8);
 
 		const multi = new MulticastModifier();
 		multi.count = 5;

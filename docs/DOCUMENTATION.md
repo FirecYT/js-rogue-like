@@ -588,11 +588,13 @@ GameObject (x, y, hp/maxHP, isDead, getHP, abstract render)
 ### Inventory
 
 - `weapon: Weapon | null` — одно оружие; `replaceWeapon()` возвращает старое.
-- `weapon.modifierSlots` — **4 слота** модификаторов у всех оружий; слоты
-  оружия принимают только модификаторы, сам снаряд определяется оружием.
+- `weapon.modifierSlots` — слоты модификаторов (3–12, зависит от ствола);
+  слоты оружия принимают только модификаторы, сам снаряд определяется
+  оружием.
 - `chips[5]` — активные чипы (клавиши 1–5/Q).
 - `fire(angle)`: готовность → `cooldown.setDuration(weapon.fireRate)`,
-  `start()`, `weapon.fire(entity, angle)`.
+  `start()`, `weapon.fire(entity, angle)` → `weapon.registerShot(extraHeat)`:
+  тепло карт прибавляется к `heatPerShot` и греет любой ствол.
 - `useChip(i)`, `isChipReady(i)`, `addItem(item)` (роутинг по `type`).
 
 ### Camera
@@ -824,80 +826,87 @@ Shift → готовые чипы `dash`: **последовательно** (п
 ### Модель: оружие-оболочка + очередь модификаторов
 
 - **Weapon** — «оболочка»: `fireRate`, `baseDamage`, `projectileId`, `shots`,
-  `shotSpread`, `damageMultiplier`, `modifierSlotsCount = 4`, `cooldown`,
-  `innateStatuses` (собственные статусы снаряда — идентичность оружия).
+  `shotSpread`, `damageMultiplier`, `modifierSlotsCount` (3–12, у каждого
+  ствола своё), `cooldown`, `innateStatuses` (собственные статусы снаряда —
+  идентичность оружия).
 - Механики идентичности (все поля в `Weapon`, тикают через `Inventory.update`):
   `heatPerShot/maxHeat/coolRate/overheatPenalty` — перегрев и штрафная
-  перезарядка; `spinUpTime/spinBonus/spinDecayDelay` — раскрутка темпа;
+  перезарядка (базово `coolRate = 0.5` у всех стволов; Laser 1.4, Plasma 2,
+  Nailgun 0.7, Arc 0.6 переопределяют); `spinUpTime/spinBonus/spinDecayDelay` — раскрутка темпа;
   `chargeBonus/chargeTime` — бонус урона после простоя; `recoil` — отдача
   стрелка; `fuelPerShot/maxFuel/fuelRegen/fuelRefillThreshold` — бак топлива.
   `Inventory.isWeaponReady()` учитывает `mechanicReady()`, HUD показывает
   полосу соответствующей механики.
-- `Weapon.fire(source, angle)`: `resolveShot()` прогоняет модификаторы слотов
-  **по порядку**, накапливая **CastState** (`copies, spread, damageAdd,
-  damageMult, pierce, wave, explodeOnHit, destruct, homing, statuses`), и эмитит `weaponFired`
-  со списком **ProjectileSpec** (`projectileId, angle, damage, statuses, …`);
-  EffectSystem создаёт из них снаряды.
+- `Weapon.fire(source, angle)`: `resolveModifierStack` (`items/modifiers/stack.ts`)
+  прогоняет карты слотов **слева направо**, применяя каждую операцию к
+  **CastState** (`damage, pierce, wave, copies, spread, explodeOnHit, destruct,
+  homing, statuses, heat`). «Детонатор» делит слоты: левее — основной снаряд,
+  правее — `payload` (отдельный `CastState`, 50% базового урона, +50% тепла,
+  глубина 1). `resolveShot()` строит **ProjectileSpec** (`projectileId, angle,
+  damage, statuses, …, payload?, payloadTrigger?`) и эмитит `weaponFired`;
+  EffectSystem создаёт из них снаряды и при попадании материализует payload.
 - **Отдача — намеренный прорыв.** После выстрела `recoil` сдвигает стрелка
   назад **без проверки коллизий**: дробовик в упор может затащить его в стену
   или сквозь неё. Это не баг, а фича; `weaponRecoil` даёт `CombatFeedbackSystem`
   след и пыль, `AudioService` — низкий удар, камера — короткую тряску.
-- Копии распределяются веером: `copies = shots × state.copies`, углы
-  `-spread/2 … +spread/2`.
+- Копии основного выстрела распределяются веером:
+  `copies = min(128, floor(shots × state.copies))`, углы `-spread/2 … +spread/2`;
+  копии payload — `min(128, floor(payload.copies))` без умножения на `shots`.
 - **Технические данные** предметов собирает `items/ItemStats.ts`
   (`describeItemStats`): урон/темп/снаряд/слоты, тепло/топливо/раскрутка/заряд,
-  отдача, вклад модификаторов, кулдаун и параметры чипов. `statusGlossary`
-  расшифровывает статусы. Строки показываются в окне подбора, журнале и
-  тултипах слотов.
+  отдача, установленные модификаторы, кулдаун и параметры чипов. У карт —
+  цифры самой карты, «Цена: …» и «Теги: …» (сводного превью сборки нет).
+  `statusGlossary` расшифровывает статусы. Строки показываются в окне подбора,
+  журнале и тултипах слотов.
 
-### Оружие (у всех `modifierSlotsCount = 4`)
+### Оружие (у каждого ствола свой `modifierSlotsCount`)
 
-| Класс | id | fireRate (кадров) | baseDamage | projectileId | Особенность |
-|---|---|---|---|---|---|
-| PistolWeapon | `pistol` | 15 | 5 | bullet | стартовое оружие игрока |
-| LaserGunWeapon | `laser_gun` | 30 | 25 | laser | луч (LaserBeam); врождённая `mark`; нагрев 8/выстрел, перегрев 75 тиков |
-| ShotgunWeapon | `shotgun` | 25 | 4 | bullet | 5 дробин, spread 0.8; отдача 6 px |
-| FlamethrowerWeapon | `flamethrower` | 20 | 3 | fire_zone | зона огня (всегда `burn`); бак 100, расход 4, реген 1.1 |
-| RocketLauncherWeapon | `rocket_launcher` | 90 | 15 | rocket | детонация → взрыв; врождённая `burn`; отдача 12 px |
-| BossCannonWeapon | `boss_cannon` | 90 | 12 | bullet | корпусная пушка (оружие червя; встречается в бункере) |
-| MinigunWeapon | `minigun` | 6 | 3 | bullet | раскрутка до +50% за 40 выстрелов, спад через 35 тиков; разброс 0.12 |
-| RailgunWeapon | `railgun` | 75 | 70 | laser | редкий тяжёлый луч; врождённая `corrosion`; заряд до +60% за 150 тиков |
-| PlasmaRifleWeapon | `plasma_rifle` | 40 | 30 | plasma | медленный крупный шар; врождённая `shock`; нагрев 12, остывание 2 |
-| BurstRifleWeapon | `burst_rifle` | 12 | 3 | bullet | короткая очередь из 3 пуль, веер 0.14; отдача 2 px |
-| ArcThrowerWeapon | `arc_thrower` | 50 | 12 | laser | тяжёлый луч; врождённая `shock`; нагрев 22, остывание 0.6, штраф 120 |
-| NailgunWeapon | `nailgun` | 6 | 2 | bullet | очень быстрый темп; разброс 0.08; нагрев 2.5, остывание 0.7 |
+| Класс | id | fireRate (кадров) | baseDamage | projectileId | Слоты | Особенность |
+|---|---|---|---|---|---|---|
+| PistolWeapon | `pistol` | 15 | 5 | bullet | 3 | стартовое оружие игрока |
+| LaserGunWeapon | `laser_gun` | 30 | 25 | laser | 4 | луч (LaserBeam); врождённая `mark`; нагрев 8/выстрел, перегрев 75 тиков |
+| ShotgunWeapon | `shotgun` | 25 | 4 | bullet | 7 | 5 дробин, spread 0.8; отдача 6 px |
+| FlamethrowerWeapon | `flamethrower` | 20 | 3 | fire_zone | 5 | зона огня (всегда `burn`); бак 100, расход 4, реген 1.1 |
+| RocketLauncherWeapon | `rocket_launcher` | 90 | 15 | rocket | 8 | детонация → взрыв; врождённая `burn`; отдача 12 px |
+| BossCannonWeapon | `boss_cannon` | 90 | 12 | bullet | 12 | корпусная пушка (оружие червя; встречается в бункере); встроенные `DamageMultModifier` и `MulticastModifier(3, 0.5)` в первых двух слотах |
+| MinigunWeapon | `minigun` | 6 | 3 | bullet | 3 | раскрутка до +50% за 40 выстрелов, спад через 35 тиков; разброс 0.12 |
+| RailgunWeapon | `railgun` | 75 | 70 | laser | 5 | редкий тяжёлый луч; врождённая `corrosion`; заряд до +60% за 150 тиков |
+| PlasmaRifleWeapon | `plasma_rifle` | 40 | 30 | plasma | 4 | медленный крупный шар; врождённая `shock`; нагрев 12, остывание 2 |
+| BurstRifleWeapon | `burst_rifle` | 12 | 3 | bullet | 6 | короткая очередь из 3 пуль, веер 0.14; отдача 2 px |
+| ArcThrowerWeapon | `arc_thrower` | 50 | 12 | laser | 4 | тяжёлый луч; врождённая `shock`; нагрев 22, остывание 0.6, штраф 120 |
+| NailgunWeapon | `nailgun` | 6 | 2 | bullet | 3 | очень быстрый темп; разброс 0.08; нагрев 2.5, остывание 0.7 |
 
-### Модификаторы (`items/modifiers/catalog.ts`)
+### Модификаторы (`items/modifiers/catalog.ts`, `stack.ts`)
 
-| Класс | id | Эффект (в CastState) |
-|---|---|---|
-| DamagePlusModifier | `mod_damage_plus` | `damageAdd += 3` |
-| DamageMultModifier | `mod_damage_mult` | `damageMult *= 2` |
-| PierceModifier | `mod_pierce` | `pierce = true` (снаряд переживает попадание) |
-| SinusoidalModifier | `mod_sinusoidal` | `wave { amplitude: 24, frequency: 0.15 }` |
-| MulticastModifier(count, spread) | `mod_multicast` | `copies *= count; spread += spread` |
-| ExplosiveEndModifier | `mod_explosive_end` | `explodeOnHit = true` (взрыв при попадании/гибели снаряда) |
-| DestructModifier | `mod_destruct` | `destruct = true` (снаряд разрушает стены → пол) |
-| HomingModifier | `mod_homing` | `homing = true` (снаряд доворачивает к ближайшей цели: радиус 460 px, доворот 0.1 рад/кадр) |
-| SplitModifier | `mod_split` | `copies *= 3; spread += 1.4` (широкий веер) |
-| BurnModifier | `mod_burn` | `statuses += burn` (поджиг) |
-| FrostModifier | `mod_frost` | `statuses += freeze` (заморозка) |
-| ShockModifier | `mod_shock` | `statuses += shock` (цепной разряд) |
-| CorrosionModifier | `mod_corrosion` | `statuses += corrosion` (+% получаемого урона) |
-| MarkModifier | `mod_mark` | `statuses += mark` (+% получаемого урона) |
-| ThirdShotNovaModifier | `mod_third_shot_nova` | триггер `everyNthShot(3)`: взрыв вокруг стрелка |
-| KillHealModifier | `mod_kill_heal` | триггер `onKill`: +8 HP |
-| ChipHealModifier | `mod_chip_heal` | триггер `onChipUse`: +4 HP |
-| HitShockModifier | `mod_hit_shock` | триггер `onHit`: накладывает шок |
-| KillExplosionModifier | `mod_kill_explosion` | триггер `onKill`: взрыв 28 урона, радиус 100 |
-| KillHasteModifier | `mod_kill_haste` | триггер `onKill`: самоналожение `haste` на 180 тиков |
-| ChipNovaModifier | `mod_chip_nova` | триггер `onChipUse`: взрыв 30 урона, радиус 120 |
-| HitBurnModifier | `mod_hit_burn` | триггер `onHit`: поджигает цель |
-| HitCorrosionModifier | `mod_hit_corrosion` | триггер `onHit`: накладывает коррозию |
-| FifthShotNovaModifier | `mod_fifth_shot_nova` | триггер `everyNthShot(5)`: взрыв 35 урона, радиус 140 |
-| HitSlowModifier | `mod_hit_slow` | триггер `onHit`: `slow` на 90 тиков |
-| ChipHasteModifier | `mod_chip_haste` | триггер `onChipUse`: самоналожение `haste` на 150 тиков |
-| ThirdShotHealModifier | `mod_third_shot_heal` | триггер `everyNthShot(3)`: +10 HP |
+| Класс | id | Эффект (в `CastState`) | Цена |
+|---|---|---|---|
+| DamagePlusModifier | `mod_damage_plus` | `damage += 3` | +2 тепла |
+| DamageMultModifier | `mod_damage_mult` | `damage *= 2` | +6 тепла |
+| PierceModifier | `mod_pierce` | `pierce = true; damage *= 0.9` | −10% урона |
+| SinusoidalModifier | `mod_sinusoidal` | `wave { amplitude: 4, frequency: 0.35 }` | +1 тепла |
+| MulticastModifier(count, spread) | `mod_multicast` | `copies = clamp(copies * count); spread += spread` | 2 тепла × count, разброс карты |
+| ExplosiveEndModifier | `mod_explosive_end` | `explodeOnHit = true` (взрыв при пронзании и в конце полёта) | +4 тепла |
+| DestructModifier | `mod_destruct` | `destruct = true` (снаряд разрушает стены → пол) | +4 тепла |
+| HomingModifier | `mod_homing` | `homing = true; damage *= 0.85` (радиус 460 px, доворот 0.1 рад/кадр) | −15% урона, +2 тепла |
+| SplitModifier | `mod_split` | `copies = clamp(copies * 3); spread += 1.4; damage *= 0.8` | +4 тепла, −20% урона, +1.4 разброса |
+| BurnModifier | `mod_burn` | `statuses += burn` (180 тиков) | +2 тепла |
+| FrostModifier | `mod_frost` | `statuses += freeze` (120 тиков) | +2 тепла |
+| ShockModifier | `mod_shock` | `statuses += shock` (90 тиков, цепной разряд) | +3 тепла |
+| CorrosionModifier | `mod_corrosion` | `statuses += corrosion` (240 тиков, +% получаемого урона) | +4 тепла |
+| MarkModifier | `mod_mark` | `statuses += mark` (240 тиков, +% получаемого урона) | +3 тепла |
+| SlowModifier | `mod_hit_slow` | `statuses += slow` (90 тиков, 1 стак) | +2 тепла |
+| DetonatorModifier | `mod_detonator` | разделяет стек: карты правее — `payload` при попадании (50% урона, глубина 1) | +2 тепла; payload +50% тепла |
+| ValveModifier | `mod_valve` | `heat = 0` (обнуляет тепло карт левее) | +2 тепла |
+| EchoModifier | `mod_echo` | повторяет эффект следующей карты; N Эхо подряд = N+1 применений, цена карты в тепле платится один раз; Детонатор не копирует | +2 тепла за Эхо |
+| ThirdShotNovaModifier | `mod_third_shot_nova` | триггер `everyNthShot(3)`: взрыв 22, радиус 90 | +2 тепла |
+| KillHealModifier | `mod_kill_heal` | триггер `onKill`: +8 HP | +3 тепла |
+| ChipHealModifier | `mod_chip_heal` | триггер `onChipUse`: +4 HP | +1 тепла |
+| KillExplosionModifier | `mod_kill_explosion` | триггер `onKill`: взрыв 28 урона, радиус 100 | +3 тепла |
+| KillHasteModifier | `mod_kill_haste` | триггер `onKill`: самоналожение `haste` на 180 тиков | +2 тепла |
+| ChipNovaModifier | `mod_chip_nova` | триггер `onChipUse`: взрыв 30 урона, радиус 120 | +2 тепла |
+| FifthShotNovaModifier | `mod_fifth_shot_nova` | триггер `everyNthShot(5)`: взрыв 35 урона, радиус 140 | +2 тепла |
+| ChipHasteModifier | `mod_chip_haste` | триггер `onChipUse`: самоналожение `haste` на 150 тиков | +1 тепла |
+| ThirdShotHealModifier | `mod_third_shot_heal` | триггер `everyNthShot(3)`: +10 HP | +4 тепла |
 
 ### Боевые статусы (`combat/Status.ts`)
 
@@ -1674,7 +1683,7 @@ totalDeaths, bestRunTicks, totalTrades, totalPickups, bossesKilled }`.
 | `tests/admin.test.ts` | Настраиваемость предметов админ-панелью: дефолты и применение полей чипов (рывок ×3 → свой множитель, объём лечения, урон/радиус импульса, длительность щита, дальность прыжка) и модификаторов (прибавка/множитель урона, копии/разброс, волна); привязка F9 → `InputAction.Admin` |
 | `tests/content.test.ts` | **Достижимость каждого предмета** через стартовый набор + лут-пулы регионов; валидность ссылок лута на реестр; `lootChance > 0` у регионов с пулом; **каждый враг встречается в спавн-таблице**; **каждый босс доступен** (алтарь региона или спавн); непересечение прямоугольников регионов; описания у всех регионов и журнальных сущностей; в определениях сущностей нет поля данных |
 | `tests/status.test.ts` | Боевые статусы: метка/коррозия усиливают урон, заморозка замедляет и снимается попаданием, предел стаков, горение и цепной шок |
-| `tests/triggers.test.ts` | Триггеры модификаторов: третий/пятый выстрел, лечение и разгон за убийство, детонация за убийство, импульс от чипа, шок/коррозия за попадание |
+| `tests/triggers.test.ts` | Триггеры модификаторов: третий/пятый выстрел, лечение и разгон за убийство, детонация за убийство, импульс от чипа |
 | `tests/upgrades.test.ts` | Прогрессия 1 из 4: уникальность вариантов, trade-off «стеклянной пушки» и «разгона» |
 | `tests/mutations.test.ts` | Мутации тела: выдача из пула без повторов, хитиновая броня/скорость, регенерация вне боя, ответная кислота только по врагам в радиусе |
 | `tests/elites.test.ts` | Элитные аффиксы: обычный враг усиливается по HP/скорости/урону/броне и перекрашивается; боссы и NPC аффикс не получают |
@@ -1699,7 +1708,8 @@ totalDeaths, bestRunTicks, totalTrades, totalPickups, bossesKilled }`.
 | `tests/fragments.test.ts` | Фрагменты памяти: привязка к боссам, запрет повторного сбора, готовность Источника только с тремя, сохранение и отбрасывание битых id |
 | `tests/goals.test.ts` | Цель забега: прогресс и подписи `MEMORY_GOAL`, начисление фрагментов за нужных боссов и молчание за остальных, подписи Источника из цели |
 | `tests/factions.test.ts` | Фракции: симметрия матрицы, клановый friendly fire в `Effect.canHit`, старые правила для игрока и угроз, клан из определения, выбор чужого клана целью и личная обида |
-| `tests/item-stats.test.ts` | Технические строки всех предметов реестра: урон/темп/снаряд, веер и отдача дробовика, статусы и энциклопедия, вклад модификаторов, кулдаун и эффект чипов |
+| `tests/item-stats.test.ts` | Технические строки всех предметов реестра: урон/темп/снаряд, веер и отдача дробовика, статусы и энциклопедия, вклад модификаторов, цены и теги, кулдаун и эффект чипов |
+| `tests/modifier-stack.test.ts` | Глубина модификаторов: порядок стека (арифметика, проценты), «Детонатор» и payload (50% урона, +50% тепла, глубина 1), «Вентиль», цепочка «Эхо» (N+1 применений, цена карты один раз), лимит копий 128, слоты 3–12, цены/теги, удалённые дубли и «Замедление», тепло карт, остывание 0.5/тик и перегрев, сейв карт, материализация payload в EffectSystem |
 | `tests/dash-activation.test.ts` | Dash: последовательная цепочка (по одному рывку, ожидание активной фазы) и параллельный запуск с перемножением множителей |
 | `tests/ui-window.test.ts` | Защита окна от «зажатого» клика: отпускание кнопки, зажатой до открытия, не выбирает пункт; обычный клик работает; колесо над окном не уходит в камеру |
 | `tests/scroll-view.test.ts` | `ScrollView`: прокрутка колесом и ограничение диапазона, «съедание» колеса над вьюпортом, сдвиг контента, мёртвая мышь вне области, перетаскивание ползунка, свайп пальцем и подавление клика после свайпа |

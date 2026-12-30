@@ -4,11 +4,9 @@ import { PistolWeapon } from '../src/items/weapons/PistolWeapon';
 import {
 	ThirdShotNovaModifier,
 	KillHealModifier,
-	HitShockModifier,
 	KillHasteModifier,
 	KillExplosionModifier,
 	ChipNovaModifier,
-	HitCorrosionModifier,
 	FifthShotNovaModifier,
 } from '../src/items/modifiers/catalog';
 import { TriggerSystem } from '../src/systems/TriggerSystem';
@@ -63,16 +61,6 @@ describe('Триггеры модификаторов', () => {
 		expect(player.getHP()).toBe(before + 8);
 	});
 
-	it('попадание накладывает шок на цель', () => {
-		system = new TriggerSystem(() => {});
-		const player = withWeapon(new HitShockModifier());
-		const target = new Player(100, 0);
-
-		eventBus.emit('entityHit', { source: player, target, damage: 5 });
-
-		expect(target.hasStatus('shock')).toBe(true);
-	});
-
 	it('убийство разгоняет носителя', () => {
 		system = new TriggerSystem(() => {});
 		const player = withWeapon(new KillHasteModifier());
@@ -107,16 +95,6 @@ describe('Триггеры модификаторов', () => {
 		eventBus.emit('chipUsed', { entity: player, chipId: 'dash' });
 
 		expect(explosions).toEqual([30]);
-	});
-
-	it('попадание разъедает броню', () => {
-		system = new TriggerSystem(() => {});
-		const player = withWeapon(new HitCorrosionModifier());
-		const target = new Player(100, 0);
-
-		eventBus.emit('entityHit', { source: player, target, damage: 5 });
-
-		expect(target.hasStatus('corrosion')).toBe(true);
 	});
 
 	it('каждый пятый выстрел вызывает импульс', () => {
