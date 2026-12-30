@@ -10,13 +10,7 @@ import type { BunkerPowerService } from '../services/BunkerPowerService';
 import type { RegionDefinition } from '../content/regions/definitions';
 import { DeclarativeEntity } from '../entities/DeclarativeEntity';
 import { SeededRandom, createSeedFromCoords } from '@firec/map-module';
-
-/** Точка безопасной зоны (торговца): спавн врагов рядом запрещён. */
-export interface SafeZone {
-	x: number;
-	y: number;
-	radius: number;
-}
+import { SafeZoneRegistry } from '../services/SafeZoneRegistry';
 
 /** Число живых рядовых врагов (без боссов и сегментов). */
 export function countActiveEnemies(entityWorld: EntityWorld): number {
@@ -71,7 +65,7 @@ export class EnemySpawnerSystem implements ISystem {
 	 * @param world - Мир: координаты чанков и проходимость
 	 * @param regionMap - Карта регионов: таблица спавна региона
 	 * @param enemySpawner - Общий спавн врагов региона (выбор, создание, элита)
-	 * @param getSafeZones - Безопасные зоны торговцев и домов
+	 * @param safeZones - Реестр безопасных зон торговцев и домов
 	 * @param bunkerPower - Питание и тревога бункера
 	 * @param chunkEntities - Реестр заселённых чанков и сохранённых сущностей
 	 * @param runSeed - Seed забега для детерминированного заселения
@@ -82,7 +76,7 @@ export class EnemySpawnerSystem implements ISystem {
 		private readonly world: WorldService,
 		private readonly regionMap: RegionMap,
 		private readonly enemySpawner: RegionEnemySpawner,
-		private readonly getSafeZones: () => readonly SafeZone[],
+		private readonly safeZones: SafeZoneRegistry,
 		private readonly bunkerPower?: BunkerPowerService,
 		private readonly chunkEntities?: ChunkEntityService,
 		private readonly runSeed = 0
@@ -288,10 +282,7 @@ export class EnemySpawnerSystem implements ISystem {
 	 * @returns true, если спавн здесь запрещён
 	 */
 	private inSafeZone(x: number, y: number, margin = 0): boolean {
-		for (const zone of this.getSafeZones()) {
-			if (Math.hypot(zone.x - x, zone.y - y) < zone.radius + margin) return true;
-		}
-		return false;
+		return this.safeZones.contains(x, y, margin);
 	}
 
 	/** Освобождает подписки на чанки. */

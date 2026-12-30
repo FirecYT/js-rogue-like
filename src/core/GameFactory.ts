@@ -205,6 +205,7 @@ import { CrystalHallsGenerator } from '../map/generation/CrystalHallsGenerator';
 import { AshWastesGenerator } from '../map/generation/AshWastesGenerator';
 import { LabGenerator } from '../map/generation/LabGenerator';
 import { DoorLinkSystem } from '../systems/DoorLinkSystem';
+import { SafeZoneRegistry } from '../services/SafeZoneRegistry';
 import { Game } from './Game';
 import type { GameContext } from './GameContext';
 import { TimeControlService } from '../services/TimeControlService';
@@ -552,7 +553,8 @@ export class GameFactory {
 			input
 		);
 		systemManager.register(interactSystem);
-		const regionFeatureSystem = new RegionFeatureSystem(
+		const safeZones = new SafeZoneRegistry();
+		const regionFeatureSystem = new RegionFeatureSystem({
 			entityWorld,
 			worldService,
 			regionMap,
@@ -563,17 +565,18 @@ export class GameFactory {
 			floatingTextSystem,
 			getControlled,
 			economy,
+			safeZones,
 			journal,
 			worldState,
 			bunkerPower,
 			goal,
-			() => ({
+			getMarketState: () => ({
 				bosses: stats.getRunStats().bosses,
 				contract: worldState.getContractStage(),
 			}),
 			chunkEntities,
-			regionEnemySpawner
-		);
+			regionEnemySpawner,
+		});
 		systemManager.register(regionFeatureSystem);
 		systemManager.register(new DoorLinkSystem(entityWorld));
 		const hazardSystem = new RegionHazardSystem(
@@ -601,7 +604,7 @@ export class GameFactory {
 				worldService,
 				regionMap,
 				regionEnemySpawner,
-				() => regionFeatureSystem.getSafeZones(),
+				safeZones,
 				bunkerPower,
 				chunkEntities,
 				runSeed

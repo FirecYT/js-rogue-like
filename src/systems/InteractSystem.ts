@@ -40,27 +40,35 @@ export class InteractSystem implements ISystem {
 	}
 
 	/**
-	 * Ищет ближайший Interactable и обрабатывает нажатие клавиши взаимодействия.
+	 * Ищет ближайший доступный Interactable и обрабатывает нажатие клавиши
+	 * взаимодействия. Ближайший, а не первый в мире: дверь с большим радиусом
+	 * не должна перекрывать записку, лежащую рядом.
 	 */
 	update(): void {
 		this.interactInRange = null;
 		const controlled = this.getControlled();
+		let best: (Entity & Interactable) | null = null;
+		let bestDistance = Infinity;
 
 		for (const entity of this.entityWorld.all) {
 			if (entity.isDead() || !isInteractable(entity)) continue;
+			if (entity.canInteract && !entity.canInteract()) continue;
 
 			const dx = controlled.x - entity.x;
 			const dy = controlled.y - entity.y;
 			const distance = Math.sqrt(dx * dx + dy * dy);
 			const range = entity.interactRadius ?? InteractSystem.INTERACT_RANGE;
 			if (distance >= range) continue;
-
-			if (this.input.isPressed(InputAction.Interact)) {
-				entity.interact(controlled);
-			} else {
-				this.interactInRange = entity;
+			if (distance < bestDistance) {
+				best = entity;
+				bestDistance = distance;
 			}
-			break;
+		}
+
+		if (!best) return;
+		this.interactInRange = best;
+		if (this.input.isPressed(InputAction.Interact)) {
+			best.interact(controlled);
 		}
 	}
 

@@ -4,6 +4,7 @@ import { EntityFactory } from '../src/services/EntityFactory';
 import { RegionMap } from '../src/services/RegionMap';
 import { WorldStateService } from '../src/services/WorldStateService';
 import { RegionFeatureSystem } from '../src/systems/RegionFeatureSystem';
+import { SafeZoneRegistry } from '../src/services/SafeZoneRegistry';
 import { FloatingTextSystem } from '../src/systems/FloatingTextSystem';
 import type { Pathfinder } from '../src/services/Pathfinder';
 import type { WorldService } from '../src/services/WorldService';
@@ -64,20 +65,20 @@ function makeSystem(): {
 	);
 	const world = makeWorld();
 	const state = new WorldStateService();
-	new RegionFeatureSystem(
+	new RegionFeatureSystem({
 		entityWorld,
-		world,
-		new RegionMap(16, 32),
-		factory,
-		12345,
-		{} as ScreenManager,
-		{} as Engine,
-		new FloatingTextSystem(),
-		() => player,
-		{} as EconomyService,
-		undefined,
-		state
-	);
+		worldService: world,
+		regionMap: new RegionMap(16, 32),
+		entityFactory: factory,
+		runSeed: 12345,
+		screenManager: {} as ScreenManager,
+		engine: {} as Engine,
+		floatingTextSystem: new FloatingTextSystem(),
+		getControlled: () => player,
+		economy: {} as EconomyService,
+		safeZones: new SafeZoneRegistry(),
+		worldState: state,
+	});
 	return {
 		entityWorld,
 		world,

@@ -87,6 +87,14 @@ export interface RegionRect {
 /** Режим заселения чанков региона: обычный чанковый спавн или ручные фичи. */
 export type RegionEnemySpawnMode = 'chunks' | 'manual';
 
+/** Фича региона, обрабатывающая загруженный чанк. */
+export type RegionFeatureId =
+	| 'houses'
+	| 'city'
+	| 'bunker'
+	| 'void-source'
+	| 'wild';
+
 /** Id генератора чанков региона. */
 export type RegionGeneratorId =
 	| 'void'
@@ -125,6 +133,10 @@ export interface RegionDefinition {
 	eliteChance: number;
 	/** Кто заселяет регион: чанковый спавнер или фичи региона вручную. */
 	enemySpawn: RegionEnemySpawnMode;
+	/** Фичи, которые обустраивают чанк региона. */
+	features: RegionFeatureId[];
+	/** Торговцы региона торгуют по городским правилам (рынок, репутация). */
+	traderIsCity?: boolean;
 	/** Босс алтаря региона (для алтарных регионов). */
 	bossDefId?: string;
 	/** Пул лута для тайников, прилавков и структур. */
@@ -164,6 +176,7 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 		safe: true,
 		eliteChance: 0,
 		enemySpawn: 'chunks',
+		features: ['void-source'],
 		loot: [],
 	},
 
@@ -183,6 +196,8 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 		safe: true,
 		eliteChance: 0,
 		enemySpawn: 'chunks',
+		features: ['city'],
+		traderIsCity: true,
 		loot: [
 			() => new ShotgunWeapon(),
 			() => new DamagePlusModifier(),
@@ -213,6 +228,7 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 		bossDefId: 'bunker_warden',
 		eliteChance: 0.15,
 		enemySpawn: 'manual',
+		features: ['bunker', 'wild'],
 		spawns: [
 			{ defId: 'rust_grunt', weight: 4 },
 			{ defId: 'rust_sniper', weight: 2 },
@@ -267,6 +283,7 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 		generator: 'crystal',
 		eliteChance: 0.2,
 		enemySpawn: 'chunks',
+		features: ['wild'],
 		spawns: [
 			{ defId: 'crystal_sentinel', weight: 3 },
 			{ defId: 'glass_wisp', weight: 1 },
@@ -303,6 +320,7 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 		generator: 'altar',
 		eliteChance: 0.25,
 		enemySpawn: 'chunks',
+		features: ['wild'],
 		spawns: [{ defId: 'rust_grunt', weight: 2 }],
 		bossDefId: 'rust_worm',
 		campfireChance: 0.06,
@@ -330,6 +348,7 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 		generator: 'iced',
 		eliteChance: 0.25,
 		enemySpawn: 'chunks',
+		features: ['wild'],
 		campfireChance: 0.04,
 		scavengerChance: 0.06,
 		spawns: [
@@ -361,6 +380,7 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 		generator: 'glass',
 		eliteChance: 0.25,
 		enemySpawn: 'chunks',
+		features: ['wild'],
 		spawns: [
 			{ defId: 'glass_shard', weight: 3 },
 			{ defId: 'glass_wisp', weight: 2 },
@@ -393,6 +413,7 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 		generator: 'ash',
 		eliteChance: 0.2,
 		enemySpawn: 'chunks',
+		features: ['wild'],
 		campfireChance: 0.05,
 		scavengerChance: 0.07,
 		spawns: [
@@ -429,6 +450,7 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 		generator: 'ruins',
 		eliteChance: 0.05,
 		enemySpawn: 'chunks',
+		features: ['houses', 'wild'],
 		spawns: [
 			{ defId: 'rust_grunt', weight: 3 },
 			{ defId: 'scrap_hound', weight: 2 },
@@ -449,7 +471,6 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 			() => new BurstRifleWeapon(),
 			() => new HitSlowModifier(),
 		],
-		bossDefId: 'rust_worm',
 		ruinsDensity: 1,
 		lootChance: 0.12,
 	},

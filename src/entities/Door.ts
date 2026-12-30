@@ -91,6 +91,14 @@ export class Door extends Entity implements Interactable {
 		return Math.max(this.width, this.height) / 2 + 24;
 	}
 
+	/**
+	 * Дверь на канале управляется переключателем/кнопкой, а не клавишей E:
+	 * иначе она перекрывает подсказки соседних объектов (записка у входа).
+	 */
+	canInteract(): boolean {
+		return this.channel === null;
+	}
+
 	/** Подсказка для HUD зависит от состояния. */
 	get interactLabel(): string {
 		if (this.label) {

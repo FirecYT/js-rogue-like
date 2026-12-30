@@ -14,6 +14,7 @@ import {
 } from '../src/systems/EnemySpawnerSystem';
 import { RegionMap } from '../src/services/RegionMap';
 import { RegionEnemySpawner } from '../src/services/RegionEnemySpawner';
+import { SafeZoneRegistry } from '../src/services/SafeZoneRegistry';
 
 interface FakeWorld extends WorldService {
 	load(chunkX: number, chunkY: number): void;
@@ -264,7 +265,7 @@ describe('ChunkEntityService', () => {
 			world,
 			regionMap,
 			new RegionEnemySpawner(factory),
-			() => [],
+			new SafeZoneRegistry(),
 			undefined,
 			service,
 			42
@@ -326,7 +327,7 @@ describe('ChunkEntityService', () => {
 			world,
 			regionMap,
 			new RegionEnemySpawner(factory),
-			() => [],
+			new SafeZoneRegistry(),
 			undefined,
 			service,
 			42
@@ -371,7 +372,7 @@ describe('ChunkEntityService', () => {
 			world,
 			regionMap,
 			new RegionEnemySpawner(factory),
-			() => [],
+			new SafeZoneRegistry(),
 			undefined,
 			service,
 			42

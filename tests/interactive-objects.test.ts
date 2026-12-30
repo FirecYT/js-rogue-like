@@ -5,6 +5,8 @@ import { Switch } from '../src/entities/Switch';
 import { Note } from '../src/entities/Note';
 import { TeleportPad } from '../src/entities/TeleportPad';
 import { DoorLinkSystem } from '../src/systems/DoorLinkSystem';
+import { InteractSystem } from '../src/systems/InteractSystem';
+import { InputMapper } from '../src/input/InputMapper';
 import { EntityWorld } from '../src/core/EntityWorld';
 import { WorldStateService } from '../src/services/WorldStateService';
 import type { WorldService } from '../src/services/WorldService';
@@ -307,5 +309,92 @@ describe('TeleportPad', () => {
 		pad.update();
 		expect(world.isPassable(pad.x, pad.y)).toBe(true);
 		expect(Math.abs(pad.x - (2 * 32 + 16)) + Math.abs(pad.y - (2 * 32 + 16))).toBeGreaterThan(0);
+	});
+});
+
+describe('InteractSystem', () => {
+	it('выбирает ближайший объект: записка у двери важнее двери', () => {
+		const world = makeWorld();
+		const entityWorld = new EntityWorld();
+		const state = new WorldStateService();
+		// Дверь 4×1 в мире раньше записки: её большой радиус накрывает записку.
+		const door = new Door(
+			{ tileX: 10, tileY: 10, width: 4, height: 1 },
+			{
+				key: 'city_door_test',
+				label: 'Дверь здания',
+				defaultOpen: true,
+				worldService: asWorldService(world),
+				worldState: state,
+			}
+		);
+		const note = new Note(door.x + 50, door.y, {
+			id: 'city_note_test',
+			title: 'Объявление',
+			text: 'Текст объявления',
+			worldState: state,
+		});
+		let read = 0;
+		note.onRead = () => read++;
+		entityWorld.spawn(door);
+		entityWorld.spawn(note);
+
+		const actor = solidBody(note.x, note.y);
+		let pressing = false;
+		const input = {
+			isPressed: () => pressing,
+		} as unknown as InputMapper;
+		const system = new InteractSystem(entityWorld, () => actor, input);
+
+		system.update();
+		expect(system.getInteractInRange()).toBe(note);
+
+		pressing = true;
+		system.update();
+		expect(read).toBe(1);
+		expect(door.isOpen()).toBe(true);
+	});
+
+	it('дверь на канале не предлагает E: ей управляет кнопка', () => {
+		const world = makeWorld();
+		const entityWorld = new EntityWorld();
+		const channelDoor = new Door(
+			{ tileX: 2, tileY: 2, width: 2, height: 1 },
+			{
+				key: 'city_door_channel',
+				channel: 'city_door_0_0',
+				defaultOpen: true,
+				worldService: asWorldService(world),
+			}
+		);
+		entityWorld.spawn(channelDoor);
+		const actor = solidBody(channelDoor.x, channelDoor.y);
+		const idleInput = {
+			isPressed: () => false,
+		} as unknown as InputMapper;
+		const system = new InteractSystem(
+			entityWorld,
+			() => actor,
+			idleInput
+		);
+		system.update();
+		expect(system.getInteractInRange()).toBeNull();
+
+		// Дверь без канала (ворота бункера, дома руин) по-прежнему открывается по E.
+		const gate = new Door(
+			{ tileX: 6, tileY: 6, width: 2, height: 1 },
+			{
+				key: 'bunker_gate_test',
+				defaultOpen: false,
+				worldService: asWorldService(world),
+			}
+		);
+		entityWorld.spawn(gate);
+		actor.x = gate.x;
+		actor.y = gate.y;
+		system.update();
+		expect(system.getInteractInRange()).toBe(gate);
+		expect(gate.canInteract()).toBe(true);
+		expect(channelDoor.canInteract()).toBe(false);
 	});
 });
