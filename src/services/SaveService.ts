@@ -10,6 +10,10 @@ import type {
 	SavedChunkEntity,
 } from './ChunkEntityService';
 import { CONTRACT_STAGES, type ContractStage } from '../content/contracts';
+import {
+	isMarketSignalId,
+	type MarketSignalId,
+} from '../content/market';
 import { getMemoryFragment } from '../content/fragments';
 import type { ModifierState } from '../items/modifiers/Modifier';
 
@@ -87,10 +91,6 @@ export interface SaveData {
 	upgrades?: number;
 	/** Репутация города: скидка на городские услуги. */
 	reputation?: number;
-	/** Данные: второй ресурс, снятый с цифровых тел и терминалов. */
-	data?: number;
-	/** Сколько раз брокер сбивал след (снижение угрозы). */
-	calm?: number;
 	/** Дельты мира: алтари, лут, прилавки. */
 	world: WorldStateSnapshot;
 	/** Выброшенные/потерянные предметы, лежащие в мире. */
@@ -411,12 +411,14 @@ function readWorld(value: unknown): WorldStateSnapshot {
 			traders[traderKey] = readItemIds(offers);
 		}
 	}
-	const marketOrders: Record<string, string[]> = {};
+	const marketOrders: Record<string, MarketSignalId[]> = {};
 	if (isRecord(record.marketOrders)) {
 		for (const [traderKey, orders] of Object.entries(record.marketOrders)) {
-			marketOrders[traderKey] = readItemIds(orders).filter(
-				(id): id is string => id !== null
-			);
+			if (!Array.isArray(orders)) continue;
+			const known = orders.filter(isMarketSignalId);
+			if (known.length > 0) {
+				marketOrders[traderKey] = [...new Set(known)];
+			}
 		}
 	}
 	const tiles: Record<string, number> = {};
@@ -498,8 +500,6 @@ function migrateV1(data: Record<string, unknown>): SaveData | null {
 		scrap: 0,
 		upgrades: 0,
 		reputation: 0,
-		data: 0,
-		calm: 0,
 		world: emptyWorldState(),
 		drops: [],
 		stats: readStats(data.stats),
@@ -553,8 +553,6 @@ function validateV2(data: Record<string, unknown>): SaveData | null {
 		scrap: readCount(data.scrap),
 		upgrades: readCount(data.upgrades),
 		reputation: readCount(data.reputation),
-		data: readCount(data.data),
-		calm: readCount(data.calm),
 		world: readWorld(data.world),
 		drops: readDrops(data.drops),
 		...(chunks ? { chunks } : {}),

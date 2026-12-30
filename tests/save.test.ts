@@ -42,13 +42,11 @@ function sampleSave(): SaveData {
 		scrap: 42,
 		upgrades: 1,
 		reputation: 7,
-		data: 16,
-		calm: 2,
 		world: {
 			altars: ['ruins'],
 			looted: ['1:2:loot'],
 			traders: { 'trader:10:20': ['pistol', null, 'dash'] },
-			marketOrders: { 'trader:10:20': ['contract', 'threat'] },
+			marketOrders: { 'trader:10:20': ['contract', 'bosses'] },
 			tiles: { '10:15': 0, '-3:7': 1 },
 			bunkerPowered: true,
 			contract: 'accepted',
@@ -145,27 +143,45 @@ describe('SaveService', () => {
 		delete save.scrap;
 		delete save.upgrades;
 		delete save.reputation;
-		delete save.data;
-		delete save.calm;
 		saveSave(4, save);
 		expect(loadSave(4)?.scrap).toBe(0);
 		expect(loadSave(4)?.upgrades).toBe(0);
 		expect(loadSave(4)?.reputation).toBe(0);
-		expect(loadSave(4)?.data).toBe(0);
-		expect(loadSave(4)?.calm).toBe(0);
 
 		const broken = sampleSave();
 		broken.scrap = -50;
 		broken.upgrades = Number.NaN;
 		broken.reputation = -3;
-		broken.data = -9;
-		broken.calm = Number.NaN;
 		saveSave(4, broken);
 		expect(loadSave(4)?.scrap).toBe(0);
 		expect(loadSave(4)?.upgrades).toBe(0);
 		expect(loadSave(4)?.reputation).toBe(0);
-		expect(loadSave(4)?.data).toBe(0);
-		expect(loadSave(4)?.calm).toBe(0);
+	});
+
+	it('старый сейв с данными, тишиной и заказом threat грузится без них', () => {
+		const save = sampleSave() as SaveData & {
+			data?: number;
+			calm?: number;
+		};
+		save.data = 16;
+		save.calm = 2;
+		save.world.marketOrders = {
+			'trader:10:20': ['contract', 'threat' as never],
+		};
+		saveSave(4, save);
+		const loaded = loadSave(4) as (SaveData & {
+			data?: number;
+			calm?: number;
+		}) | null;
+		expect(loaded).not.toBeNull();
+		expect(loaded?.data).toBeUndefined();
+		expect(loaded?.calm).toBeUndefined();
+		expect(loaded?.world.marketOrders?.['trader:10:20']).toEqual([
+			'contract',
+		]);
+		const world = new WorldStateService();
+		world.restore(loaded!.world);
+		expect(world.countMarketOrders('trader:10:20')).toBe(1);
 	});
 
 	it('старый сейв без статистики получает нулевой таймер вместо NaN', () => {

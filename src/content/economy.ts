@@ -45,40 +45,6 @@ export const SCRAP_RULES = {
 	maxReputationSlots: 2,
 } as const;
 
-/**
- * Данные — второй ресурс, не валюта металла. Лом снимают с тел и плавят,
- * данные вычитывают из цифровых тел, терминалов и чёрных ящиков. Тратится
- * только у городского брокера: он умеет сбивать автоматику со следа и
- * откатывать шаг угрозы.
- */
-export const DATA_RULES = {
-	/** Данные за сданный чёрный ящик. */
-	contractReward: 10,
-	/** Данные за отключение питания бункера: память терминала. */
-	terminalReward: 6,
-	/** Цена одной «тишины» у брокера. */
-	calmCost: 8,
-	/** Больше трёх раз за забег автоматику не обмануть. */
-	maxCalm: 3,
-} as const;
-
-/** Минимум определения врага, нужный для данных. */
-export interface DataRewardSource {
-	dataYield?: number;
-}
-
-/**
- * Сколько данных оставляет убитое тело. Данные задаются в определении
- * сущности (`dataYield`), а не считаются от опыта: цифровое тело и
- * мусорный пёс — не одно и то же.
- * @param definition - Определение убитой сущности (может отсутствовать)
- * @returns Неотрицательное целое число данных
- */
-export function killData(definition?: DataRewardSource): number {
-	const value = definition?.dataYield ?? 0;
-	return Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
-}
-
 /** Стволы, которые скупщик ценит выше обычного ширпотреба. */
 const PREMIUM_WEAPONS = new Set([
 	'boss_cannon',
@@ -88,7 +54,7 @@ const PREMIUM_WEAPONS = new Set([
 	'minigun',
 ]);
 
-/** Минимум данных определения врага, нужный для награды. */
+/** Минимальные поля определения врага, нужные для награды. */
 export interface KillRewardSource {
 	experience?: number;
 	journal?: string;
@@ -146,9 +112,6 @@ export function reputationPriceFactor(reputation: number): number {
 /**
  * Городская пошлина за бартер: город — единственное место, где обмен
  * стоит лома. Руины по-прежнему меняют вещь на вещь без доплаты.
- *
- * Цена растёт с шагом угрозы: чем громче забег, тем дороже городу
- * содержать прилавок и ремонтников. Это и есть цена риска.
  */
 export const CITY_FEE_RULES = {
 	/** Базовая пошлина по типу вещи. */
@@ -156,37 +119,16 @@ export const CITY_FEE_RULES = {
 	premiumWeapon: 22,
 	chip: 12,
 	modifier: 7,
-	/** Военный сбор за шаг угрозы: +2.5%, но не больше 30%. */
-	riskPerThreatStep: 0.025,
-	maxRisk: 0.3,
 } as const;
 
 /**
- * Множитель «военного сбора» городских цен по шагу угрозы.
- * @param threat - Шаг угрозы забега (0..12+)
- * @returns Множитель 1..1.3
- */
-export function riskPriceFactor(threat: number): number {
-	const safe = Number.isFinite(threat) ? Math.max(0, Math.floor(threat)) : 0;
-	return (
-		1 +
-		Math.min(CITY_FEE_RULES.maxRisk, safe * CITY_FEE_RULES.riskPerThreatStep)
-	);
-}
-
-/**
- * Пошлина города за бартер: база по типу, военный сбор по угрозе и
- * репутационная скидка. Округляется вверх, чтобы бесплатных обменов не было.
+ * Пошлина города за бартер: база по типу и репутационная скидка.
+ * Округляется вверх, чтобы бесплатных обменов не было.
  * @param item - Предмет с прилавка
  * @param reputation - Репутация города
- * @param threat - Шаг угрозы забега
  * @returns Цена в ломе, минимум 1
  */
-export function cityBarterFee(
-	item: Item,
-	reputation: number,
-	threat: number
-): number {
+export function cityBarterFee(item: Item, reputation: number): number {
 	let base: number;
 	switch (item.type) {
 		case 'weapon':
@@ -205,7 +147,7 @@ export function cityBarterFee(
 	}
 	return Math.max(
 		1,
-		Math.ceil(base * riskPriceFactor(threat) * reputationPriceFactor(reputation))
+		Math.ceil(base * reputationPriceFactor(reputation))
 	);
 }
 

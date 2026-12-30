@@ -9,10 +9,8 @@ import { WorldStateService } from '../src/services/WorldStateService';
 /** Базовое состояние: тихий забег без заслуг. */
 function state(overrides: Partial<MarketState> = {}): MarketState {
 	return {
-		threat: 0,
 		bosses: 0,
 		contract: 'available',
-		fragments: 0,
 		...overrides,
 	};
 }
@@ -37,17 +35,6 @@ describe('Заказы города', () => {
 		]);
 	});
 
-	it('осада начинается с порога угрозы и даёт укрепление', () => {
-		expect(
-			marketSignals(state({ threat: MARKET_RULES.threatStep - 1 }))
-		).toEqual([]);
-		expect(
-			marketSignals(state({ threat: MARKET_RULES.threatStep })).map(
-				(signal) => signal.itemId
-			)
-		).toEqual(['fortify']);
-	});
-
 	it('два босса делают трофеи ходовым товаром', () => {
 		expect(marketSignals(state({ bosses: 1 }))).toEqual([]);
 		expect(
@@ -61,14 +48,12 @@ describe('Заказы города', () => {
 		const signals = marketSignals(
 			state({
 				contract: 'completed',
-				threat: 12,
 				bosses: 4,
-				fragments: 2,
 			})
 		);
 		expect(signals.map((signal) => signal.id)).toEqual([
 			'contract',
-			'threat',
+			'bosses',
 		]);
 		expect(signals).toHaveLength(MARKET_RULES.maxSignals);
 	});
@@ -84,14 +69,30 @@ describe('WorldStateService: заказы города', () => {
 
 		world.markMarketOrder(key, 'contract');
 		world.markMarketOrder(key, 'contract');
-		world.markMarketOrder(key, 'threat');
+		world.markMarketOrder(key, 'bosses');
 
 		expect(world.countMarketOrders(key)).toBe(2);
 		expect(world.hasMarketOrder(key, 'contract')).toBe(true);
 		expect(world.snapshot().marketOrders?.[key]).toEqual([
 			'contract',
-			'threat',
+			'bosses',
 		]);
+	});
+
+	it('отбрасывает неизвестные заказы из старого снимка', () => {
+		const restored = new WorldStateService();
+		const snapshot = new WorldStateService().snapshot();
+		snapshot.marketOrders = {
+			'trader:1:2': ['contract', 'threat', 'bosses'],
+			'trader:3:4': ['threat'],
+		} as unknown as typeof snapshot.marketOrders;
+		restored.restore(snapshot);
+
+		expect(restored.snapshot().marketOrders?.['trader:1:2']).toEqual([
+			'contract',
+			'bosses',
+		]);
+		expect(restored.snapshot().marketOrders?.['trader:3:4']).toBeUndefined();
 	});
 
 	it('восстанавливает заказы из снимка', () => {

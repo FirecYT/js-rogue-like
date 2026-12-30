@@ -21,8 +21,8 @@ const TEXT_WIDTH = 320;
  * предложение. Клик по предложению выбирает его, клик по предмету игрока
  * совершает обмен (предметы меняются слотами: прилавок ↔ слот инвентаря).
  *
- * В городе обмен облагается пошлиной в ломе: она растёт с шагом угрозы
- * (военный сбор) и снижается репутацией. В руинах по-прежнему чистый бартер.
+ * В городе обмен облагается пошлиной в ломе: база зависит от типа
+ * предмета и снижается репутацией. В руинах по-прежнему чистый бартер.
  */
 export class TradeWindow extends Window {
 	private offerSlots: ItemSlot[] = [];
@@ -35,15 +35,13 @@ export class TradeWindow extends Window {
 	 * @param canvasWidth - Ширина канваса
 	 * @param canvasHeight - Высота канваса
 	 * @param economy - Экономика города (нужна для пошлины)
-	 * @param threat - Текущий шаг угрозы: военный сбор города
 	 */
 	constructor(
 		private readonly trader: Trader,
 		private readonly entity: Entity,
 		canvasWidth: number,
 		canvasHeight: number,
-		private readonly economy: EconomyService | null = null,
-		private readonly threat = 0
+		private readonly economy: EconomyService | null = null
 	) {
 		super();
 
@@ -75,7 +73,7 @@ export class TradeWindow extends Window {
 		if (this.trader.isCity && this.economy) {
 			layout.addChild(
 				new Label(
-					'В городе обмен стоит лома: пошлина растёт с угрозой.',
+					'В городе обмен стоит лома: пошлина зависит от вещи и репутации.',
 					TEXT_WIDTH
 				)
 			);
@@ -111,13 +109,10 @@ export class TradeWindow extends Window {
 			if (this.trader.isCity && this.economy) {
 				const fee = this.currentFee(selected);
 				const scrap = this.economy.getScrap();
-				const surcharge = Math.round(
-					this.economy.getThreatSurcharge(this.threat) * 100
-				);
 				const discount = Math.round(this.economy.getDiscount() * 100);
 				layout.addChild(
 					new Label(
-						`Пошлина: ${fee} лома · сбор за угрозу +${surcharge}% · скидка ${discount}%`,
+						`Пошлина: ${fee} лома · скидка ${discount}%`,
 						TEXT_WIDTH
 					)
 				);
@@ -261,7 +256,7 @@ export class TradeWindow extends Window {
 	 */
 	private currentFee(offer: Item): number {
 		if (!this.trader.isCity || !this.economy) return 0;
-		return this.economy.barterFee(offer, this.threat);
+		return this.economy.barterFee(offer);
 	}
 
 	private isOver(

@@ -4,9 +4,7 @@ import type { Item } from '../items/Item';
 import { PistolWeapon } from '../items/weapons/PistolWeapon';
 import {
 	SCRAP_RULES,
-	DATA_RULES,
 	reputationPriceFactor,
-	riskPriceFactor,
 	cityBarterFee,
 	salvageValue,
 	traderBonusSlots,
@@ -19,10 +17,6 @@ export interface EconomySnapshot {
 	upgrades: number;
 	/** Репутация города: скидка на ремонт и укрепление. */
 	reputation: number;
-	/** Данные: второй ресурс, снятый с цифровых тел и терминалов. */
-	data: number;
-	/** Сколько раз брокер уже сбивал след (снижение угрозы). */
-	calm: number;
 }
 
 /** Приводит значение к неотрицательному целому. */
@@ -42,31 +36,19 @@ export class EconomyService {
 	private scrapAmount: number;
 	private upgradeCount: number;
 	private reputationAmount: number;
-	private dataAmount: number;
-	private calmCount: number;
 
 	/**
 	 * @param scrap - Стартовый запас лома
 	 * @param upgrades - Число уже купленных укреплений
 	 * @param reputation - Накопленная репутация города
-	 * @param data - Стартовый запас данных
-	 * @param calm - Сколько раз брокер уже сбивал след
 	 */
-	constructor(
-		scrap = 0,
-		upgrades = 0,
-		reputation = 0,
-		data = 0,
-		calm = 0
-	) {
+	constructor(scrap = 0, upgrades = 0, reputation = 0) {
 		this.scrapAmount = readAmount(scrap);
 		this.upgradeCount = readAmount(upgrades);
 		this.reputationAmount = Math.min(
 			SCRAP_RULES.maxReputation,
 			readAmount(reputation)
 		);
-		this.dataAmount = readAmount(data);
-		this.calmCount = Math.min(DATA_RULES.maxCalm, readAmount(calm));
 	}
 
 	/** Текущий запас лома. */
@@ -90,81 +72,16 @@ export class EconomyService {
 	}
 
 	/**
-	 * Военный сбор города за шаг угрозы (0..0.3) для подписей в окнах.
-	 * @param threat - Текущий шаг угрозы
-	 */
-	getThreatSurcharge(threat: number): number {
-		return riskPriceFactor(threat) - 1;
-	}
-
-	/**
-	 * Пошлина города за бартер с учётом угрозы и репутации.
+	 * Пошлина города за бартер с учётом репутации.
 	 * @param item - Предмет с прилавка
-	 * @param threat - Текущий шаг угрозы
 	 */
-	barterFee(item: Item, threat: number): number {
-		return cityBarterFee(item, this.reputationAmount, threat);
+	barterFee(item: Item): number {
+		return cityBarterFee(item, this.reputationAmount);
 	}
 
 	/** Дополнительные места на прилавке городского торговца (0..2). */
 	getTraderBonusSlots(): number {
 		return traderBonusSlots(this.reputationAmount);
-	}
-
-	/** Текущий запас данных: чужая память и телеметрия. */
-	getData(): number {
-		return this.dataAmount;
-	}
-
-	/**
-	 * Начисляет данные (цифровые тела, терминалы, боссы, чёрный ящик).
-	 * @param amount - Сколько данных добавить
-	 * @returns Фактически добавленное количество
-	 */
-	addData(amount: number): number {
-		const added = readAmount(amount);
-		this.dataAmount += added;
-		return added;
-	}
-
-	/**
-	 * Списывает данные, если их хватает.
-	 * @param amount - Сколько данных нужно
-	 * @returns true, если списание прошло
-	 */
-	spendData(amount: number): boolean {
-		const cost = readAmount(amount);
-		if (cost > this.dataAmount) return false;
-		this.dataAmount -= cost;
-		return true;
-	}
-
-	/** Сколько раз брокер уже сбивал след. */
-	getCalm(): number {
-		return this.calmCount;
-	}
-
-	/** Цена следующей «тишины» у брокера. */
-	calmCost(): number {
-		return DATA_RULES.calmCost;
-	}
-
-	/** Сколько шагов угрозы уже отменено покупками тишины. */
-	getThreatRelief(): number {
-		return this.calmCount;
-	}
-
-	/**
-	 * Покупает «тишину»: брокер сбивает автоматику со следа и откатывает
-	 * один шаг угрозы до конца забега. Больше трёх раз автоматику не
-	 * обмануть, и каждая покупка стоит данных.
-	 * @returns true, если покупка прошла
-	 */
-	buyCalm(): boolean {
-		if (this.calmCount >= DATA_RULES.maxCalm) return false;
-		if (!this.spendData(this.calmCost())) return false;
-		this.calmCount++;
-		return true;
 	}
 
 	/**
@@ -205,19 +122,17 @@ export class EconomyService {
 	}
 
 	/**
-	 * Цена ремонта недостающего здоровья с военным сбором за угрозу.
+	 * Цена ремонта недостающего здоровья.
 	 * @param missingHp - Сколько HP не хватает
-	 * @param threat - Текущий шаг угрозы (0 — без сбора)
 	 * @returns Цена в ломе (0, если ремонт не нужен)
 	 */
-	repairCost(missingHp: number, threat = 0): number {
+	repairCost(missingHp: number): number {
 		if (missingHp <= 0) return 0;
 		return Math.max(
 			SCRAP_RULES.minRepairCost,
 			Math.ceil(
 				missingHp *
 					SCRAP_RULES.repairPerHp *
-					riskPriceFactor(threat) *
 					reputationPriceFactor(this.reputationAmount)
 			)
 		);
@@ -226,13 +141,12 @@ export class EconomyService {
 	/**
 	 * Полностью ремонтирует тело за лом.
 	 * @param actor - Управляемое тело
-	 * @param threat - Текущий шаг угрозы (влияет на цену)
 	 * @returns Потраченный лом (0 — ремонт не понадобился или не хватило)
 	 */
-	repair(actor: Entity, threat = 0): number {
+	repair(actor: Entity): number {
 		if (actor.isDead()) return 0;
 		const missing = actor.maxHP - actor.getHP();
-		const cost = this.repairCost(missing, threat);
+		const cost = this.repairCost(missing);
 		if (cost <= 0 || !this.spendScrap(cost)) return 0;
 		actor.heal(missing);
 		return cost;
@@ -246,15 +160,11 @@ export class EconomyService {
 		);
 	}
 
-	/**
-	 * Цена следующего укрепления корпуса.
-	 * @param threat - Текущий шаг угрозы (влияет на цену)
-	 */
-	reinforceCost(threat = 0): number {
+	/** Цена следующего укрепления корпуса. */
+	reinforceCost(): number {
 		return Math.round(
 			(SCRAP_RULES.reinforceBaseCost +
 				SCRAP_RULES.reinforceStepCost * this.upgradeCount) *
-				riskPriceFactor(threat) *
 				reputationPriceFactor(this.reputationAmount)
 		);
 	}
@@ -263,12 +173,11 @@ export class EconomyService {
 	 * Укрепляет корпус: постоянный прирост максимального HP за лом.
 	 * Цена растёт с каждым купленным укреплением.
 	 * @param actor - Управляемое тело
-	 * @param threat - Текущий шаг угрозы (влияет на цену)
 	 * @returns Потраченный лом (0 — не хватило)
 	 */
-	reinforce(actor: Entity, threat = 0): number {
+	reinforce(actor: Entity): number {
 		if (actor.isDead()) return 0;
-		const cost = this.reinforceCost(threat);
+		const cost = this.reinforceCost();
 		if (!this.spendScrap(cost)) return 0;
 		const gain = this.reinforceGain(actor);
 		actor.maxHP += gain;
@@ -307,8 +216,6 @@ export class EconomyService {
 			scrap: this.scrapAmount,
 			upgrades: this.upgradeCount,
 			reputation: this.reputationAmount,
-			data: this.dataAmount,
-			calm: this.calmCount,
 		};
 	}
 
@@ -322,11 +229,6 @@ export class EconomyService {
 		this.reputationAmount = Math.min(
 			SCRAP_RULES.maxReputation,
 			readAmount(snapshot?.reputation)
-		);
-		this.dataAmount = readAmount(snapshot?.data);
-		this.calmCount = Math.min(
-			DATA_RULES.maxCalm,
-			readAmount(snapshot?.calm)
 		);
 	}
 }

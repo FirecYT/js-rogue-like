@@ -129,8 +129,6 @@ export class HudScreen extends Component {
 	/** В тач-режиме подсказки E рисует сенсорный слой, а не HUD. */
 	private isTouchControlsActive: (() => boolean) | null = null;
 	private scrapGetter: (() => number) | null = null;
-	private dataGetter: (() => number) | null = null;
-	private threatGetter: (() => number) | null = null;
 	private goalGetter:
 		| (() => { label: string; collected: number; total: number })
 		| null = null;
@@ -242,22 +240,6 @@ export class HudScreen extends Component {
 	 */
 	setScrapGetter(getter: () => number): void {
 		this.scrapGetter = getter;
-	}
-
-	/**
-	 * Устанавливает геттер запаса данных (второй ресурс города).
-	 * @param getter - Функция, возвращающая текущие данные
-	 */
-	setDataGetter(getter: () => number): void {
-		this.dataGetter = getter;
-	}
-
-	/**
-	 * Устанавливает геттер шага угрозы забега.
-	 * @param getter - Функция, возвращающая текущий шаг (0..12)
-	 */
-	setThreatGetter(getter: () => number): void {
-		this.threatGetter = getter;
 	}
 
 	/**
@@ -517,8 +499,6 @@ export class HudScreen extends Component {
 		this.renderExperienceBar(ctx);
 		this.renderHealthBar(ctx, entity);
 		this.renderScrap(ctx);
-		this.renderData(ctx);
-		this.renderThreat(ctx);
 		this.renderGoal(ctx);
 		this.renderWeaponState(ctx, entity);
 		this.weaponBar.render(ctx, 0, 0);
@@ -587,40 +567,6 @@ export class HudScreen extends Component {
 	}
 
 	/**
-	 * Запас данных под запасом лома: второй ресурс, снятый с цифровых тел.
-	 * @param ctx - Контекст канваса
-	 */
-	private renderData(ctx: CanvasRenderingContext2D): void {
-		if (!this.dataGetter) return;
-		const y =
-			(this.zoneName && settingsState.current.hud.zoneLabel ? 46 : 26) +
-			18;
-		ctx.fillStyle = '#67e8f9';
-		ctx.font = '13px Arial';
-		ctx.textAlign = 'left';
-		ctx.textBaseline = 'top';
-		ctx.fillText(`Данные: ${this.dataGetter()}`, 12, y);
-	}
-
-	/**
-	 * Шаг угрозы под запасом данных: чем дольше забег, тем злее мир.
-	 * @param ctx - Контекст канваса
-	 */
-	private renderThreat(ctx: CanvasRenderingContext2D): void {
-		if (!this.threatGetter) return;
-		const level = this.threatGetter();
-		const y =
-			(this.zoneName && settingsState.current.hud.zoneLabel ? 46 : 26) +
-			36;
-		ctx.fillStyle =
-			level <= 3 ? '#86efac' : level <= 7 ? '#fbbf24' : '#f87171';
-		ctx.font = '13px Arial';
-		ctx.textAlign = 'left';
-		ctx.textBaseline = 'top';
-		ctx.fillText(`Угроза: ${level} / 12`, 12, y);
-	}
-
-	/**
 	 * Счётчик прогресса цели забега: повод идти в глубину.
 	 * @param ctx - Контекст канваса
 	 */
@@ -629,7 +575,7 @@ export class HudScreen extends Component {
 		const { label, collected, total } = this.goalGetter();
 		const y =
 			(this.zoneName && settingsState.current.hud.zoneLabel ? 46 : 26) +
-			54;
+			36;
 		ctx.fillStyle = collected >= total ? '#f8fafc' : '#a5b4fc';
 		ctx.font = '13px Arial';
 		ctx.textAlign = 'left';

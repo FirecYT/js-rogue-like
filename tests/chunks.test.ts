@@ -13,7 +13,6 @@ import {
 	countActiveEnemies,
 } from '../src/systems/EnemySpawnerSystem';
 import { RegionMap } from '../src/services/RegionMap';
-import { ThreatService } from '../src/services/ThreatService';
 
 interface FakeWorld extends WorldService {
 	load(chunkX: number, chunkY: number): void;
@@ -265,7 +264,6 @@ describe('ChunkEntityService', () => {
 			regionMap,
 			factory,
 			() => [],
-			new ThreatService(() => 0),
 			undefined,
 			service,
 			42
@@ -328,7 +326,6 @@ describe('ChunkEntityService', () => {
 			regionMap,
 			factory,
 			() => [],
-			new ThreatService(() => 0),
 			undefined,
 			service,
 			42

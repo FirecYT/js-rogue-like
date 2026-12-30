@@ -116,7 +116,7 @@ export interface RegionDefinition {
 	spawns: RegionSpawnEntry[];
 	/** Враги не спавнятся в регионе (безопасная зона). */
 	safe?: boolean;
-	/** Глубина выживания 0..1: добавляет шаги угрозы к волнам (см. `content/threat.ts`). */
+	/** Глубина выживания 0..1: задаёт число врагов на чанк (1 + danger * 2, 1–5) и шанс схронов. */
 	danger?: number;
 	/** Босс алтаря региона (для алтарных регионов). */
 	bossDefId?: string;

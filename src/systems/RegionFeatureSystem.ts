@@ -898,7 +898,6 @@ export class RegionFeatureSystem implements ISystem {
 				);
 		const trader = new Trader(x, y, offers);
 		trader.worldKey = key;
-		trader.marketCount = this.worldState?.countMarketOrders(key) ?? 0;
 		// Новые места прилавка (репутация) добираются детерминированно:
 		// прилавок не должен зависеть от того, в каком порядке чанки грузились.
 		let restockSeed = this.runSeed >>> 0;
@@ -930,21 +929,23 @@ export class RegionFeatureSystem implements ISystem {
 		trader.bonusSlots = trader.isCity
 			? this.economy.getTraderBonusSlots()
 			: 0;
-		// Городские заказы: прилавок отвечает на контракт, угрозу и боссов.
+		// Городские заказы: прилавок отвечает на контракт и боссов.
 		// В руинах слухи не ходят — там только случайный лут.
 		const market =
 			trader.isCity && this.getMarketState
 				? this.getMarketState()
 				: null;
 		const signals = market ? marketSignals(market) : [];
-		trader.marketItems = signals.map((signal) => signal.itemId);
 		trader.marketNote = signals.length
 			? signals.map((signal) => signal.label).join('; ')
 			: null;
 		// Сначала добираем места по репутации, потом докладываем заказы:
 		// прилавок только растёт, а выданный заказ живёт на нём как обычный
 		// товар и повторно не появляется даже после бартера.
-		trader.ensureOffers(3 + trader.bonusSlots + trader.marketCount);
+		const marketCount = trader.worldKey
+			? (this.worldState?.countMarketOrders(trader.worldKey) ?? 0)
+			: 0;
+		trader.ensureOffers(3 + trader.bonusSlots + marketCount);
 		if (trader.isCity && trader.worldKey && this.worldState) {
 			for (const signal of signals) {
 				if (this.worldState.hasMarketOrder(trader.worldKey, signal.id)) {
@@ -953,7 +954,6 @@ export class RegionFeatureSystem implements ISystem {
 				const def = ITEM_DEFINITIONS[signal.itemId];
 				if (!def) continue;
 				trader.offers.push(def.factory());
-				trader.marketCount++;
 				this.worldState.markMarketOrder(trader.worldKey, signal.id);
 			}
 			// Прилавок фиксируем сразу: выданный заказ не должен потеряться,
@@ -968,8 +968,7 @@ export class RegionFeatureSystem implements ISystem {
 			actor,
 			this.engine.canvas.width,
 			this.engine.canvas.height,
-			this.economy,
-			market?.threat ?? 0
+			this.economy
 		);
 		win.setOnClose(() => {
 			// Прилавок мог измениться бартером — фиксируем его для сейва.
@@ -996,7 +995,6 @@ export class RegionFeatureSystem implements ISystem {
 		const action = this.contractAction(stage, actor);
 		const win = new ContractWindow(
 			stage,
-			this.economy,
 			this.engine.canvas.width,
 			this.engine.canvas.height,
 			action
@@ -1017,8 +1015,7 @@ export class RegionFeatureSystem implements ISystem {
 			actor,
 			this.economy,
 			this.engine.canvas.width,
-			this.engine.canvas.height,
-			this.getMarketState?.().threat ?? 0
+			this.engine.canvas.height
 		);
 		win.setOnClose(() => this.screenManager.closeWindow(win));
 		this.screenManager.openWindow(win);

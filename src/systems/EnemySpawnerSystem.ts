@@ -10,10 +10,10 @@ import { getEntityDefinition } from '../content/entities/definitions';
 import { pickWeightedSpawn } from '../content/spawns';
 import { DeclarativeEntity } from '../entities/DeclarativeEntity';
 import type { BunkerPowerService } from '../services/BunkerPowerService';
-import type { ThreatService } from '../services/ThreatService';
-import { applyRandomEliteAffix } from '../content/elites';
-import { applyThreatScale } from '../content/threat';
-import type { ThreatScale } from '../content/threat';
+import {
+	ELITE_CHANCE,
+	applyRandomEliteAffix,
+} from '../content/elites';
 import { SeededRandom, createSeedFromCoords } from '@firec/map-module';
 
 /** Точка безопасной зоны (торговца): спавн врагов рядом запрещён. */
@@ -77,7 +77,6 @@ export class EnemySpawnerSystem implements ISystem {
 	 * @param regionMap - Карта регионов: таблица спавна региона
 	 * @param entityFactory - Конвейер сущностей
 	 * @param getSafeZones - Безопасные зоны торговцев и домов
-	 * @param threat - Кривая опасности долгого забега
 	 * @param bunkerPower - Питание и тревога бункера
 	 * @param chunkEntities - Реестр заселённых чанков и сохранённых сущностей
 	 * @param runSeed - Seed забега для детерминированного заселения
@@ -89,7 +88,6 @@ export class EnemySpawnerSystem implements ISystem {
 		private readonly regionMap: RegionMap,
 		private readonly entityFactory: EntityFactory,
 		private readonly getSafeZones: () => readonly SafeZone[],
-		private readonly threat: ThreatService,
 		private readonly bunkerPower?: BunkerPowerService,
 		private readonly chunkEntities?: ChunkEntityService,
 		private readonly runSeed = 0
@@ -199,7 +197,6 @@ export class EnemySpawnerSystem implements ISystem {
 		}
 
 		const danger = region.danger ?? 0;
-		const scale = this.threat.getScale(danger);
 		const rng = new SeededRandom(
 			createSeedFromCoords(chunkX, chunkY, this.runSeed)
 		);
@@ -226,7 +223,7 @@ export class EnemySpawnerSystem implements ISystem {
 			}
 			const defId = pickWeightedSpawn(region.spawns, () => rng.next());
 			if (!defId) break;
-			if (this.spawnInChunk(defId, originX, originY, chunkPixels, pad, target, scale, rng)) {
+			if (this.spawnInChunk(defId, originX, originY, chunkPixels, pad, target, rng)) {
 				spawned++;
 			}
 		}
@@ -257,7 +254,6 @@ export class EnemySpawnerSystem implements ISystem {
 		chunkPixels: number,
 		pad: number,
 		target: Entity,
-		scale: ThreatScale,
 		rng: SeededRandom
 	): boolean {
 		const safeMargin = getEntityDefinition(defId).ai?.kind === 'enemy' ? 240 : 0;
@@ -274,8 +270,7 @@ export class EnemySpawnerSystem implements ISystem {
 			if (this.inSafeZone(x, y, safeMargin)) continue;
 
 			const spawned = this.entityFactory.spawn(defId, x, y);
-			applyThreatScale(spawned, scale);
-			if (rng.next() < scale.eliteChance) {
+			if (rng.next() < ELITE_CHANCE) {
 				applyRandomEliteAffix(spawned, () => rng.next());
 			}
 			return true;

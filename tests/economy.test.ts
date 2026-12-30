@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import Entity from '../src/entities/Entity';
 import { EconomyService } from '../src/services/EconomyService';
-import { killScrap, killData, cacheChance, cacheScrap, traderBonusSlots, DATA_RULES, riskPriceFactor, cityBarterFee } from '../src/content/economy';
+import {
+	killScrap,
+	cacheChance,
+	cacheScrap,
+	traderBonusSlots,
+	cityBarterFee,
+} from '../src/content/economy';
 import { Trader } from '../src/entities/Trader';
 import { ScrapCache } from '../src/entities/ScrapCache';
 import type { Item } from '../src/items/Item';
@@ -185,92 +191,39 @@ describe('Экономика лома', () => {
 		expect(looted).toBe(26);
 	});
 
-	it('данные капают с цифровых тел и тратятся на тишину', () => {
-		expect(killData(undefined)).toBe(0);
-		expect(killData({ dataYield: 4 })).toBe(4);
-		expect(killData({ dataYield: -2 })).toBe(0);
-		expect(killData({ dataYield: Number.NaN })).toBe(0);
-
-		const economy = new EconomyService(0, 0, 0, 16, 0);
-		expect(economy.getData()).toBe(16);
-		expect(economy.spendData(6)).toBe(true);
-		expect(economy.getData()).toBe(10);
-		expect(economy.spendData(11)).toBe(false);
-		expect(economy.getData()).toBe(10);
-
-		expect(economy.calmCost()).toBe(DATA_RULES.calmCost);
-		expect(economy.getThreatRelief()).toBe(0);
-		expect(economy.buyCalm()).toBe(true);
-		expect(economy.getData()).toBe(10 - DATA_RULES.calmCost);
-		expect(economy.getCalm()).toBe(1);
-		expect(economy.getThreatRelief()).toBe(1);
-
-		// Три покупки — предел, дальше брокер не помогает.
-		const rich = new EconomyService(0, 0, 0, 100, 0);
-		expect(rich.buyCalm()).toBe(true);
-		expect(rich.buyCalm()).toBe(true);
-		expect(rich.buyCalm()).toBe(true);
-		expect(rich.buyCalm()).toBe(false);
-		expect(rich.getCalm()).toBe(DATA_RULES.maxCalm);
-
-		// Без данных покупка не проходит.
-		expect(new EconomyService(0, 0, 0, 1, 0).buyCalm()).toBe(false);
-	});
-
-	it('угроза поднимает цены города, но упирается в предел', () => {
-		expect(riskPriceFactor(0)).toBe(1);
-		expect(riskPriceFactor(4)).toBeCloseTo(1.1);
-		expect(riskPriceFactor(8)).toBeCloseTo(1.2);
-		expect(riskPriceFactor(12)).toBeCloseTo(1.3);
-		expect(riskPriceFactor(99)).toBeCloseTo(1.3);
-		// Битые и отрицательные значения не ломают витрину.
-		expect(riskPriceFactor(Number.NaN)).toBe(1);
-		expect(riskPriceFactor(-4)).toBe(1);
-
+	it('пошлины города: база по типу вещи и скидка репутации', () => {
 		const pistol: Item = { id: 'pistol', name: 'Пистолет', type: 'weapon' };
 		const railgun: Item = { id: 'railgun', name: 'Рельса', type: 'weapon' };
 		const chip: Item = { id: 'chip', name: 'Чип', type: 'chip' };
 		const modifier: Item = { id: 'mod', name: 'Мод', type: 'modifier' };
 
-		// Спокойный город: базовая пошлина.
-		expect(cityBarterFee(pistol, 0, 0)).toBe(16);
-		// Осада: +30%, но не больше.
-		expect(cityBarterFee(pistol, 0, 12)).toBe(21);
-		expect(cityBarterFee(pistol, 0, 99)).toBe(21);
-		expect(cityBarterFee(railgun, 0, 12)).toBe(29);
-		expect(cityBarterFee(chip, 0, 12)).toBe(16);
-		expect(cityBarterFee(modifier, 0, 12)).toBe(10);
-		// Репутация смягчает военный сбор.
-		expect(cityBarterFee(pistol, 20, 12)).toBe(17);
+		expect(cityBarterFee(pistol, 0)).toBe(16);
+		expect(cityBarterFee(railgun, 0)).toBe(22);
+		expect(cityBarterFee(chip, 0)).toBe(12);
+		expect(cityBarterFee(modifier, 0)).toBe(7);
+		// Репутация снижает пошлину, но бесплатных обменов нет.
+		expect(cityBarterFee(pistol, 20)).toBe(13);
+		expect(cityBarterFee(modifier, 50)).toBe(6);
 
-		// Ремонт и укрепление считают сбор так же, как пошлину.
 		const economy = new EconomyService(100, 0, 20);
-		expect(economy.getThreatSurcharge(12)).toBeCloseTo(0.3);
-		expect(economy.barterFee(pistol, 12)).toBe(17);
-		expect(economy.repairCost(500, 12)).toBe(11);
-		expect(economy.reinforceCost(12)).toBe(26);
+		expect(economy.barterFee(pistol)).toBe(13);
+		expect(economy.repairCost(500)).toBe(8);
+		expect(economy.reinforceCost()).toBe(20);
 
 		const body = new TestBody(600);
 		body.takeDamage(500, { kind: 'projectile' });
-		expect(economy.repair(body, 12)).toBe(11);
+		expect(economy.repair(body)).toBe(8);
 		expect(body.getHP()).toBe(600);
-
-		const calm = new EconomyService(100);
-		expect(calm.repairCost(500)).toBe(10);
-		expect(calm.reinforceCost(12)).toBe(33);
 	});
 
 	it('снимок экономики переживает сохранение и загрузку', () => {
-		const economy = new EconomyService(37, 2, 12, 21, 2);
+		const economy = new EconomyService(37, 2, 12);
 		const restored = new EconomyService();
 		restored.restore(economy.snapshot());
 
 		expect(restored.getScrap()).toBe(37);
 		expect(restored.getUpgrades()).toBe(2);
 		expect(restored.getReputation()).toBe(12);
-		expect(restored.getData()).toBe(21);
-		expect(restored.getCalm()).toBe(2);
-		expect(restored.getThreatRelief()).toBe(2);
 		expect(restored.reinforceCost()).toBe(48);
 
 		// Битые данные не должны давать отрицательный баланс.
@@ -278,17 +231,9 @@ describe('Экономика лома', () => {
 			scrap: -5,
 			upgrades: Number.NaN,
 			reputation: -1,
-			data: -4,
-			calm: Number.NaN,
 		});
 		expect(restored.getScrap()).toBe(0);
 		expect(restored.getUpgrades()).toBe(0);
 		expect(restored.getReputation()).toBe(0);
-		expect(restored.getData()).toBe(0);
-		expect(restored.getCalm()).toBe(0);
-
-		// Тишина выше предела тоже клампится при загрузке.
-		restored.restore({ calm: 99 });
-		expect(restored.getCalm()).toBe(DATA_RULES.maxCalm);
 	});
 });

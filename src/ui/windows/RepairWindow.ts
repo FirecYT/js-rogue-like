@@ -24,14 +24,12 @@ export class RepairWindow extends Window {
 	 * @param economy - Экономика забега
 	 * @param canvasWidth - Ширина канваса
 	 * @param canvasHeight - Высота канваса
-	 * @param threat - Текущий шаг угрозы: город берёт военный сбор
 	 */
 	constructor(
 		private readonly actor: Entity,
 		private readonly economy: EconomyService,
 		canvasWidth: number,
-		canvasHeight: number,
-		private readonly threat = 0
+		canvasHeight: number
 	) {
 		super();
 		this.title = 'Ремонтник';
@@ -67,7 +65,6 @@ export class RepairWindow extends Window {
 		const hp = this.actor.getHP();
 		const missing = Math.max(0, this.actor.maxHP - hp);
 		const scrap = this.economy.getScrap();
-		const surcharge = this.economy.getThreatSurcharge(this.threat);
 
 		const stats = new Label(
 			`Корпус: ${hp} / ${this.actor.maxHP} HP\n` +
@@ -75,17 +72,14 @@ export class RepairWindow extends Window {
 				`Укреплений куплено: ${this.economy.getUpgrades()}\n` +
 				`Репутация: ${this.economy.getReputation()} · скидка ${Math.round(
 					this.economy.getDiscount() * 100
-				)}%` +
-				(surcharge > 0
-					? `\nОсада: +${Math.round(surcharge * 100)}% к ценам города`
-					: ''),
+				)}%`,
 			TEXT_WIDTH
 		);
 		stats.setFontSize(12);
 		stats.setColor('#e2e8f0');
 		layout.addChild(stats);
 
-		const repairCost = this.economy.repairCost(missing, this.threat);
+		const repairCost = this.economy.repairCost(missing);
 		if (missing > 0) {
 			const repair = new Button(
 				`Ремонт: ${repairCost} лома (+${missing} HP)`,
@@ -93,7 +87,7 @@ export class RepairWindow extends Window {
 				34
 			);
 			repair.setOnClick(() => {
-				if (this.economy.repair(this.actor, this.threat) <= 0) return;
+				if (this.economy.repair(this.actor) <= 0) return;
 				this.createUI();
 			});
 			layout.addChild(repair);
@@ -104,7 +98,7 @@ export class RepairWindow extends Window {
 			layout.addChild(this.hint('Корпус цел: ремонтировать нечего.'));
 		}
 
-		const reinforceCost = this.economy.reinforceCost(this.threat);
+		const reinforceCost = this.economy.reinforceCost();
 		const gain = this.economy.reinforceGain(this.actor);
 		const reinforce = new Button(
 			`Укрепить корпус: ${reinforceCost} лома (+${gain} max HP)`,
@@ -112,7 +106,7 @@ export class RepairWindow extends Window {
 			34
 		);
 		reinforce.setOnClick(() => {
-			if (this.economy.reinforce(this.actor, this.threat) <= 0) return;
+			if (this.economy.reinforce(this.actor) <= 0) return;
 			this.createUI();
 		});
 		layout.addChild(reinforce);

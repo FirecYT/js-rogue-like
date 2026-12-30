@@ -10,6 +10,10 @@ import {
 	type ContractStage,
 } from '../content/contracts';
 import {
+	isMarketSignalId,
+	type MarketSignalId,
+} from '../content/market';
+import {
 	TOTAL_FRAGMENTS,
 	getMemoryFragment,
 } from '../content/fragments';
@@ -22,7 +26,7 @@ export interface WorldStateSnapshot {
 	/** Прилавки торговцев по стабильному ключу: id предметов или null. */
 	traders: Record<string, (string | null)[]>;
 	/** Выданные городом заказы по ключу торговца: id сигналов рынка. */
-	marketOrders?: Record<string, string[]>;
+	marketOrders?: Record<string, MarketSignalId[]>;
 	/** Изменённые тайлы (сломанные стены): `tileX:tileY` → id тайла. */
 	tiles?: Record<string, number>;
 	/** Питание бункера: false — терминал уже выключен. */
@@ -64,7 +68,7 @@ export class WorldStateService {
 	private readonly usedAltars = new Set<string>();
 	private readonly looted = new Set<string>();
 	private readonly traderOffers = new Map<string, (string | null)[]>();
-	private readonly marketOrders = new Map<string, string[]>();
+	private readonly marketOrders = new Map<string, MarketSignalId[]>();
 	private readonly tileDeltas = new Map<string, number>();
 	private bunkerPowered = true;
 	private contract: ContractStage = 'available';
@@ -103,7 +107,8 @@ export class WorldStateService {
 		for (const [key, orders] of Object.entries(
 			snapshot.marketOrders ?? {}
 		)) {
-			this.marketOrders.set(key, [...orders]);
+			const known = orders.filter(isMarketSignalId);
+			if (known.length > 0) this.marketOrders.set(key, [...new Set(known)]);
 		}
 		for (const [key, tile] of Object.entries(snapshot.tiles ?? {})) {
 			if (Number.isFinite(tile)) this.tileDeltas.set(key, tile);
@@ -186,7 +191,7 @@ export class WorldStateService {
 	 * @param key - Стабильный ключ торговца
 	 * @param signalId - id сигнала рынка (`MarketSignal.id`)
 	 */
-	markMarketOrder(key: string, signalId: string): void {
+	markMarketOrder(key: string, signalId: MarketSignalId): void {
 		const orders = this.marketOrders.get(key);
 		if (!orders) {
 			this.marketOrders.set(key, [signalId]);
@@ -196,7 +201,7 @@ export class WorldStateService {
 	}
 
 	/** @param key - Стабильный ключ торговца @param signalId - id сигнала рынка */
-	hasMarketOrder(key: string, signalId: string): boolean {
+	hasMarketOrder(key: string, signalId: MarketSignalId): boolean {
 		return this.marketOrders.get(key)?.includes(signalId) ?? false;
 	}
 

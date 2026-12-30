@@ -116,18 +116,11 @@ describe('Контент-таблицы', () => {
 		}
 	});
 
-	it('данные добываются с цифровых тел и боссов, но не с мирных', () => {
-		const withData = Object.values(ENTITY_DEFINITIONS).filter(
-			(def) => (def.dataYield ?? 0) > 0
-		);
-		expect(withData.length).toBeGreaterThanOrEqual(4);
-		expect(withData.some((def) => def.journal === 'boss')).toBe(true);
-		expect(withData.some((def) => def.journal === 'enemy')).toBe(true);
-
+	it('в определениях сущностей не осталось поля данных', () => {
 		for (const def of Object.values(ENTITY_DEFINITIONS)) {
-			if (def.journal === 'npc') {
-				expect(def.dataYield ?? 0, `${def.id}: NPC must not drop data`).toBe(0);
-			}
+			expect('dataYield' in def, `${def.id}: dataYield removed`).toBe(
+				false
+			);
 		}
 	});
 });

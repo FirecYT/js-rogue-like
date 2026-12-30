@@ -15,7 +15,6 @@
 
 - [Город](https://github.com/FirecYT/js-rogue-like/wiki/Город)
 - [Экономика](https://github.com/FirecYT/js-rogue-like/wiki/Экономика)
-- [Угроза и осада](https://github.com/FirecYT/js-rogue-like/wiki/Угроза-и-осада)
 
 **Снаряжение**
 

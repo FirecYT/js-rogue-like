@@ -195,8 +195,6 @@ export interface EntityDefinition {
 	persistent?: boolean;
 	/** Опыт за убийство (для прогрессии игрока). */
 	experience?: number;
-	/** Данные за убийство: цифровая телеметрия, второй ресурс города. */
-	dataYield?: number;
 	/** Плоская броня: вычитается из каждого попадания (не ниже 1 урона). */
 	armor?: number;
 	/**
@@ -261,7 +259,6 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		team: 'enemy',
 		faction: 'rust',
 		experience: 120,
-		dataYield: 2,
 		controlScheme: 'tank',
 		appearance: {
 			shape: 'circle',
@@ -331,7 +328,6 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		team: 'enemy',
 		faction: 'glass',
 		experience: 4,
-		dataYield: 1,
 		appearance: { shape: 'circle', size: 6, color: '#e0f2fe', showHpBar: true },
 		ai: {
 			kind: 'enemy',
@@ -373,7 +369,6 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		team: 'enemy',
 		faction: 'frost',
 		experience: 6,
-		dataYield: 1,
 		appearance: { shape: 'rect', size: 8, color: '#bfdbfe', showHpBar: true },
 		ai: {
 			kind: 'enemy',
@@ -408,7 +403,6 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		team: 'enemy',
 		faction: 'frost',
 		experience: 140,
-		dataYield: 3,
 		appearance: {
 			shape: 'circle',
 			size: 20,
@@ -465,7 +459,6 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		team: 'enemy',
 		faction: 'glass',
 		experience: 100,
-		dataYield: 4,
 		controlScheme: 'tank',
 		appearance: {
 			shape: 'circle',
@@ -808,7 +801,6 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		team: 'enemy',
 		faction: 'rust',
 		experience: 220,
-		dataYield: 3,
 		appearance: {
 			shape: 'circle',
 			size: 28,
@@ -906,7 +898,6 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		team: 'enemy',
 		faction: 'crystal',
 		experience: 8,
-		dataYield: 1,
 		appearance: { shape: 'rect', size: 9, color: '#c084fc', outline: '#e9d5ff', showHpBar: true },
 		ai: {
 			kind: 'enemy',
@@ -935,7 +926,6 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		team: 'enemy',
 		faction: 'scrap',
 		experience: 150,
-		dataYield: 3,
 		controlScheme: 'tank',
 		appearance: {
 			shape: 'circle',
@@ -991,7 +981,6 @@ export const ENTITY_DEFINITIONS: Record<string, EntityDefinition> = {
 		team: 'enemy',
 		faction: 'crystal',
 		experience: 130,
-		dataYield: 4,
 		controlScheme: 'tank',
 		appearance: {
 			shape: 'circle',
