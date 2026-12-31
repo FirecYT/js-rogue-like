@@ -2,6 +2,8 @@ import Cooldown from '../../components/Cooldown';
 import type Entity from '../../entities/Entity';
 import type { Chip } from '../Chip';
 import type { StatusId } from '../../combat/Status';
+import { ticksToSeconds } from '../../combat/Status';
+import { num } from './chipText';
 
 /** Статусы, которые перегонка превращает в топливо. */
 const SIPHONABLE: StatusId[] = [
@@ -54,5 +56,15 @@ export class SiphonChip implements Chip {
 			},
 			entity
 		);
+	}
+
+	statsLines(): string[] {
+		return [
+			`Лечение: ${num(this.healPerStack)} HP за снятый стак`,
+			`Разгон: ${ticksToSeconds(
+				this.hastePerStack
+			)} за стак, максимум ${ticksToSeconds(this.maxHaste)}`,
+			'Снимает горение, заморозку, шок, кислоту, замедление и метку',
+		];
 	}
 }

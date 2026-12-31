@@ -356,7 +356,7 @@ export class AdminWindow extends Window {
 		const e = this.subject;
 		const info = new Label(
 			`${this.entityName(e)} — HP ${Math.ceil(e.getHP())}/${e.maxHP}, ` +
-			`скорость ${e.speed.toFixed(2)}, команда «${e.team}», ` +
+			`скорость ${e.speed.toFixed(2)} (база ${e.baseSpeed.toFixed(2)}), команда «${e.team}», ` +
 			`(${Math.round(e.x)}, ${Math.round(e.y)})` +
 			(e.invulnerable ? ' [неуязвима]' : ''),
 			660
@@ -374,9 +374,9 @@ export class AdminWindow extends Window {
 			() => {
 				e.maxHP += 25;
 			}));
-		layout.addChild(this.stepperRow(`Скорость: ${e.speed.toFixed(2)}`,
-			() => { e.speed = Math.max(0.2, e.speed - 0.2); },
-			() => { e.speed += 0.2; }));
+		layout.addChild(this.stepperRow(`Скорость: ${e.speed.toFixed(2)} (база ${e.baseSpeed.toFixed(2)})`,
+			() => { e.baseSpeed = Math.max(0.2, e.baseSpeed - 0.2); },
+			() => { e.baseSpeed += 0.2; }));
 
 		const flags = new HorizontalLayout();
 		flags.spacing = 6;
@@ -584,13 +584,9 @@ export class AdminWindow extends Window {
 			layout.addChild(this.stepperRow(`Множитель рывка: ×${chip.multiplier.toFixed(1)}`,
 				() => { chip.multiplier = Math.max(1.1, chip.multiplier - 0.5); },
 				() => { chip.multiplier += 0.5; }));
-			layout.addChild(this.stepperRow(`Длительность рывка: ${chip.activeCooldown.getMaximum()}`,
-				() => {
-					chip.activeCooldown.setDuration(
-						Math.max(5, chip.activeCooldown.getMaximum() - 5)
-					);
-				},
-				() => { chip.activeCooldown.setDuration(chip.activeCooldown.getMaximum() + 5); }));
+			layout.addChild(this.stepperRow(`Длительность рывка: ${chip.duration}`,
+				() => { chip.duration = Math.max(5, chip.duration - 5); },
+				() => { chip.duration += 5; }));
 		} else if (chip instanceof HealChip) {
 			layout.addChild(this.stepperRow(`Объём лечения: ${chip.amount}`,
 				() => { chip.amount = Math.max(10, chip.amount - 50); },
@@ -603,15 +599,9 @@ export class AdminWindow extends Window {
 				() => { chip.radius = Math.max(20, chip.radius - 20); },
 				() => { chip.radius += 20; }));
 		} else if (chip instanceof ShieldChip) {
-			layout.addChild(this.stepperRow(`Длительность щита: ${chip.activeCooldown.getMaximum()}`,
-				() => {
-					chip.activeCooldown.setDuration(
-						Math.max(10, chip.activeCooldown.getMaximum() - 30)
-					);
-				},
-				() => {
-					chip.activeCooldown.setDuration(chip.activeCooldown.getMaximum() + 30);
-				}));
+			layout.addChild(this.stepperRow(`Длительность щита: ${chip.duration}`,
+				() => { chip.duration = Math.max(10, chip.duration - 30); },
+				() => { chip.duration += 30; }));
 		} else if (chip instanceof TeleportChip) {
 			layout.addChild(this.stepperRow(`Дальность прыжка: ${chip.distance}`,
 				() => { chip.distance = Math.max(20, chip.distance - 50); },

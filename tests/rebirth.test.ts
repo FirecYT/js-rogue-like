@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import Player from '../src/Player';
 import { EntityWorld } from '../src/core/EntityWorld';
 import { ControlSwitchService } from '../src/services/ControlSwitchService';
-import { RebirthSystem } from '../src/systems/RebirthSystem';
+import { PassiveEffectSystem } from '../src/passives/PassiveEffectSystem';
 import { RebirthChip } from '../src/items/chips/RebirthChip';
 import type { PlayerController } from '../src/controllers/PlayerController';
 import type { IController } from '../src/controllers/Controller';
@@ -16,7 +16,7 @@ const dummyController: IController = { update: () => undefined };
  * игроком, а смерть чужого тела с чипом не угоняет управление.
  */
 describe('Перерождение', () => {
-	let system: RebirthSystem | null = null;
+	let system: PassiveEffectSystem | null = null;
 
 	afterEach(() => {
 		system?.dispose();
@@ -39,7 +39,7 @@ describe('Перерождение', () => {
 			player,
 			{} as PlayerController
 		);
-		system = new RebirthSystem(world, switchService);
+		system = new PassiveEffectSystem({ world, controlSwitch: switchService });
 		return { world, player, switchService };
 	}
 

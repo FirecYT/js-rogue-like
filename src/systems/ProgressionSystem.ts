@@ -9,7 +9,11 @@ import { LevelUpWindow } from '../ui/windows/LevelUpWindow';
 import FloatingText from '../components/FloatingText';
 import type { FloatingTextSystem } from './FloatingTextSystem';
 import type Entity from '../entities/Entity';
-import { pickLevelUpOptions } from '../content/upgrades';
+import {
+	acquiredUpgradeIds,
+	applyUpgrade,
+	pickLevelUpOptions,
+} from '../content/upgrades';
 
 /**
  * Система прогресса: получение опыта, повышение уровня, открытие LevelUpWindow.
@@ -66,9 +70,7 @@ export class ProgressionSystem implements ISystem {
 	 */
 	private addExperience(amount: number, controlled: Entity): void {
 		if (this.playerProgression.add(amount)) {
-			const acquired = new Set(
-				[...controlled.mutations].map((id) => `mutation_${id}`)
-			);
+			const acquired = acquiredUpgradeIds(controlled);
 			const options = pickLevelUpOptions(4, Math.random, acquired);
 			const lvlUpWin = new LevelUpWindow(
 				options.map((upgrade) => upgrade.label),
@@ -81,7 +83,7 @@ export class ProgressionSystem implements ISystem {
 				const upgrade = options.find(
 					(option) => option.label === choice
 				);
-				upgrade?.apply(controlled);
+				if (upgrade) applyUpgrade(controlled, upgrade.id);
 				this.screenManager.closeWindow(lvlUpWin);
 				this.floatingTextSystem.add(
 					new FloatingText(controlled.x, controlled.y, choice, 60)

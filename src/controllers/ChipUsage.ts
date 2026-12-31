@@ -45,7 +45,7 @@ export function activateDashChips(
 	}
 
 	// Последовательно: ждём, пока закончится активная фаза любого рывка.
-	if (dashes.some(({ chip }) => chip.isInUse?.())) {
+	if (dashes.some(({ chip }) => chip.isInUse?.(entity))) {
 		return [];
 	}
 	if (ready.length === 0) return [];

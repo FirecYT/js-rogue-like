@@ -1,6 +1,6 @@
 import type { Item } from '../Item';
 import type { CastState } from '../CastState';
-import type { TriggerSpec } from '../../combat/Triggers';
+import type { PassiveEffect } from '../../passives/types';
 
 /** Тег карты модификатора: показывается только в `ItemStats`. */
 export type ModifierTag =
@@ -51,8 +51,8 @@ export interface Modifier extends Item {
 	 * @param state - Накопительное состояние каста
 	 */
 	applyToCast(state: CastState): void;
-	/** Триггер боевого события (не влияет на снаряд). */
-	trigger?: TriggerSpec;
+	/** Пассивные эффекты и хуки боевых событий (не влияют на снаряд). */
+	effects?: PassiveEffect[];
 	/**
 	 * Изменяемое состояние карты для сейва: count, spread, bonus, factor
 	 * и подобные поля, которые админ-панель или лут могут поменять.

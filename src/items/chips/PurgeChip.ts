@@ -2,6 +2,7 @@ import Cooldown from '../../components/Cooldown';
 import type Entity from '../../entities/Entity';
 import type { Chip } from '../Chip';
 import type { StatusId } from '../../combat/Status';
+import { num } from './chipText';
 
 /** Все негативные статусы, которые снимает очистка. */
 const DEBUFFS: StatusId[] = [
@@ -35,5 +36,12 @@ export class PurgeChip implements Chip {
 	use(entity: Entity): void {
 		for (const id of DEBUFFS) entity.removeStatus(id);
 		entity.heal(this.healAmount);
+	}
+
+	statsLines(): string[] {
+		return [
+			'Снимает горение, заморозку, шок, кислоту и метку',
+			`Лечение: ${num(this.healAmount)} HP`,
+		];
 	}
 }

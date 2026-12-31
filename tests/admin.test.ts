@@ -32,16 +32,18 @@ describe('Настраиваемые параметры предметов', () 
 	it('DashChip: множитель по умолчанию 3 и применяется к скорости', () => {
 		const chip = new DashChip();
 		const dummy = new DummyEntity(0, 0, 10);
+		dummy.inventory.installChip(chip, 0);
+		const base = dummy.speed;
 		expect(chip.multiplier).toBe(3);
 		chip.use(dummy);
-		expect(dummy.speedMultiplier).toBeCloseTo(3);
+		expect(dummy.speed).toBeCloseTo(base * 3, 5);
 		chip.multiplier = 10;
-		// снятие текущего рывка использует применённый множитель
-		dummy.speedMultiplier = 1;
+		// повторный рывок перезапускает временный эффект с новым множителем
 		chip.use(dummy);
-		expect(dummy.speedMultiplier).toBeCloseTo(10);
-		chip.onUnequip(dummy);
-		expect(dummy.speedMultiplier).toBeCloseTo(1);
+		expect(dummy.speed).toBeCloseTo(base * 10, 5);
+		// снятие чипа из слота убирает его временный эффект
+		dummy.inventory.removeAt({ type: 'chip', index: 0 });
+		expect(dummy.speed).toBeCloseTo(base, 5);
 	});
 
 	it('HealChip: объём лечения настраивается', () => {
@@ -66,9 +68,9 @@ describe('Настраиваемые параметры предметов', () 
 
 	it('ShieldChip/TeleportChip: длительность и дальность настраиваются', () => {
 		const shield = new ShieldChip();
-		expect(shield.activeCooldown.getMaximum()).toBe(240);
-		shield.activeCooldown.setDuration(600);
-		expect(shield.activeCooldown.getMaximum()).toBe(600);
+		expect(shield.duration).toBe(240);
+		shield.duration = 600;
+		expect(shield.duration).toBe(600);
 
 		const teleport = new TeleportChip();
 		expect(teleport.distance).toBe(100);

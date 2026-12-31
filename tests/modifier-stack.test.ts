@@ -195,7 +195,7 @@ describe('Глубина модификаторов', () => {
 			.map((definition) => definition.factory())
 			.filter(isModifier);
 
-		expect(modifiers).toHaveLength(27);
+		expect(modifiers).toHaveLength(24);
 		for (const modifier of modifiers) {
 			expect(formatModifierPrice(modifier.price), modifier.id).not.toBe('');
 			expect(modifier.description, modifier.id).toContain('Цена:');

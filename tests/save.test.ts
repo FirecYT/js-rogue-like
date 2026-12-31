@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { loadSave, saveSave, type SaveData } from '../src/services/SaveService';
-import { emptyWorldState, WorldStateService } from '../src/services/WorldStateService';
+import { WorldStateService } from '../src/services/WorldStateService';
 
-/** Снимок забега версии 2 для проверки сериализации. */
+/** Снимок забега версии 3 для проверки сериализации. */
 function sampleSave(): SaveData {
 	return {
-		version: 2,
+		version: 3,
 		seed: 12345,
 		date: '2026-01-01T00:00:00.000Z',
 		controlled: {
@@ -16,6 +16,7 @@ function sampleSave(): SaveData {
 			maxHp: 80,
 			team: 'player',
 			mutations: ['regeneration', 'chitin'],
+			upgrades: { move_speed: 2, plating: 1 },
 			armor: 5,
 			speedMultiplier: 0.88,
 			inventory: {
@@ -66,19 +67,19 @@ function sampleSave(): SaveData {
 }
 
 /**
- * Сохранения: текущий формат (тело + дельты мира) переживает запись/чтение,
- * старые сейвы версии 1 мигрируют в него.
+ * Сохранения: текущий формат (тело + дельты мира) переживает запись/чтение;
+ * старые версии в активной разработке отклоняются без миграции.
  */
 describe('SaveService', () => {
 	beforeEach(() => localStorage.clear());
 
-	it('читает записанный снимок версии 2 без потерь', () => {
+	it('читает записанный снимок версии 3 без потерь', () => {
 		const save = sampleSave();
 		saveSave(1, save);
 		expect(loadSave(1)).toEqual(save);
 	});
 
-	it('мигрирует сейв версии 1 в формат с телом и миром', () => {
+	it('отклоняет сейвы старых версий без миграции', () => {
 		localStorage.setItem(
 			'jsrl.save.2',
 			JSON.stringify({
@@ -94,14 +95,12 @@ describe('SaveService', () => {
 				stats: { ticks: 3 },
 			})
 		);
+		expect(loadSave(2)).toBeNull();
 
-		const save = loadSave(2);
-		expect(save?.version).toBe(2);
-		expect(save?.controlled.definitionId).toBeNull();
-		expect(save?.controlled.x).toBe(5);
-		expect(save?.controlled.hp).toBe(900);
-		expect(save?.level).toBe(2);
-		expect(save?.world).toEqual(emptyWorldState());
+		const old = sampleSave() as unknown as Record<string, unknown>;
+		old.version = 2;
+		localStorage.setItem('jsrl.save.2', JSON.stringify(old));
+		expect(loadSave(2)).toBeNull();
 	});
 
 	it('сохраняет отключённое питание и остаток тревоги бункера', () => {

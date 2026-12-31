@@ -1,11 +1,15 @@
 import Cooldown from '../../components/Cooldown';
 import type Entity from '../../entities/Entity';
 import type { Chip } from '../Chip';
+import type { PassiveEffect } from '../../passives/types';
+import { addTimedEffect, hasTimedEffect } from '../../passives/runtime';
+import { ticksToSeconds } from '../../combat/Status';
+import { num } from './chipText';
 
 /**
- * Чип «Разгон»: на короткое время усиливает скорость и урон.
- * Множители применяются и снимаются парно (как у рывка), поэтому
- * одновременные баффы не оставляют перманентных бонусов.
+ * Чип «Разгон»: на короткое время усиливает скорость и оружие.
+ * Множители — временный эффект в рантайме: базы сущности не меняются,
+ * а по окончании фазы или снятии чипа бонусы исчезают сами.
  */
 export class OverdriveChip implements Chip {
 	id = 'overdrive';
@@ -15,65 +19,40 @@ export class OverdriveChip implements Chip {
 	cooldown = new Cooldown(900);
 	/** Множитель скорости (настраивается админ-панелью). */
 	public speedMultiplier = 1.6;
-	/** Множитель урона (настраивается админ-панелью). */
+	/** Множитель урона оружия (настраивается админ-панелью). */
 	public damageMultiplier = 1.3;
-	/** Длительность активной фазы. */
-	public activeCooldown = new Cooldown(300);
-	/** Носитель, на которого наложены множители. */
-	private boostedEntity: Entity | null = null;
+	/** Длительность активной фазы, тики (настраивается админ-панелью). */
+	public duration = 300;
+
+	/** Временный эффект активной фазы. */
+	get boostEffect(): PassiveEffect {
+		return {
+			stats: [
+				{ stat: 'speed', mode: 'mul', value: this.speedMultiplier },
+				{ stat: 'weaponDamage', mode: 'mul', value: this.damageMultiplier },
+			],
+		};
+	}
 
 	/**
 	 * Включает разгон.
 	 * @param entity - Носитель
 	 */
 	use(entity: Entity): void {
-		if (this.boostedEntity) return;
-		entity.speedMultiplier *= this.speedMultiplier;
-		if (entity.inventory.weapon) {
-			entity.inventory.weapon.damageMultiplier *= this.damageMultiplier;
-		}
-		this.boostedEntity = entity;
-		this.activeCooldown.start();
-	}
-
-	/**
-	 * Снимает множители по окончании фазы.
-	 * @param _entity - Носитель
-	 */
-	onUpdate(_entity: Entity): void {
-		if (!this.boostedEntity) return;
-		if (!this.activeCooldown.isReady()) {
-			this.activeCooldown.update();
-			return;
-		}
-		this.release();
-	}
-
-	/** Возвращает множители к исходным значениям. */
-	private release(): void {
-		const entity = this.boostedEntity;
-		if (!entity) return;
-		entity.speedMultiplier /= this.speedMultiplier;
-		if (entity.inventory.weapon) {
-			entity.inventory.weapon.damageMultiplier /= this.damageMultiplier;
-		}
-		this.boostedEntity = null;
-	}
-
-	/** Снятие чипа немедленно прекращает разгон. */
-	onUnequip(): void {
-		this.release();
+		addTimedEffect(entity, this, this.boostEffect, this.duration);
 	}
 
 	/** Активна ли фаза разгона. */
-	isInUse(): boolean {
-		return this.boostedEntity !== null;
+	isInUse(entity: Entity): boolean {
+		return hasTimedEffect(entity, this);
 	}
 
-	/** Временные множители активной фазы (для сейва). */
-	getTransientMultipliers(): { speed?: number; damage?: number } {
-		return this.boostedEntity
-			? { speed: this.speedMultiplier, damage: this.damageMultiplier }
-			: {};
+	statsLines(): string[] {
+		return [
+			`Скорость ×${num(this.speedMultiplier)}, урон ×${num(
+				this.damageMultiplier
+			)}`,
+			`Длительность: ${ticksToSeconds(this.duration)}`,
+		];
 	}
 }

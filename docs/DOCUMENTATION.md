@@ -250,7 +250,7 @@ stats, createPauseWindow, createResultsWindow`.
 | Input | 0 | — (ввод читается из Keyboard/MouseInput напрямую) |
 | Movement | 1 | MovementSystem |
 | Collision | 2 | CollisionSystem |
-| Combat | 3 | RebirthSystem |
+| Combat | 3 | StatusEffectSystem, PassiveEffectSystem |
 | Effects | 4 | EffectSystem, FloatingTextSystem |
 | Pickup | 5 | PickupSystem, InteractSystem |
 | Spawner | 6 | EnemySpawnerSystem, RegionFeatureSystem, MechanismSystem |
@@ -265,11 +265,9 @@ stats, createPauseWindow, createResultsWindow`.
 |---|---|---|
 | `MovementSystem` | Movement | `controller.update(entity, world)` для всех управляемых, `inventory.update()`, `entity.update()` (кастомная логика, например респавн манекена) |
 | `CollisionSystem` | Collision | Отталкивание solid-сущностей при пересечении хитбоксов (сущность↔сущность; тайлы — в `WorldService.tryMove`) |
-| `RebirthSystem` | Combat | Подписка на `entityDied`: при наличии чипа Rebirth у умершего управление переходит **ближайшему живому врагу** |
 | `StatusEffectSystem` | Combat | Тикает статусы: длительности, горение, цепной шок; замедление/метка/коррозия работают через геттеры `Entity` |
-| `MutationSystem` | Combat | Пассивные мутации тела управляемого: регенерация вне боя (после 2.5 с без урона) и ответный кислотный всплеск по врагам в радиусе 90 px (не чаще раза в секунду) |
+| `PassiveEffectSystem` | Combat | Пассивные эффекты (`src/passives/`): тикает время и временные эффекты, раздаёт хуки `hit/kill/weaponFired/chipUsed` по уведомлениям шины; `tick`-хуки и истечение живут здесь. Урон и `beforeDamage`/`damageTaken`/`death` ведёт `combat/DamagePipeline.ts` (`Entity.takeDamage`). Контекст: мир, `ExplosionEffect`, `ControlSwitchService`, проверка проходимости |
 | `BunkerDoorSystem` | Spawner | Гермодвери бункера (регионы с фичей `bunker`): потребитель канала `bunker_alarm` — на время тревоги закрывает внутренние проёмы комнат (`bunkerDoorGap`), после — открывает; не трогает внешние стены, арену Смотрителя и тайлы, занятые сущностями |
-| `TriggerSystem` | Combat | Слушает `entityHit/entityKilled/chipUsed/weaponFired` и исполняет `TriggerSpec` модификаторов (лечение, взрыв, статус на цель или на себя) |
 | `EffectSystem` | Effects | Контейнер эффектов: `add(effect)`, обновление по списку сущностей, создание снарядов из `weaponFired` (ProjectileSpec), `explodeOnHit`, детонация ракет (onDeath → ExplosionEffect) |
 | `FloatingTextSystem` | Effects | Всплывающие тексты (урон, опыт, названия регионов): жизненный цикл + рендер |
 | `CombatFeedbackSystem` | Effects | Искры выстрелов/попаданий (лимит 240), следы смертей (лимит 120), телеграфы атак из `attackTelegraph`, кольца окна уязвимости из `bossWindow`; рендер в мировых координатах |
@@ -427,13 +425,14 @@ totalTrades, totalPickups, bossesKilled }`.
 
 ### SaveService
 
-3 слота (`jsrl.save.1..3`), `SaveData` (version 2):
+3 слота (`jsrl.save.1..3`), `SaveData` (version 3; совместимость старых версий в активной разработке не поддерживается — `loadSave` отклоняет всё, кроме version 3):
 ```ts
-{ version: 2, seed: number, date: string /*ISO*/,
+{ version: 3, seed: number, date: string /*ISO*/,
   controlled: {
     definitionId: string|null, // null — стартовый Player, иначе вселённое тело
     x, y, hp, maxHp, team,
-    mutations?: string[], armor?: number, speedMultiplier?: number,
+    mutations?: string[], upgrades?: Record<string, number>, // флаги мутаций и счётчики апгрейдов
+    armor?: number, speedMultiplier?: number, // только базы, без эффектов
     inventory: {
       weapon: string|null, modifiers: ({ id, state? }|null)[], chips: (string|null)[],
       weaponRuntime?: { fireRate, damageMultiplier, heat, overheated, spin,
@@ -898,15 +897,16 @@ Shift → готовые чипы `dash`: **последовательно** (п
 | DetonatorModifier | `mod_detonator` | разделяет стек: карты правее — `payload` при попадании (50% урона, глубина 1) | +2 тепла; payload +50% тепла |
 | ValveModifier | `mod_valve` | `heat = 0` (обнуляет тепло карт левее) | +2 тепла |
 | EchoModifier | `mod_echo` | повторяет эффект следующей карты; N Эхо подряд = N+1 применений, цена карты в тепле платится один раз; Детонатор не копирует | +2 тепла за Эхо |
-| ThirdShotNovaModifier | `mod_third_shot_nova` | триггер `everyNthShot(3)`: взрыв 22, радиус 90 | +2 тепла |
-| KillHealModifier | `mod_kill_heal` | триггер `onKill`: +8 HP | +3 тепла |
-| ChipHealModifier | `mod_chip_heal` | триггер `onChipUse`: +4 HP | +1 тепла |
-| KillExplosionModifier | `mod_kill_explosion` | триггер `onKill`: взрыв 28 урона, радиус 100 | +3 тепла |
-| KillHasteModifier | `mod_kill_haste` | триггер `onKill`: самоналожение `haste` на 180 тиков | +2 тепла |
-| ChipNovaModifier | `mod_chip_nova` | триггер `onChipUse`: взрыв 30 урона, радиус 120 | +2 тепла |
-| FifthShotNovaModifier | `mod_fifth_shot_nova` | триггер `everyNthShot(5)`: взрыв 35 урона, радиус 140 | +2 тепла |
-| ChipHasteModifier | `mod_chip_haste` | триггер `onChipUse`: самоналожение `haste` на 150 тиков | +1 тепла |
-| ThirdShotHealModifier | `mod_third_shot_heal` | триггер `everyNthShot(3)`: +10 HP | +4 тепла |
+| ThirdShotNovaModifier | `mod_third_shot_nova` | хук `weaponFired` (каждый 3-й): взрыв 22, радиус 90 | +2 тепла |
+| KillHealModifier | `mod_kill_heal` | хук `kill`: +8 HP | +3 тепла |
+| KillExplosionModifier | `mod_kill_explosion` | хук `kill` (кулдаун 20): взрыв 28 урона, радиус 100 | +3 тепла |
+| KillHasteModifier | `mod_kill_haste` | хук `kill`: самоналожение `haste` на 180 тиков | +2 тепла |
+| FifthShotNovaModifier | `mod_fifth_shot_nova` | хук `weaponFired` (каждый 5-й): взрыв 35 урона, радиус 140 | +2 тепла |
+| ThirdShotHealModifier | `mod_third_shot_heal` | хук `weaponFired` (каждый 3-й): +10 HP | +4 тепла |
+
+Три прежних карты на использование чипа стали пассивными чипами
+(`emergency_loop`, `haste_loop`, `chip_echo`) и в каталоге модификаторов
+отсутствуют.
 
 ### Боевые статусы (`combat/Status.ts`)
 
@@ -922,17 +922,24 @@ Shift → готовые чипы `dash`: **последовательно** (п
 | `haste` | скорость ×1.18 за стак (бафф от триггеров) | 3 |
 
 `Entity.statuses`, `applyStatus/removeStatus/hasStatus/isStunned`; `StatusEffectSystem`
-тикает длительности, горение и цепной шок. `TriggerSystem` слушает `entityHit`,
-`entityKilled`, `chipUsed`, `weaponFired` и исполняет декларации `TriggerSpec`.
+тикает длительности, горение и цепной шок. `PassiveEffectSystem` слушает
+`entityHit`, `entityKilled`, `chipUsed`, `weaponFired` и запускает хуки
+`PassiveEffect` (`src/passives/`).
 
 У каждого статуса в `STATUS_DEFINITIONS` есть `description` и вывод
 `statusEffectSummary` (числовая расшифровка) / `statusTooltip` (что это, стаки,
 остаток времени). `StatusStrip` показывает ряд иконок со стаками в HUD и
 инвентаре; наведение раскрывает подсказку.
 
-### Протокол смерти (`combat/Damage.ts`, `combat/DeathCause.ts`, `combat/EntityName.ts`)
+### Протокол смерти (`combat/Damage.ts`, `combat/DamagePipeline.ts`, `combat/DeathCause.ts`, `combat/EntityName.ts`)
 
-`Entity.takeDamage(damage, info)` требует явный `DamageInfo`: канал
+`applyDamage(target, damage, info)` (через `Entity.takeDamage`) — явный
+конвейер: sanitize → `outgoingDamage` атакующего (кроме `selfDestruct`) →
+множитель статусов → `incomingDamage` защитника → `beforeDamage`-хуки →
+пересанитизация → броня (положительный урон не ниже 1, стат ≥ 0) → HP,
+`lastDamage` и события. `freeze` снимается только если прошедший до брони
+урон > 0; `damageTaken` — только при фактически снятом HP > 0. `DamageInfo`
+требует явный канал
 (`projectile`, `explosion`, `hazard`, `selfDestruct`, `debug`, `status` с
 `statusId`) и необязательного атакующего. Каждый удар после проверки
 смерти/неуязвимости обновляет `Entity.lastDamage` (`amount` после брони и
@@ -1478,14 +1485,14 @@ totalDeaths, bestRunTicks, totalTrades, totalPickups, bossesKilled }`.
 
 | Событие | Payload | Эмитент | Подписчики |
 |---|---|---|---|
-| `entityKilled` | `{ killer, victim }` | `Entity.takeDamage` (только при attacker) | ProgressionSystem, JournalService, StatsService, TriggerSystem, GameFactory (лом, репутация, фрагменты) |
-| `weaponFired` | `{ source, specs: ProjectileSpec[] }` | `Weapon.fire` | EffectSystem, TriggerSystem, CombatFeedbackSystem |
+| `entityKilled` | `{ killer, victim }` | `DamagePipeline` (только при attacker) | ProgressionSystem, JournalService, StatsService, PassiveEffectSystem, GameFactory (лом, репутация, фрагменты) |
+| `weaponFired` | `{ source, specs: ProjectileSpec[] }` | `Weapon.fire` и чипы | EffectSystem, PassiveEffectSystem, CombatFeedbackSystem |
 | `weaponRecoil` | `{ source, fromX, fromY, toX, toY, distance }` | `Weapon.fire` (после смещения отдачей) | CombatFeedbackSystem, AudioService, GameFactory (тряска камеры) |
-| `entityHit` | `{ source, target, damage }` | `Effect.applyStatuses` | TriggerSystem, CombatFeedbackSystem |
-| `entityDied` | `{ entity }` | `Entity.takeDamage` (всегда при смерти) | RebirthSystem, CombatFeedbackSystem, ChunkEntityService (память о погибших NPC) |
+| `entityHit` | `{ source, target, damage }` | `Effect.applyStatuses` | PassiveEffectSystem, CombatFeedbackSystem |
+| `entityDied` | `{ entity }` | `DamagePipeline` (всегда при смерти) | CombatFeedbackSystem, ChunkEntityService (память о погибших NPC); перерождение — `death`-хук `RebirthChip` |
 | `attackTelegraph` | `{ x, y, angle, ticks, color? }` | TurretController (замах турели/босса) | CombatFeedbackSystem |
 | `bossWindow` | `{ x, y, stage, ticks }` | TurretController (окно уязвимости босса) | CombatFeedbackSystem |
-| `chipUsed` | `{ entity, chipId }` | `Inventory.useChip` | TriggerSystem |
+| `chipUsed` | `{ entity, chipId }` | `Inventory.useChip` | PassiveEffectSystem |
 | `cutsceneStart` | `{ lines: string[] }` | Altar | CutsceneSystem |
 | `itemPicked` | `{ item, by }` | PickupSystem | JournalService, StatsService |
 | `barterCompleted` | `{ offerId, playerId }` | TradeWindow (offerId — отданный торговцу, playerId — полученный) | JournalService, StatsService |

@@ -28,13 +28,10 @@ import {
 	MarkModifier,
 	ThirdShotNovaModifier,
 	KillHealModifier,
-	ChipHealModifier,
 	KillExplosionModifier,
 	KillHasteModifier,
-	ChipNovaModifier,
 	FifthShotNovaModifier,
 	SlowModifier,
-	ChipHasteModifier,
 	ThirdShotHealModifier,
 	DetonatorModifier,
 	ValveModifier,
@@ -57,6 +54,9 @@ import { MinefieldChip } from '../../items/chips/MinefieldChip';
 import { EmergencyRepairChip } from '../../items/chips/EmergencyRepairChip';
 import { SiphonChip } from '../../items/chips/SiphonChip';
 import { BloodCircuitChip } from '../../items/chips/BloodCircuitChip';
+import { EmergencyLoopChip } from '../../items/chips/EmergencyLoopChip';
+import { HasteLoopChip } from '../../items/chips/HasteLoopChip';
+import { ChipEchoChip } from '../../items/chips/ChipEchoChip';
 
 /** Вид предмета для вкладок журнала и слотов инвентаря. */
 export type ItemKind = 'weapon' | 'modifier' | 'chip';
@@ -302,14 +302,6 @@ export const ITEM_DEFINITIONS: Record<string, ItemJournalDefinition> = {
 			'Каждое убийство возвращает немного здоровья. Вкус победы — металлический.',
 		factory: () => new KillHealModifier(),
 	},
-	mod_chip_heal: {
-		id: 'mod_chip_heal',
-		kind: 'modifier',
-		name: 'Аварийный контур',
-		description:
-			'Каждое использование чипа подлечивает носителя: конденсаторы делятся остатком.',
-		factory: () => new ChipHealModifier(),
-	},
 	mod_kill_explosion: {
 		id: 'mod_kill_explosion',
 		kind: 'modifier',
@@ -325,14 +317,6 @@ export const ITEM_DEFINITIONS: Record<string, ItemJournalDefinition> = {
 		description:
 			'Каждое убийство разгоняет носителя на несколько секунд. Чем быстрее сеешь, тем быстрее бежишь.',
 		factory: () => new KillHasteModifier(),
-	},
-	mod_chip_nova: {
-		id: 'mod_chip_nova',
-		kind: 'modifier',
-		name: 'Эхо чипа',
-		description:
-			'Каждый чип оставляет после себя импульс. Инженер, проектировавший это, считал побочный эффект функцией.',
-		factory: () => new ChipNovaModifier(),
 	},
 	mod_fifth_shot_nova: {
 		id: 'mod_fifth_shot_nova',
@@ -373,14 +357,6 @@ export const ITEM_DEFINITIONS: Record<string, ItemJournalDefinition> = {
 		description:
 			'Резонатор: повторяет следующую карту ещё раз; тепло карты платится один раз. Несколько эхо подряд складываются — каждое добавляет ещё один повтор. Детонатор не копирует.',
 		factory: () => new EchoModifier(),
-	},
-	mod_chip_haste: {
-		id: 'mod_chip_haste',
-		kind: 'modifier',
-		name: 'Разгон контура',
-		description:
-			'Каждый чип на несколько секунд разгоняет носителя. Конденсаторы не одобряют, но кто их спрашивает.',
-		factory: () => new ChipHasteModifier(),
 	},
 	mod_third_shot_heal: {
 		id: 'mod_third_shot_heal',
@@ -525,6 +501,30 @@ export const ITEM_DEFINITIONS: Record<string, ItemJournalDefinition> = {
 		description:
 			'Кровавый контур: перекачивает часть крови в усилитель урона. Платить приходится собственным здоровьем, но контур не убивает носителя — оставляет ему ровно один вдох.',
 		factory: () => new BloodCircuitChip(),
+	},
+	emergency_loop: {
+		id: 'emergency_loop',
+		kind: 'chip',
+		name: 'Аварийный контур',
+		description:
+			'Пассивный чип: использование любого другого чипа подлечивает носителя. Конденсаторы делятся остатком, пока есть чем делиться.',
+		factory: () => new EmergencyLoopChip(),
+	},
+	haste_loop: {
+		id: 'haste_loop',
+		kind: 'chip',
+		name: 'Разгон контура',
+		description:
+			'Пассивный чип: использование любого другого чипа на несколько секунд разгоняет носителя. Конденсаторы не одобряют, но кто их спрашивает.',
+		factory: () => new HasteLoopChip(),
+	},
+	chip_echo: {
+		id: 'chip_echo',
+		kind: 'chip',
+		name: 'Эхо чипа',
+		description:
+			'Пассивный чип: каждый использованный чип оставляет после себя взрыв вокруг носителя. Инженер, проектировавший это, считал побочный эффект функцией.',
+		factory: () => new ChipEchoChip(),
 	},
 };
 

@@ -6,6 +6,7 @@ import type { Modifier } from './modifiers/Modifier';
 import type { CastState, ProjectileSpec } from './CastState';
 import { MAX_CAST_COPIES } from './CastState';
 import { resolveModifierStack } from './modifiers/stack';
+import { getStat } from '../passives/stats';
 import type { StatusApplication } from '../combat/Status';
 
 /** Конечное неотрицательное число: битые значения не попадают в выстрел. */
@@ -147,7 +148,7 @@ export abstract class Weapon implements Item {
 	 * @returns Тепло от карт модификаторов за этот выстрел
 	 */
 	fire(source: Entity, angle: number): number {
-		const { specs, heat } = this.resolveShot(angle);
+		const { specs, heat } = this.resolveShot(angle, source);
 		if (specs.length > 0) {
 			eventBus.emit('weaponFired', { source, specs });
 		}
@@ -271,7 +272,10 @@ export abstract class Weapon implements Item {
 	 * @param angle - Базовый угол выстрела
 	 * @returns Спецификации снарядов и тепло от карт
 	 */
-	private resolveShot(angle: number): {
+	private resolveShot(
+		angle: number,
+		source?: Entity
+	): {
 		specs: ProjectileSpec[];
 		heat: number;
 	} {
@@ -280,7 +284,10 @@ export abstract class Weapon implements Item {
 			this.baseDamage,
 			this.innateStatuses
 		);
-		const weaponMult = this.damageMultiplier * this.chargeMultiplier();
+		const weaponMult =
+			this.damageMultiplier *
+			this.chargeMultiplier() *
+			(source ? getStat(source, 'weaponDamage') : 1);
 		const damage = safeNumber(main.damage * weaponMult);
 		const shots = Number.isFinite(this.shots) ? this.shots : 1;
 		const copies = Math.min(

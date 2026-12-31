@@ -11,6 +11,8 @@ import { MemoryCache } from '../entities/MemoryCache';
 import { LevelUpWindow } from '../ui/windows/LevelUpWindow';
 import {
 	PRICED_UPGRADES,
+	acquiredUpgradeIds,
+	applyUpgrade,
 	pickLevelUpOptions,
 	type UpgradeOption,
 } from '../content/upgrades';
@@ -157,7 +159,7 @@ export class ChoiceGateSystem implements ISystem {
 		actor: Entity
 	): void {
 		if (this.pendingCache === cache) this.pendingCache = null;
-		option.apply(actor);
+		applyUpgrade(actor, option.id);
 		this.entityWorld.remove(cache);
 		this.floatingTextSystem.add(
 			new FloatingText(actor.x, actor.y - 24, option.label, 120)
@@ -233,9 +235,7 @@ export class ChoiceGateSystem implements ISystem {
 	 */
 	private openCache(cache: MemoryCache, actor: Entity): void {
 		if (actor !== this.getControlled()) return;
-		const acquired = new Set(
-			[...actor.mutations].map((id) => `mutation_${id}`)
-		);
+		const acquired = acquiredUpgradeIds(actor);
 		const options = pickLevelUpOptions(
 			3,
 			Math.random,

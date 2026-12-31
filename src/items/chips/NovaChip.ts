@@ -2,6 +2,7 @@ import Cooldown from '../../components/Cooldown';
 import type Entity from '../../entities/Entity';
 import { Chip } from '../Chip';
 import { eventBus } from '../../events/EventBus';
+import { num } from './chipText';
 
 /** Урон импульсной волны. */
 const NOVA_DAMAGE = 40;
@@ -45,5 +46,9 @@ export class NovaChip implements Chip {
 				},
 			],
 		});
+	}
+
+	statsLines(): string[] {
+		return [`Урон: ${num(this.damage)}`, `Радиус: ${num(this.radius)}`];
 	}
 }

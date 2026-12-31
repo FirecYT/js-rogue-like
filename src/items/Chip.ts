@@ -1,5 +1,6 @@
 import Entity from '../entities/Entity';
 import type { WorldService } from '../services/WorldService';
+import type { PassiveEffect } from '../passives/types';
 import { Item } from './Item';
 
 /** Контекст применения чипа: прицел и мир (для проверки точки приземления). */
@@ -11,7 +12,9 @@ export interface ChipUseContext {
 }
 
 /**
- * Чип: активная способность с use и опциональным onUpdate (например, даш).
+ * Чип: активная способность с use или пассивный эффект в слоте.
+ * Временные баффы активных чипов живут в рантайме пассивных эффектов
+ * и исчезают вместе с чипом или по истечении срока.
  */
 export interface Chip extends Item {
 	type: 'chip';
@@ -19,12 +22,12 @@ export interface Chip extends Item {
 	isActive: boolean;
 	/** Использование способности */
 	use?(entity: Entity, context?: ChipUseContext): void;
-	/** Вызывается каждый кадр при экипировке (например, для даша — изменение скорости) */
-	onUpdate?(entity: Entity): void;
-	/** Активен ли эффект прямо сейчас (для последовательной цепочки чипов). */
-	isInUse?(): boolean;
-	/** Временные множители активной фазы (для сейва и снятия перед загрузкой). */
-	getTransientMultipliers?(): { speed?: number; damage?: number };
+	/** Пассивные эффекты чипа (срабатывают всегда, пока чип в слоте). */
+	effects?: PassiveEffect[];
+	/** Активен ли временный эффект прямо сейчас (для цепочки чипов). */
+	isInUse?(entity: Entity): boolean;
+	/** Технические строки для ItemStats (числа и длительности). */
+	statsLines?(): string[];
 }
 
 /**

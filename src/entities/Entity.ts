@@ -1,13 +1,12 @@
 import GameObject from '../components/GameObject';
 import { Inventory } from '../components/Inventory';
-import { eventBus } from '../events/EventBus';
 import type { Team } from '../types/Team';
 import type { FactionId } from '../content/factions';
 import type { DamageInfo, DamageRecord } from '../combat/Damage';
-import { getSimTick } from '../core/SimClock';
+import { applyDamage } from '../combat/DamagePipeline';
+import { getStat } from '../passives/stats';
 import {
 	applyStatus as applyStatusTo,
-	statusDamageTakenFactor,
 	statusSpeedFactor,
 	type StatusApplication,
 	type StatusId,
@@ -34,13 +33,21 @@ export default abstract class Entity extends GameObject {
 	/** Мутации тела, полученные при повышении уровня (id из content/mutations). */
 	public readonly mutations = new Set<string>();
 
-	/** Эффективная скорость = базовая × множитель × статусы. */
+	/** Полученные апгрейды уровня: id → число получений (эффекты считаются на лету). */
+	public readonly upgrades = new Map<string, number>();
+
+	/** Базовая скорость без множителей и эффектов. */
+	get baseSpeed(): number {
+		return this.baseSpeedValue;
+	}
+
+	set baseSpeed(value: number) {
+		this.baseSpeedValue = value;
+	}
+
+	/** Эффективная скорость = база × эффекты × статусы. */
 	get speed(): number {
-		return (
-			this.baseSpeedValue *
-			this.speedMultiplier *
-			statusSpeedFactor(this.statuses)
-		);
+		return getStat(this, 'speed') * statusSpeedFactor(this.statuses);
 	}
 
 	set speed(value: number) {
@@ -101,76 +108,15 @@ export default abstract class Entity extends GameObject {
 	 * @param info - Канал урона и необязательный атакующий
 	 */
 	takeDamage(damage: number, info: DamageInfo): void {
-		if (this.isDead() || this.invulnerable) return;
-		const attacker = info.attacker ?? null;
-		if (attacker) this.lastAttacker = attacker;
-		const nonFinite = !Number.isFinite(damage);
-		const safeDamage = Entity.normalizeDamage(damage);
-		// Лёд разбивается от попадания: заморозка снимается до расчёта урона.
-		if (safeDamage > 0 && this.statuses.has('freeze')) {
-			this.statuses.delete('freeze');
-		}
-		const scaled = safeDamage * statusDamageTakenFactor(this.statuses);
-		// Броня гасит каждое попадание, но не может свести урон к нулю.
-		const mitigated =
-			safeDamage > 0 ? Math.max(1, scaled - this.armor) : 0;
-		if (safeDamage > 0) {
-			this.hp -= mitigated;
-			this.lastDamage = Entity.createDamageRecord(
-				mitigated,
-				attacker,
-				info
-			);
-			eventBus.emit('entityDamaged', {
-				entity: this,
-				damage: mitigated,
-				attacker: attacker ?? undefined,
-			});
-		} else if (nonFinite) {
-			// NaN/-Infinity не меняют HP, но причину фиксируем: смерть не без правила.
-			this.lastDamage = Entity.createDamageRecord(0, attacker, info);
-		}
-		if (this.hp <= 0) {
-			if (attacker) {
-				eventBus.emit('entityKilled', {
-					killer: attacker,
-					victim: this,
-				});
-			}
-			eventBus.emit('entityDied', { entity: this });
-		}
+		applyDamage(this, damage, info);
 	}
 
 	/**
-	 * Приводит урон к конечному неотрицательному числу до расчёта брони.
-	 * NaN и -Infinity дают 0, +Infinity — конечный смертельный удар.
-	 * @param damage - Сырое значение урона
+	 * Снимает с HP урон, прошедший броню (шаг конвейера урона).
+	 * @param amount - Урон после брони
 	 */
-	private static normalizeDamage(damage: number): number {
-		if (Number.isNaN(damage) || damage === -Infinity) return 0;
-		if (damage === Infinity) return Number.MAX_SAFE_INTEGER;
-		return Math.max(0, damage);
-	}
-
-	/**
-	 * Собирает запись последнего урона с текущим тиком симуляции.
-	 * @param amount - Фактический урон после брони и множителей
-	 * @param attacker - Атакующий или null
-	 * @param info - Исходный канал урона
-	 */
-	private static createDamageRecord(
-		amount: number,
-		attacker: Entity | null,
-		info: DamageInfo
-	): DamageRecord {
-		const record: DamageRecord = {
-			amount,
-			attacker,
-			kind: info.kind,
-			tick: getSimTick(),
-		};
-		if (info.kind === 'status') record.statusId = info.statusId;
-		return record;
+	applyMitigatedDamage(amount: number): void {
+		this.hp -= amount;
 	}
 
 	/**

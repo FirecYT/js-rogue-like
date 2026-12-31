@@ -2,6 +2,7 @@ import Cooldown from '../../components/Cooldown';
 import type Entity from '../../entities/Entity';
 import type { Chip, ChipUseContext } from '../Chip';
 import { eventBus } from '../../events/EventBus';
+import { num } from './chipText';
 
 /**
  * Чип «Граната»: запускает снаряд к точке прицеливания, который детонирует
@@ -45,5 +46,9 @@ export class GrenadeChip implements Chip {
 				},
 			],
 		});
+	}
+
+	statsLines(): string[] {
+		return [`Урон: ${num(this.damage)}`, `Радиус: ${num(this.radius)}`];
 	}
 }

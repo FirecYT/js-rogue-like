@@ -6,19 +6,19 @@ import {
 	KillHealModifier,
 	KillHasteModifier,
 	KillExplosionModifier,
-	ChipNovaModifier,
 	FifthShotNovaModifier,
 } from '../src/items/modifiers/catalog';
-import { TriggerSystem } from '../src/systems/TriggerSystem';
+import { ChipEchoChip } from '../src/items/chips/ChipEchoChip';
+import { PassiveEffectSystem } from '../src/passives/PassiveEffectSystem';
 import type { Modifier } from '../src/items/modifiers/Modifier';
 import { eventBus } from '../src/events/EventBus';
 
 /**
- * Триггеры предметов: выстрелы, убийства и попадания запускают эффекты
- * модификаторов, не меняя полёт снаряда.
+ * Триггеры предметов: выстрелы, убийства и использование чипа запускают
+ * эффекты пассивных модификаторов и чипов, не меняя полёт снаряда.
  */
 describe('Триггеры модификаторов', () => {
-	let system: TriggerSystem | null = null;
+	let system: PassiveEffectSystem | null = null;
 
 	afterEach(() => {
 		system?.dispose();
@@ -36,8 +36,10 @@ describe('Триггеры модификаторов', () => {
 
 	it('каждый третий выстрел вызывает импульс', () => {
 		const explosions: number[] = [];
-		system = new TriggerSystem((_x, _y, _source, damage) => {
-			explosions.push(damage);
+		system = new PassiveEffectSystem({
+			spawnExplosion: (_x, _y, _source, damage) => {
+				explosions.push(damage);
+			},
 		});
 		const player = withWeapon(new ThirdShotNovaModifier());
 
@@ -50,7 +52,7 @@ describe('Триггеры модификаторов', () => {
 	});
 
 	it('убийство лечит носителя', () => {
-		system = new TriggerSystem(() => {});
+		system = new PassiveEffectSystem({});
 		const player = withWeapon(new KillHealModifier());
 		player.takeDamage(50, { kind: 'projectile' });
 		const before = player.getHP();
@@ -62,7 +64,7 @@ describe('Триггеры модификаторов', () => {
 	});
 
 	it('убийство разгоняет носителя', () => {
-		system = new TriggerSystem(() => {});
+		system = new PassiveEffectSystem({});
 		const player = withWeapon(new KillHasteModifier());
 		const victim = new Player(100, 0);
 
@@ -74,8 +76,10 @@ describe('Триггеры модификаторов', () => {
 
 	it('убийство детонирует', () => {
 		const explosions: number[] = [];
-		system = new TriggerSystem((_x, _y, _source, damage) => {
-			explosions.push(damage);
+		system = new PassiveEffectSystem({
+			spawnExplosion: (_x, _y, _source, damage) => {
+				explosions.push(damage);
+			},
 		});
 		const player = withWeapon(new KillExplosionModifier());
 		const victim = new Player(100, 0);
@@ -87,10 +91,13 @@ describe('Триггеры модификаторов', () => {
 
 	it('чип оставляет импульс', () => {
 		const explosions: number[] = [];
-		system = new TriggerSystem((_x, _y, _source, damage) => {
-			explosions.push(damage);
+		system = new PassiveEffectSystem({
+			spawnExplosion: (_x, _y, _source, damage) => {
+				explosions.push(damage);
+			},
 		});
-		const player = withWeapon(new ChipNovaModifier());
+		const player = new Player(0, 0);
+		player.inventory.installChip(new ChipEchoChip(), 0);
 
 		eventBus.emit('chipUsed', { entity: player, chipId: 'dash' });
 
@@ -99,8 +106,10 @@ describe('Триггеры модификаторов', () => {
 
 	it('каждый пятый выстрел вызывает импульс', () => {
 		const explosions: number[] = [];
-		system = new TriggerSystem((_x, _y, _source, damage) => {
-			explosions.push(damage);
+		system = new PassiveEffectSystem({
+			spawnExplosion: (_x, _y, _source, damage) => {
+				explosions.push(damage);
+			},
 		});
 		const player = withWeapon(new FifthShotNovaModifier());
 

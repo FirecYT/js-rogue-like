@@ -2,7 +2,6 @@ import type { RunStats } from './StatsService';
 import type { Team } from '../types/Team';
 import type { WeaponRuntime } from '../items/Weapon';
 import {
-	emptyWorldState,
 	type WorldStateSnapshot,
 } from './WorldStateService';
 import type {
@@ -53,9 +52,11 @@ export interface SavedBody {
 	hp: number;
 	maxHp: number;
 	team: Team;
-	/** Мутации тела: применяются к статам один раз, в сейве — только флаги. */
+	/** Мутации тела: флаги, пассивная часть считается на лету из effects. */
 	mutations?: string[];
-	/** Броня и скорость с учётом мутаций и улучшений уровня. */
+	/** Полученные апгрейды уровня: id → число получений (эффекты на лету). */
+	upgrades?: Record<string, number>;
+	/** Броня и множитель скорости (только базы, без эффектов). */
 	armor?: number;
 	speedMultiplier?: number;
 	inventory: SavedInventory;
@@ -75,7 +76,7 @@ export interface SavedDrop {
 
 /** Снимок забега в слоте сохранения. */
 export interface SaveData {
-	version: 2;
+	version: 3;
 	/** Seed забега (мир детерминированно воссоздаётся). */
 	seed: number;
 	/** Момент сохранения (ISO) для списка слотов. */
@@ -148,7 +149,8 @@ export function saveSave(slot: number, data: SaveData): void {
 
 /**
  * Читает сохранение слота (null, если слот пуст или повреждён).
- * Старые сейвы версии 1 мигрируют в текущий формат.
+ * Совместимость сейвов в активной разработке не поддерживается:
+ * принимается только текущая версия формата.
  * @param slot - Номер слота (1..3)
  * @returns Снимок забега или null
  */
@@ -158,9 +160,8 @@ export function loadSave(slot: number): SaveData | null {
 		if (!raw) return null;
 		const parsed: unknown = JSON.parse(raw);
 		if (!isRecord(parsed)) return null;
-		if (parsed.version === 1) return migrateV1(parsed);
-		if (parsed.version !== 2) return null;
-		return validateV2(parsed);
+		if (parsed.version !== 3) return null;
+		return validateV3(parsed);
 	} catch {
 		return null;
 	}
@@ -303,6 +304,17 @@ function readMutations(value: unknown): string[] {
 	return Array.isArray(value)
 		? value.filter((id): id is string => typeof id === 'string')
 		: [];
+}
+
+/** Читает счётчики полученных апгрейдов: id → положительное целое. */
+function readUpgrades(value: unknown): Record<string, number> {
+	const result: Record<string, number> = {};
+	if (!isRecord(value)) return result;
+	for (const [id, count] of Object.entries(value)) {
+		const parsed = readCount(count);
+		if (id.length > 0 && parsed > 0) result[id] = parsed;
+	}
+	return result;
 }
 
 /** Читает лежащие в мире предметы, отбрасывая битые записи. */
@@ -474,41 +486,8 @@ function readTeam(value: unknown): Team {
 	return value === 'enemy' || value === 'neutral' ? value : 'player';
 }
 
-/**
- * Мигрирует сейв версии 1 (только стартовый игрок, без дельт мира).
- * @param data - Разобранный старый сейв
- */
-function migrateV1(data: Record<string, unknown>): SaveData | null {
-	if (!isNumber(data.seed)) return null;
-	const player = isRecord(data.player) ? data.player : null;
-	if (!player || !isNumber(player.x) || !isNumber(player.y)) return null;
-	return {
-		version: 2,
-		seed: data.seed,
-		date: typeof data.date === 'string' ? data.date : new Date().toISOString(),
-		controlled: {
-			definitionId: null,
-			x: player.x,
-			y: player.y,
-			hp: isNumber(player.hp) ? player.hp : 1000,
-			maxHp: 1000,
-			team: 'player',
-			mutations: [],
-			inventory: readInventory(data.inventory),
-		},
-		level: isNumber(player.level) ? player.level : 1,
-		experience: isNumber(player.experience) ? player.experience : 0,
-		scrap: 0,
-		upgrades: 0,
-		reputation: 0,
-		world: emptyWorldState(),
-		drops: [],
-		stats: readStats(data.stats),
-	};
-}
-
-/** Проверяет и нормализует сейв версии 2. */
-function validateV2(data: Record<string, unknown>): SaveData | null {
+/** Проверяет и нормализует сейв текущей версии (3). */
+function validateV3(data: Record<string, unknown>): SaveData | null {
 	if (!isNumber(data.seed)) return null;
 		const controlled = isRecord(data.controlled) ? data.controlled : null;
 	if (
@@ -529,7 +508,7 @@ function validateV2(data: Record<string, unknown>): SaveData | null {
 			: 1000;
 	const chunks = readChunks(data.chunks);
 	return {
-		version: 2,
+		version: 3,
 		seed: data.seed,
 		date: typeof data.date === 'string' ? data.date : new Date().toISOString(),
 		controlled: {
@@ -540,6 +519,7 @@ function validateV2(data: Record<string, unknown>): SaveData | null {
 			maxHp,
 			team: readTeam(controlled.team),
 			mutations: readMutations(controlled.mutations),
+			upgrades: readUpgrades(controlled.upgrades),
 			armor: isNumber(controlled.armor)
 				? Math.max(0, controlled.armor)
 				: undefined,

@@ -1,6 +1,7 @@
 import Cooldown from '../../components/Cooldown';
 import type Entity from '../../entities/Entity';
 import type { Chip } from '../Chip';
+import { ticksToSeconds } from '../../combat/Status';
 
 /**
  * Чип «Адреналин»: разгон и сброс замедления. Не лечит и не даёт брони —
@@ -26,5 +27,12 @@ export class AdrenalineChip implements Chip {
 			{ id: 'haste', duration: this.duration, power: 1 },
 			entity
 		);
+	}
+
+	statsLines(): string[] {
+		return [
+			`Длительность: ${ticksToSeconds(this.duration)}`,
+			'Снимает замедление',
+		];
 	}
 }

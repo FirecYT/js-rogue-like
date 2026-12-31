@@ -2,6 +2,7 @@ import Cooldown from '../../components/Cooldown';
 import type Entity from '../../entities/Entity';
 import type { Chip, ChipUseContext } from '../Chip';
 import { eventBus } from '../../events/EventBus';
+import { num } from './chipText';
 
 /**
  * Чип «Фазовый разрыв»: переносит носителя к прицелу и оставляет в точке
@@ -57,5 +58,12 @@ export class PhaseNovaChip implements Chip {
 				},
 			],
 		});
+	}
+
+	statsLines(): string[] {
+		return [
+			`Дистанция: ${num(this.distance)}`,
+			`Урон: ${num(this.damage)}, радиус ${num(this.radius)}`,
+		];
 	}
 }

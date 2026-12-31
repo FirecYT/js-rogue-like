@@ -1,17 +1,18 @@
 import Cooldown from '../../components/Cooldown';
-import Entity from '../../entities/Entity';
-import { Chip } from '../Chip';
+import type Entity from '../../entities/Entity';
+import type { Chip } from '../Chip';
+import type { PassiveEffect } from '../../passives/types';
+import { addTimedEffect, hasTimedEffect } from '../../passives/runtime';
+import { ticksToSeconds } from '../../combat/Status';
+import { num } from './chipText';
 
-/**
- * Множитель скорости при активном рывке (по умолчанию).
- */
+/** Множитель скорости при активном рывке (по умолчанию). */
 const DASH_SPEED_MULTIPLIER = 3;
 
 /**
  * Чип «Рывок»: при использовании временно умножает скорость сущности.
- * Умножение и снятие множителя попарны (use → onUpdate по окончании фазы),
- * поэтому одновременное использование нескольких чипов корректно
- * компонуется и не оставляет перманентного ускорения.
+ * Множитель — временный эффект в рантайме пассивных эффектов: он не
+ * мутирует базу и исчезает по таймеру или вместе с чипом.
  */
 export class DashChip implements Chip {
 	id = 'dash';
@@ -21,55 +22,35 @@ export class DashChip implements Chip {
 	cooldown = new Cooldown(60);
 	/** Множитель скорости рывка (настраивается админ-панелью полигона). */
 	public multiplier = DASH_SPEED_MULTIPLIER;
-	/** Таймер активной фазы рывка. */
-	public activeCooldown = new Cooldown(30);
-	/** Применён ли множитель (для парного снятия). */
-	private boostedEntity: Entity | null = null;
+	/** Длительность активной фазы, тики (настраивается админ-панелью). */
+	public duration = 30;
 
-	/**
-	 * Завершает активную фазу: снимает множитель сущности.
-	 * @param entity - Сущность
-	 */
-	onUpdate(_entity: Entity): void {
-		if (this.boostedEntity && this.activeCooldown.isReady()) {
-			this.boostedEntity.speedMultiplier /= this.multiplier;
-			this.boostedEntity = null;
-		}
-		this.activeCooldown.update();
+	/** Временный эффект активной фазы (читает текущий множитель). */
+	get boostEffect(): PassiveEffect {
+		return {
+			stats: [{ stat: 'speed', mode: 'mul', value: this.multiplier }],
+		};
 	}
 
 	/**
-	 * Запускает рывок: умножает скорость сущности до конца активной фазы.
+	 * Запускает рывок: добавляет временный множитель скорости.
 	 * @param entity - Сущность
 	 */
 	use(entity: Entity): void {
-		this.cooldown?.start();
-		this.activeCooldown.start();
-		entity.speedMultiplier *= this.multiplier;
-		this.boostedEntity = entity;
+		addTimedEffect(entity, this, this.boostEffect, this.duration);
 	}
 
 	/**
 	 * Идёт ли активная фаза рывка (для последовательного запуска чипов).
-	 * @returns true, пока множитель скорости ещё действует
+	 * @param entity - Носитель
 	 */
-	isInUse(): boolean {
-		return !this.activeCooldown.isReady();
+	isInUse(entity: Entity): boolean {
+		return hasTimedEffect(entity, this);
 	}
 
-	/** Множитель скорости активной фазы (для сейва). */
-	getTransientMultipliers(): { speed?: number } {
-		return this.boostedEntity ? { speed: this.multiplier } : {};
-	}
-
-	/**
-	 * Снятие чипа: незамедлительно снимает множитель, если рывок активен.
-	 * @param entity - Сущность
-	 */
-	onUnequip(_entity: Entity): void {
-		if (this.boostedEntity) {
-			this.boostedEntity.speedMultiplier /= this.multiplier;
-			this.boostedEntity = null;
-		}
+	statsLines(): string[] {
+		return [
+			`Скорость ×${num(this.multiplier)} на ${ticksToSeconds(this.duration)}`,
+		];
 	}
 }

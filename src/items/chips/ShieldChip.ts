@@ -1,11 +1,14 @@
 import Cooldown from '../../components/Cooldown';
 import type Entity from '../../entities/Entity';
-import { Chip } from '../Chip';
+import type { Chip } from '../Chip';
+import type { PassiveEffect } from '../../passives/types';
+import { addTimedEffect, hasTimedEffect } from '../../passives/runtime';
+import { cancelDamage } from '../../passives/actions';
+import { ticksToSeconds } from '../../combat/Status';
 
 /**
- * Чип «Щит»: на короткую фазу носитель полностью неуязвим.
- * Установка и снятие флага парные (use → onUpdate/onUnequip), как у рывка:
- * чип не оставляет постоянного состояния даже при снятии mid-фазы.
+ * Чип «Щит»: на короткую фазу носитель не получает урон. Отмена урона —
+ * временный beforeDamage-хук в рантайме; база и флаг неуязвимости не трогаются.
  */
 export class ShieldChip implements Chip {
 	id = 'shield';
@@ -13,39 +16,30 @@ export class ShieldChip implements Chip {
 	type = 'chip' as const;
 	isActive = true;
 	cooldown = new Cooldown(1200);
-	/** Таймер активной фазы неуязвимости. */
-	public activeCooldown = new Cooldown(240);
-	/** Сущность, которой чип установил неуязвимость (для парного снятия). */
-	private shielded: Entity | null = null;
+	/** Длительность активной фазы, тики (настраивается админ-панелью). */
+	public duration = 240;
 
-	/**
-	 * Завершает активную фазу: снимает неуязвимость по таймеру.
-	 */
-	onUpdate(): void {
-		if (this.shielded && this.activeCooldown.isReady()) {
-			this.shielded.invulnerable = false;
-			this.shielded = null;
-		}
-		this.activeCooldown.update();
+	/** Временный эффект щита: отменяет входящий урон. */
+	get boostEffect(): PassiveEffect {
+		return {
+			hooks: [{ event: 'beforeDamage', action: cancelDamage() }],
+		};
 	}
 
 	/**
-	 * Включает щит: неуязвимость до конца активной фазы.
+	 * Включает щит на время фазы.
 	 * @param entity - Носитель чипа
 	 */
 	use(entity: Entity): void {
-		this.activeCooldown.start();
-		entity.invulnerable = true;
-		this.shielded = entity;
+		addTimedEffect(entity, this, this.boostEffect, this.duration);
 	}
 
-	/**
-	 * Снятие чипа: незамедлительно убирает неуязвимость, если фаза активна.
-	 */
-	onUnequip(): void {
-		if (this.shielded) {
-			this.shielded.invulnerable = false;
-			this.shielded = null;
-		}
+	/** Активна ли фаза щита. */
+	isInUse(entity: Entity): boolean {
+		return hasTimedEffect(entity, this);
+	}
+
+	statsLines(): string[] {
+		return [`Неуязвимость: ${ticksToSeconds(this.duration)}`];
 	}
 }

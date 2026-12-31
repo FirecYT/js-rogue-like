@@ -1,6 +1,7 @@
 import Cooldown from '../../components/Cooldown';
 import type Entity from '../../entities/Entity';
 import type { Chip } from '../Chip';
+import { num } from './chipText';
 
 /**
  * Чип «Аварийный ремонт»: латает серьёзные повреждения, но прожигает
@@ -27,5 +28,12 @@ export class EmergencyRepairChip implements Chip {
 			{ id: 'burn', duration: this.burnDuration, power: 1 },
 			entity
 		);
+	}
+
+	statsLines(): string[] {
+		return [
+			`Лечение: ${num(this.healAmount)} HP`,
+			`Затем горение ${(this.burnDuration / 60).toFixed(1)} с`,
+		];
 	}
 }

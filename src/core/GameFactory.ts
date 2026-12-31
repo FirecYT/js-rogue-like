@@ -71,7 +71,6 @@ import type { InputAction } from '../input/InputAction';
 import { restoreModifier } from '../items/modifiers/restore';
 import type { Chip } from '../items/Chip';
 import { isWeapon } from '../items/Weapon';
-import { collectTransientFactors } from '../items/transient';
 import type Entity from '../entities/Entity';
 import { PickupItem } from '../entities/PickupItem';
 import { createPickupFromItem } from '../utils';
@@ -154,12 +153,10 @@ export interface GameDebugHooks {
 	/** Управление временем песочницы (пауза, шаг, ускорение). */
 	timeControl?: TimeControlService;
 }
-import { RebirthSystem } from '../systems/RebirthSystem';
 import { StatusEffectSystem } from '../systems/StatusEffectSystem';
-import { MutationSystem } from '../systems/MutationSystem';
 import { BunkerDoorSystem } from '../systems/BunkerDoorSystem';
 import { BUNKER_ALARM_CHANNEL } from '../entities/BunkerAlarm';
-import { TriggerSystem } from '../systems/TriggerSystem';
+import { PassiveEffectSystem } from '../passives/PassiveEffectSystem';
 import { ExplosionEffect } from '../effects/ExplosionEffect';
 import { PlayerProgression } from '../systems/PlayerProgression';
 import { ScreenManager } from '../ui/ScreenManager';
@@ -428,9 +425,7 @@ export class GameFactory {
 
 		systemManager.register(new MovementSystem(entityWorld, worldService));
 		systemManager.register(new CollisionSystem(entityWorld, worldService));
-		systemManager.register(new RebirthSystem(entityWorld, controlSwitch));
 		systemManager.register(new StatusEffectSystem(entityWorld));
-		systemManager.register(new MutationSystem(entityWorld, getControlled));
 		const mechanismSystem = new MechanismSystem(entityWorld);
 		systemManager.register(mechanismSystem);
 		systemManager.register(
@@ -464,10 +459,15 @@ export class GameFactory {
 		);
 		systemManager.register(effectSystem);
 		systemManager.register(
-			new TriggerSystem((x, y, source, damage, radius) => {
-				effectSystem.add(
-					new ExplosionEffect(x, y, source, damage, radius)
-				);
+			new PassiveEffectSystem({
+				world: entityWorld,
+				controlSwitch,
+				spawnExplosion: (x, y, source, damage, radius) => {
+					effectSystem.add(
+						new ExplosionEffect(x, y, source, damage, radius)
+					);
+				},
+				isPassable: (x, y) => worldService.isPassable(x, y),
 			})
 		);
 		systemManager.register(new CleanupSystem(entityWorld, getControlled));
@@ -950,16 +950,10 @@ export class GameFactory {
 			const body = getControlled();
 			const definition = (body as { definition?: { id: string } })
 				.definition;
-			const transient = GameFactory.transientFactors(body);
 			const weapon = body.inventory.weapon;
 			const weaponRuntime = weapon?.snapshotRuntime();
-			// Активные Dash/Overdrive/BloodCircuit не сохраняем как постоянные:
-			// после загрузки их таймеров нет, поэтому вычитаем множители.
-			if (weaponRuntime && transient.damage !== 1) {
-				weaponRuntime.damageMultiplier /= transient.damage;
-			}
 			return {
-				version: 2,
+				version: 3,
 				seed: runSeed,
 				date: new Date().toISOString(),
 				controlled: {
@@ -970,8 +964,9 @@ export class GameFactory {
 					maxHp: body.maxHP,
 					team: body.team,
 					mutations: [...body.mutations],
+					upgrades: Object.fromEntries(body.upgrades),
 					armor: body.armor,
-					speedMultiplier: body.speedMultiplier / transient.speed,
+					speedMultiplier: body.speedMultiplier,
 					inventory: {
 						weapon: weapon?.id ?? null,
 						modifiers: (weapon?.modifierSlots ?? []).map(
@@ -1152,27 +1147,20 @@ export class GameFactory {
 	}
 
 	/**
-	 * Суммирует временные множители активных чипов, чтобы не записать их в
-	 * сейв как постоянные. Сами чипы продолжают работать в текущей сессии.
-	 * @param body - Управляемое тело
-	 */
-	private static transientFactors(body: Entity): {
-		speed: number;
-		damage: number;
-	} {
-		return collectTransientFactors(body.inventory.chips);
-	}
-
-	/**
-	 * Возвращает телу постоянные бонусы, которые не выводятся из инвентаря:
-	 * мутации, броню и скорость. Сами мутации уже вложены в сохранённые
-	 * maxHP/armor/speed, поэтому здесь только флаги и итоговые статы.
+	 * Возвращает телу флаги мутаций, счётчики апгрейдов и базы брони/скорости.
+	 * Пассивные эффекты мутаций, апгрейдов и чипов считаются на лету из этих
+	 * наборов, поэтому `apply` повторно не вызывается.
 	 * @param target - Восстановленное тело
 	 * @param body - Снимок тела из сейва
 	 */
 	private static restoreBodyRuntime(target: Entity, body: SavedBody): void {
 		target.mutations.clear();
 		for (const id of body.mutations ?? []) target.mutations.add(id);
+		target.upgrades.clear();
+		for (const [id, count] of Object.entries(body.upgrades ?? {})) {
+			const safe = Math.max(0, Math.floor(count));
+			if (id.length > 0 && safe > 0) target.upgrades.set(id, safe);
+		}
 		if (typeof body.armor === 'number' && Number.isFinite(body.armor)) {
 			target.armor = Math.max(0, body.armor);
 		}

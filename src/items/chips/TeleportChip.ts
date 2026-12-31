@@ -1,6 +1,7 @@
 import Cooldown from '../../components/Cooldown';
 import Entity from '../../entities/Entity';
 import { Chip, type ChipUseContext } from '../Chip';
+import { num } from './chipText';
 
 /**
  * Чип «Квантовый прыжок»: переносит владельца к точке прицеливания.
@@ -54,5 +55,9 @@ export class TeleportChip implements Chip {
 
 		entity.x = targetX;
 		entity.y = targetY;
+	}
+
+	statsLines(): string[] {
+		return [`Дистанция: ${num(this.distance)}`];
 	}
 }

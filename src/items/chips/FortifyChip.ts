@@ -1,10 +1,14 @@
 import Cooldown from '../../components/Cooldown';
 import type Entity from '../../entities/Entity';
 import type { Chip } from '../Chip';
+import type { PassiveEffect } from '../../passives/types';
+import { addTimedEffect, hasTimedEffect } from '../../passives/runtime';
+import { ticksToSeconds } from '../../combat/Status';
+import { num } from './chipText';
 
 /**
- * Чип «Укрепление»: временно наращивает броню носителя. Бонус снимается
- * по таймеру и при снятии чипа — броня не остаётся навсегда.
+ * Чип «Укрепление»: временно наращивает броню носителя. Бонус — временный
+ * эффект: снимается по таймеру или вместе с чипом, база брони не меняется.
  */
 export class FortifyChip implements Chip {
 	id = 'fortify';
@@ -17,21 +21,11 @@ export class FortifyChip implements Chip {
 	/** Длительность фазы, тики (настраивается админ-панелью). */
 	public duration = 300;
 
-	/** Таймер активной фазы. */
-	public activeCooldown = new Cooldown(300);
-	/** Носитель, которому выдали броню. */
-	private target: Entity | null = null;
-	/** Сколько брони добавили (для точного снятия). */
-	private applied = 0;
-
-	/** Снимает броню по таймеру. */
-	onUpdate(): void {
-		if (this.target && this.activeCooldown.isReady()) {
-			this.target.armor -= this.applied;
-			this.target = null;
-			this.applied = 0;
-		}
-		this.activeCooldown.update();
+	/** Временный эффект брони. */
+	get boostEffect(): PassiveEffect {
+		return {
+			stats: [{ stat: 'armor', mode: 'add', value: this.armorBonus }],
+		};
 	}
 
 	/**
@@ -39,22 +33,18 @@ export class FortifyChip implements Chip {
 	 * @param entity - Носитель
 	 */
 	use(entity: Entity): void {
-		if (this.target) {
-			this.target.armor -= this.applied;
-		}
-		this.activeCooldown.setDuration(this.duration);
-		this.activeCooldown.start();
-		entity.armor += this.armorBonus;
-		this.target = entity;
-		this.applied = this.armorBonus;
+		addTimedEffect(entity, this, this.boostEffect, this.duration);
 	}
 
-	/** Снятие чипа убирает незавершённый бонус. */
-	onUnequip(): void {
-		if (this.target) {
-			this.target.armor -= this.applied;
-			this.target = null;
-			this.applied = 0;
-		}
+	/** Активна ли фаза укрепления. */
+	isInUse(entity: Entity): boolean {
+		return hasTimedEffect(entity, this);
+	}
+
+	statsLines(): string[] {
+		return [
+			`Броня: +${num(this.armorBonus)}`,
+			`Длительность: ${ticksToSeconds(this.duration)}`,
+		];
 	}
 }

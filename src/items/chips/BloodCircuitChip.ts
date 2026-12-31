@@ -1,6 +1,10 @@
 import Cooldown from '../../components/Cooldown';
 import type Entity from '../../entities/Entity';
 import type { Chip } from '../Chip';
+import type { PassiveEffect } from '../../passives/types';
+import { addTimedEffect, hasTimedEffect } from '../../passives/runtime';
+import { ticksToSeconds } from '../../combat/Status';
+import { num, percent } from './chipText';
 
 /**
  * Чип «Кровавый контур»: перекачивает часть крови в боевой контур.
@@ -18,63 +22,44 @@ export class BloodCircuitChip implements Chip {
 	/** Множитель урона оружия (настраивается админ-панелью). */
 	public damageMultiplier = 1.45;
 	/** Длительность активной фазы, тики (настраивается). */
-	public activeCooldown = new Cooldown(360);
-	/** Носитель, на которого наложены множители. */
-	private boostedEntity: Entity | null = null;
+	public duration = 360;
+
+	/** Временный эффект усиления. */
+	get boostEffect(): PassiveEffect {
+		return {
+			stats: [
+				{
+					stat: 'weaponDamage',
+					mode: 'mul',
+					value: this.damageMultiplier,
+				},
+			],
+		};
+	}
 
 	/**
 	 * Платит здоровьем и усиливает оружие.
 	 * @param entity - Носитель
 	 */
 	use(entity: Entity): void {
-		if (this.boostedEntity) return;
+		if (hasTimedEffect(entity, this)) return;
 
 		const cost = Math.max(1, Math.round(entity.maxHP * this.healthCost));
 		entity.setHP(Math.max(1, entity.getHP() - cost));
-
-		if (entity.inventory.weapon) {
-			entity.inventory.weapon.damageMultiplier *=
-				this.damageMultiplier;
-		}
-		this.boostedEntity = entity;
-		this.activeCooldown.start();
-	}
-
-	/**
-	 * Снимает множитель по окончании активной фазы.
-	 */
-	onUpdate(): void {
-		if (!this.boostedEntity) return;
-		if (!this.activeCooldown.isReady()) {
-			this.activeCooldown.update();
-			return;
-		}
-		this.release();
-	}
-
-	/** Возвращает множитель урона к исходному. */
-	private release(): void {
-		const entity = this.boostedEntity;
-		if (!entity) return;
-		if (entity.inventory.weapon) {
-			entity.inventory.weapon.damageMultiplier /=
-				this.damageMultiplier;
-		}
-		this.boostedEntity = null;
-	}
-
-	/** Снятие чипа немедленно прекращает усиление. */
-	onUnequip(): void {
-		this.release();
+		addTimedEffect(entity, this, this.boostEffect, this.duration);
 	}
 
 	/** Активна ли фаза усиления. */
-	isInUse(): boolean {
-		return this.boostedEntity !== null;
+	isInUse(entity: Entity): boolean {
+		return hasTimedEffect(entity, this);
 	}
 
-	/** Временный множитель урона активной фазы (для сейва). */
-	getTransientMultipliers(): { damage?: number } {
-		return this.boostedEntity ? { damage: this.damageMultiplier } : {};
+	statsLines(): string[] {
+		return [
+			`Цена: ${percent(this.healthCost)} максимального HP`,
+			`Урон: ×${num(this.damageMultiplier)}`,
+			`Длительность: ${ticksToSeconds(this.duration)}`,
+			'Не убивает носителя: оставляет минимум 1 HP',
+		];
 	}
 }

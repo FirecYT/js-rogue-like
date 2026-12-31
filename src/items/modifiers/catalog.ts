@@ -2,7 +2,12 @@ import type { Modifier, ModifierPrice, ModifierState, ModifierTag } from './Modi
 import { withModifierPrice } from './Modifier';
 import { MAX_CAST_COPIES, type CastState } from '../CastState';
 import type { StatusApplication } from '../../combat/Status';
-import type { TriggerSpec } from '../../combat/Triggers';
+import type { PassiveEffect } from '../../passives/types';
+import {
+	applySelfStatus,
+	explode,
+	heal,
+} from '../../passives/actions';
 
 /** Конечное число из сейва или текущее значение (битые данные не ломают карту). */
 function savedNumber(value: number | undefined, fallback: number): number {
@@ -141,15 +146,15 @@ export class SlowModifier extends StatusModifier {
 	}
 }
 
-/** Базовый триггерный модификатор: снаряд не меняет, слушает бой. */
-abstract class TriggerModifier implements Modifier {
+/** Базовый модификатор с пассивными эффектами: снаряд не меняет, слушает бой. */
+abstract class EffectModifier implements Modifier {
 	type = 'modifier' as const;
 	abstract id: string;
 	abstract name: string;
 	abstract description: string;
 	abstract tags: ModifierTag[];
 	abstract price: ModifierPrice;
-	abstract trigger: TriggerSpec;
+	abstract effects: PassiveEffect[];
 
 	applyToCast(_state: CastState): void {
 		// Триггеры не меняют полёт снаряда; их цена идёт в тепло выстрела.
@@ -157,7 +162,7 @@ abstract class TriggerModifier implements Modifier {
 }
 
 /** Каждый третий выстрел — импульс вокруг стрелка. */
-export class ThirdShotNovaModifier extends TriggerModifier {
+export class ThirdShotNovaModifier extends EffectModifier {
 	id = 'mod_third_shot_nova';
 	name = 'Третий импульс';
 	tags: ModifierTag[] = ['trigger', 'damage'];
@@ -166,17 +171,22 @@ export class ThirdShotNovaModifier extends TriggerModifier {
 		'Каждый 3-й выстрел: взрыв 22 урона, радиус 90 px вокруг стрелка.',
 		this.price
 	);
-	trigger: TriggerSpec = {
-		kind: 'everyNthShot',
-		every: 3,
-		effect: 'explosion',
-		amount: 22,
-		radius: 90,
-	};
+	effects: PassiveEffect[] = [
+		{
+			hooks: [
+				{
+					event: 'weaponFired',
+					every: 3,
+					action: explode(22, 90),
+				},
+			],
+			describe: () => ['Триггер: каждый 3-й выстрел — взрыв 22 урона, радиус 90'],
+		},
+	];
 }
 
 /** Убийство подлечивает носителя. */
-export class KillHealModifier extends TriggerModifier {
+export class KillHealModifier extends EffectModifier {
 	id = 'mod_kill_heal';
 	name = 'Пир победы';
 	tags: ModifierTag[] = ['trigger', 'support'];
@@ -185,32 +195,16 @@ export class KillHealModifier extends TriggerModifier {
 		'Каждое убийство возвращает 8 HP. Вкус победы — металлический.',
 		this.price
 	);
-	trigger: TriggerSpec = {
-		kind: 'onKill',
-		effect: 'heal',
-		amount: 8,
-	};
-}
-
-/** Использование чипа лечит. */
-export class ChipHealModifier extends TriggerModifier {
-	id = 'mod_chip_heal';
-	name = 'Аварийный контур';
-	tags: ModifierTag[] = ['trigger', 'support'];
-	price: ModifierPrice = { heat: 1 };
-	description = withModifierPrice(
-		'Каждое использование чипа лечит на 4 HP.',
-		this.price
-	);
-	trigger: TriggerSpec = {
-		kind: 'onChipUse',
-		effect: 'heal',
-		amount: 4,
-	};
+	effects: PassiveEffect[] = [
+		{
+			hooks: [{ event: 'kill', action: heal(8) }],
+			describe: () => ['Триггер: при убийстве — лечение 8 HP'],
+		},
+	];
 }
 
 /** Убийство поджигает всех рядом. */
-export class KillExplosionModifier extends TriggerModifier {
+export class KillExplosionModifier extends EffectModifier {
 	id = 'mod_kill_explosion';
 	name = 'Погребальный залп';
 	tags: ModifierTag[] = ['trigger', 'damage'];
@@ -219,17 +213,24 @@ export class KillExplosionModifier extends TriggerModifier {
 		'Убийство: взрыв 28 урона, радиус 100 px, не чаще раза в 0.33 с (20 тиков).',
 		this.price
 	);
-	trigger: TriggerSpec = {
-		kind: 'onKill',
-		effect: 'explosion',
-		amount: 28,
-		radius: 100,
-		cooldown: 20,
-	};
+	effects: PassiveEffect[] = [
+		{
+			hooks: [
+				{
+					event: 'kill',
+					cooldown: 20,
+					action: explode(28, 100),
+				},
+			],
+			describe: () => [
+				'Триггер: при убийстве — взрыв 28 урона, радиус 100, не чаще 0.3 с',
+			],
+		},
+	];
 }
 
 /** Убийство даёт короткий разгон. */
-export class KillHasteModifier extends TriggerModifier {
+export class KillHasteModifier extends EffectModifier {
 	id = 'mod_kill_haste';
 	name = 'Импульс охоты';
 	tags: ModifierTag[] = ['trigger', 'support'];
@@ -238,33 +239,25 @@ export class KillHasteModifier extends TriggerModifier {
 		'Каждое убийство даёт Разгон 3 с (180 тиков).',
 		this.price
 	);
-	trigger: TriggerSpec = {
-		kind: 'onKill',
-		effect: 'selfStatus',
-		status: { id: 'haste', duration: 180, power: 1 },
-	};
-}
-
-/** Использование чипа оставляет импульс. */
-export class ChipNovaModifier extends TriggerModifier {
-	id = 'mod_chip_nova';
-	name = 'Эхо чипа';
-	tags: ModifierTag[] = ['trigger', 'damage'];
-	price: ModifierPrice = { heat: 2 };
-	description = withModifierPrice(
-		'Каждый чип оставляет взрыв 30 урона, радиус 120 px.',
-		this.price
-	);
-	trigger: TriggerSpec = {
-		kind: 'onChipUse',
-		effect: 'explosion',
-		amount: 30,
-		radius: 120,
-	};
+	effects: PassiveEffect[] = [
+		{
+			hooks: [
+				{
+					event: 'kill',
+					action: applySelfStatus({
+						id: 'haste',
+						duration: 180,
+						power: 1,
+					}),
+				},
+			],
+			describe: () => ['Триггер: при убийстве — Разгон 3 с'],
+		},
+	];
 }
 
 /** Каждый пятый выстрел — импульс. */
-export class FifthShotNovaModifier extends TriggerModifier {
+export class FifthShotNovaModifier extends EffectModifier {
 	id = 'mod_fifth_shot_nova';
 	name = 'Пятый удар';
 	tags: ModifierTag[] = ['trigger', 'damage'];
@@ -273,34 +266,22 @@ export class FifthShotNovaModifier extends TriggerModifier {
 		'Каждый 5-й выстрел: взрыв 35 урона, радиус 140 px вокруг стрелка.',
 		this.price
 	);
-	trigger: TriggerSpec = {
-		kind: 'everyNthShot',
-		every: 5,
-		effect: 'explosion',
-		amount: 35,
-		radius: 140,
-	};
-}
-
-/** Использование чипа разгоняет носителя. */
-export class ChipHasteModifier extends TriggerModifier {
-	id = 'mod_chip_haste';
-	name = 'Разгон контура';
-	tags: ModifierTag[] = ['trigger', 'support'];
-	price: ModifierPrice = { heat: 1 };
-	description = withModifierPrice(
-		'Каждый чип даёт Разгон 2.5 с (150 тиков).',
-		this.price
-	);
-	trigger: TriggerSpec = {
-		kind: 'onChipUse',
-		effect: 'selfStatus',
-		status: { id: 'haste', duration: 150, power: 1 },
-	};
+	effects: PassiveEffect[] = [
+		{
+			hooks: [
+				{
+					event: 'weaponFired',
+					every: 5,
+					action: explode(35, 140),
+				},
+			],
+			describe: () => ['Триггер: каждый 5-й выстрел — взрыв 35 урона, радиус 140'],
+		},
+	];
 }
 
 /** Каждый третий выстрел подлечивает носителя. */
-export class ThirdShotHealModifier extends TriggerModifier {
+export class ThirdShotHealModifier extends EffectModifier {
 	id = 'mod_third_shot_heal';
 	name = 'Ровный ритм';
 	tags: ModifierTag[] = ['trigger', 'support'];
@@ -309,12 +290,18 @@ export class ThirdShotHealModifier extends TriggerModifier {
 		'Каждый 3-й выстрел возвращает 10 HP.',
 		this.price
 	);
-	trigger: TriggerSpec = {
-		kind: 'everyNthShot',
-		every: 3,
-		effect: 'heal',
-		amount: 10,
-	};
+	effects: PassiveEffect[] = [
+		{
+			hooks: [
+				{
+					event: 'weaponFired',
+					every: 3,
+					action: heal(10),
+				},
+			],
+			describe: () => ['Триггер: каждый 3-й выстрел — лечение 10 HP'],
+		},
+	];
 }
 
 /**

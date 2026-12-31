@@ -16,24 +16,7 @@ import {
 	type StatusApplication,
 	type StatusId,
 } from '../combat/Status';
-import type { TriggerSpec } from '../combat/Triggers';
-import { DashChip } from './chips/DashChip';
-import { TeleportChip } from './chips/TeleportChip';
-import { RebirthChip } from './chips/RebirthChip';
-import { HealChip } from './chips/HealChip';
-import { ShieldChip } from './chips/ShieldChip';
-import { NovaChip } from './chips/NovaChip';
-import { GrenadeChip } from './chips/GrenadeChip';
-import { OverdriveChip } from './chips/OverdriveChip';
-import { PhaseNovaChip } from './chips/PhaseNovaChip';
-import { PurgeChip } from './chips/PurgeChip';
-import { FortifyChip } from './chips/FortifyChip';
-import { AdrenalineChip } from './chips/AdrenalineChip';
-import { VolleyChip } from './chips/VolleyChip';
-import { MinefieldChip } from './chips/MinefieldChip';
-import { EmergencyRepairChip } from './chips/EmergencyRepairChip';
-import { SiphonChip } from './chips/SiphonChip';
-import { BloodCircuitChip } from './chips/BloodCircuitChip';
+import type { PassiveEffect } from '../passives/types';
 
 /** Технические строки предмета и статусы, которые он накладывает. */
 export interface ItemStatInfo {
@@ -90,46 +73,10 @@ function statusSummary(applications: StatusApplication[]): string {
 		.join(', ');
 }
 
-/** Описание триггера модификатора (срабатывает по событию, не меняет снаряд). */
-function describeTrigger(trigger: TriggerSpec): string {
-	const when: Record<TriggerSpec['kind'], string> = {
-		onHit: 'при попадании',
-		onKill: 'при убийстве',
-		onDash: 'при рывке',
-		onChipUse: 'при использовании чипа',
-		everyNthShot: `каждый ${trigger.every ?? 2}-й выстрел`,
-	};
-	let effect: string;
-	switch (trigger.effect) {
-		case 'heal':
-			effect = `лечение ${trigger.amount ?? 0} HP`;
-			break;
-		case 'explosion':
-			effect = `взрыв ${trigger.amount ?? 0} урона, радиус ${
-				trigger.radius ?? 0
-			}`;
-			break;
-		case 'applyStatus':
-			effect = trigger.status
-				? `накладывает ${STATUS_DEFINITIONS[trigger.status.id].name} на ${ticksToSeconds(
-						trigger.status.duration
-					)}`
-				: 'накладывает статус';
-			break;
-		case 'selfStatus':
-			effect = trigger.status
-				? `даёт ${STATUS_DEFINITIONS[trigger.status.id].name} на ${ticksToSeconds(
-						trigger.status.duration
-					)}`
-				: 'даёт статус';
-			break;
-		default:
-			effect = 'эффект';
-	}
-	const cooldown = trigger.cooldown
-		? `, не чаще ${ticksToSeconds(trigger.cooldown)}`
-		: '';
-	return `Триггер: ${when[trigger.kind]} — ${effect}${cooldown}`;
+/** Строки самоописания пассивных эффектов. */
+function effectLines(effects?: PassiveEffect[]): string[] {
+	if (!effects) return [];
+	return effects.flatMap((effect) => effect.describe?.() ?? []);
 }
 
 /** Русские подписи тегов карт (видны только в `ItemStats`). */
@@ -281,9 +228,7 @@ function modifierStats(modifier: Modifier): ItemStatInfo {
 	if (modifier.id === 'mod_echo') {
 		lines.push('Повторяет следующую карту; несколько Эхо складываются; тепло карты — один раз');
 	}
-	if (modifier.trigger) {
-		lines.push(describeTrigger(modifier.trigger));
-	}
+	lines.push(...effectLines(modifier.effects));
 	if (after.statuses.length > 0) {
 		lines.push(`Статусы: ${statusSummary(after.statuses)}`);
 	}
@@ -312,83 +257,13 @@ function chipStats(chip: Chip): ItemStatInfo {
 	if (chip.cooldown) {
 		lines.push(`Перезарядка: ${ticksToSeconds(chip.cooldown.getMaximum())}`);
 	}
-
-	if (chip instanceof DashChip) {
-		lines.push(
-			`Скорость ×${num(chip.multiplier)} на ${ticksToSeconds(
-				chip.activeCooldown.getMaximum()
-			)}`
-		);
-	} else if (chip instanceof TeleportChip) {
-		lines.push(`Дистанция: ${num(chip.distance)}`);
-	} else if (chip instanceof RebirthChip) {
-		lines.push('Активация: автоматически при смерти');
-		lines.push('Перенос сознания в ближайшего носителя чипа');
-	} else if (chip instanceof HealChip) {
-		lines.push(`Лечение: ${num(chip.amount)} HP`);
-	} else if (chip instanceof ShieldChip) {
-		lines.push(
-			`Неуязвимость: ${ticksToSeconds(chip.activeCooldown.getMaximum())}`
-		);
-	} else if (chip instanceof NovaChip) {
-		lines.push(`Урон: ${num(chip.damage)}`);
-		lines.push(`Радиус: ${num(chip.radius)}`);
-	} else if (chip instanceof GrenadeChip) {
-		lines.push(`Урон: ${num(chip.damage)}`);
-		lines.push(`Радиус: ${num(chip.radius)}`);
-	} else if (chip instanceof OverdriveChip) {
-		lines.push(
-			`Скорость ×${num(chip.speedMultiplier)}, урон ×${num(
-				chip.damageMultiplier
-			)}`
-		);
-		lines.push(
-			`Длительность: ${ticksToSeconds(chip.activeCooldown.getMaximum())}`
-		);
-	} else if (chip instanceof PhaseNovaChip) {
-		lines.push(`Дистанция: ${num(chip.distance)}`);
-		lines.push(`Урон: ${num(chip.damage)}, радиус ${num(chip.radius)}`);
-	} else if (chip instanceof PurgeChip) {
-		lines.push('Снимает горение, заморозку, шок, кислоту и метку');
-		lines.push(`Лечение: ${num(chip.healAmount)} HP`);
-	} else if (chip instanceof FortifyChip) {
-		lines.push(`Броня: +${num(chip.armorBonus)}`);
-		lines.push(
-			`Длительность: ${ticksToSeconds(chip.activeCooldown.getMaximum())}`
-		);
-	} else if (chip instanceof AdrenalineChip) {
-		lines.push(`Длительность: ${ticksToSeconds(chip.duration)}`);
-		lines.push('Снимает замедление');
-	} else if (chip instanceof VolleyChip) {
-		lines.push('Снарядов: 8 по кругу');
-		lines.push(`Урон: ×${num(chip.damageMult)} от оружия`);
-	} else if (chip instanceof MinefieldChip) {
-		lines.push('Мин: 4 по диагоналям');
-		lines.push(`Урон: ${num(chip.damage)}, радиус ${num(chip.radius)}`);
-	} else if (chip instanceof EmergencyRepairChip) {
-		lines.push(`Лечение: ${num(chip.healAmount)} HP`);
-		lines.push(`Затем горение ${ticksToSeconds(chip.burnDuration)}`);
-	} else if (chip instanceof SiphonChip) {
-		lines.push(`Лечение: ${num(chip.healPerStack)} HP за снятый стак`);
-		lines.push(
-			`Разгон: ${ticksToSeconds(
-				chip.hastePerStack
-			)} за стак, максимум ${ticksToSeconds(chip.maxHaste)}`
-		);
-		lines.push('Снимает горение, заморозку, шок, кислоту, замедление и метку');
-	} else if (chip instanceof BloodCircuitChip) {
-		lines.push(`Цена: ${percent(chip.healthCost)} максимального HP`);
-		lines.push(`Урон: ×${num(chip.damageMultiplier)}`);
-		lines.push(
-			`Длительность: ${ticksToSeconds(chip.activeCooldown.getMaximum())}`
-		);
-		lines.push('Не убивает носителя: оставляет минимум 1 HP');
+	if (chip.statsLines) {
+		lines.push(...chip.statsLines());
 	}
-
+	lines.push(...effectLines(chip.effects));
 	if (lines.length === 0) {
 		lines.push('Пассивный чип');
 	}
-
 	return { lines, statuses: [] };
 }
 

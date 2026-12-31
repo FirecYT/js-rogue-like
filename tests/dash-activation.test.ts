@@ -3,7 +3,8 @@ import Player from '../src/Player';
 import { DashChip } from '../src/items/chips/DashChip';
 import { activateDashChips } from '../src/controllers/ChipUsage';
 import { settingsState } from '../src/services/SettingsService';
-import { collectTransientFactors } from '../src/items/transient';
+import { getStat } from '../src/passives/stats';
+import { tickTimedEffects } from '../src/passives/runtime';
 
 /** Собирает игрока с заданным числом Dash-чипов. */
 function playerWithDashes(count: number): Player {
@@ -16,7 +17,15 @@ function playerWithDashes(count: number): Player {
 
 /** Прокручивает перезарядки и активные фазы чипов. */
 function tick(player: Player, ticks: number): void {
-	for (let i = 0; i < ticks; i++) player.inventory.update();
+	for (let i = 0; i < ticks; i++) {
+		player.inventory.update();
+		tickTimedEffects([player]);
+	}
+}
+
+/** Скорость относительно базовой (без временных эффектов). */
+function speedFactor(player: Player): number {
+	return getStat(player, 'speed') / player.baseSpeed;
 }
 
 describe('Активация Dash-чипов', () => {
@@ -29,14 +38,14 @@ describe('Активация Dash-чипов', () => {
 		const player = playerWithDashes(2);
 
 		expect(activateDashChips(player)).toEqual([0]);
-		expect(player.speedMultiplier).toBeCloseTo(3, 5);
+		expect(speedFactor(player)).toBeCloseTo(3, 5);
 
 		// Пока первый рывок активен, второй не стартует.
 		expect(activateDashChips(player)).toEqual([]);
 
 		tick(player, 31);
 		expect(activateDashChips(player)).toEqual([1]);
-		expect(player.speedMultiplier).toBeCloseTo(3, 5);
+		expect(speedFactor(player)).toBeCloseTo(3, 5);
 	});
 
 	it('параллельно запускает все готовые чипы и перемножает множители', () => {
@@ -44,7 +53,7 @@ describe('Активация Dash-чипов', () => {
 		const player = playerWithDashes(2);
 
 		expect(activateDashChips(player)).toEqual([0, 1]);
-		expect(player.speedMultiplier).toBeCloseTo(9, 5);
+		expect(speedFactor(player)).toBeCloseTo(9, 5);
 	});
 
 	it('не трогает чужие чипы и пустые слоты', () => {
@@ -54,27 +63,16 @@ describe('Активация Dash-чипов', () => {
 		expect(activateDashChips(new Player(0, 0))).toEqual([]);
 	});
 
-	it('активный рывок попадает во временные множители сейва и снимается', () => {
+	it('активный рывок — временный эффект и не портит базу', () => {
 		settingsState.current.chipActivation = 'parallel';
 		const player = playerWithDashes(1);
-		expect(collectTransientFactors(player.inventory.chips)).toEqual({
-			speed: 1,
-			damage: 1,
-		});
+		expect(speedFactor(player)).toBeCloseTo(1, 5);
 
 		activateDashChips(player);
-		// Сейв пишет базовую скорость: множитель вычитается из снимка тела.
-		expect(player.speedMultiplier).toBeCloseTo(3, 5);
-		expect(collectTransientFactors(player.inventory.chips).speed).toBeCloseTo(
-			3,
-			5
-		);
+		expect(player.speedMultiplier).toBe(1);
+		expect(speedFactor(player)).toBeCloseTo(3, 5);
 
 		tick(player, 31);
-		expect(player.speedMultiplier).toBeCloseTo(1, 5);
-		expect(collectTransientFactors(player.inventory.chips)).toEqual({
-			speed: 1,
-			damage: 1,
-		});
+		expect(speedFactor(player)).toBeCloseTo(1, 5);
 	});
 });

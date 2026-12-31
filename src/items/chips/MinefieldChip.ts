@@ -3,6 +3,7 @@ import type Entity from '../../entities/Entity';
 import type { Chip } from '../Chip';
 import { eventBus } from '../../events/EventBus';
 import type { ProjectileSpec } from '../CastState';
+import { num } from './chipText';
 
 /** Сколько мин высыпается вокруг носителя. */
 const MINES = 4;
@@ -44,5 +45,12 @@ export class MinefieldChip implements Chip {
 			});
 		}
 		eventBus.emit('weaponFired', { source: entity, specs });
+	}
+
+	statsLines(): string[] {
+		return [
+			'Мин: 4 по диагоналям',
+			`Урон: ${num(this.damage)}, радиус ${num(this.radius)}`,
+		];
 	}
 }

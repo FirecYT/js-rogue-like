@@ -1,6 +1,7 @@
 import Cooldown from '../../components/Cooldown';
 import type Entity from '../../entities/Entity';
 import { Chip } from '../Chip';
+import { num } from './chipText';
 
 /** Объём восстановления ремкомплекта. */
 const HEAL_AMOUNT = 300;
@@ -24,5 +25,9 @@ export class HealChip implements Chip {
 	 */
 	use(entity: Entity): void {
 		entity.heal(this.amount);
+	}
+
+	statsLines(): string[] {
+		return [`Лечение: ${num(this.amount)} HP`];
 	}
 }

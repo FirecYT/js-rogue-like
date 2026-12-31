@@ -1,4 +1,5 @@
 import type Entity from '../entities/Entity';
+import type { StatModifier } from '../passives/types';
 import { applyMutation, type MutationId } from './mutations';
 
 /**
@@ -17,7 +18,12 @@ export interface UpgradeOption {
 	 * Только такие программы предлагает обломок памяти.
 	 */
 	tradeoff?: boolean;
-	/** Применяет улучшение к сущности. */
+	/**
+	 * Пассивные эффекты-множители за каждое получение (статы считаются на лету).
+	 * Разовые изменения базы (HP, оружие) делает `apply`.
+	 */
+	effects?: StatModifier[];
+	/** Применяет разовую часть улучшения к сущности. */
 	apply(entity: Entity): void;
 }
 
@@ -61,8 +67,9 @@ export const LEVEL_UP_UPGRADES: readonly UpgradeOption[] = [
 	{
 		id: 'move_speed',
 		label: 'Лёгкие ноги: скорость +15%',
-		apply: (entity) => {
-			entity.speedMultiplier *= 1.15;
+		effects: [{ stat: 'speed', mode: 'mul', value: 1.15 }],
+		apply: () => {
+			// Эффект-множитель считается на лету.
 		},
 	},
 	{
@@ -89,10 +96,10 @@ export const LEVEL_UP_UPGRADES: readonly UpgradeOption[] = [
 		id: 'plating',
 		label: 'Пластины: HP +30, скорость −8%',
 		tradeoff: true,
+		effects: [{ stat: 'speed', mode: 'mul', value: 0.92 }],
 		apply: (entity) => {
 			entity.maxHP += 30;
 			entity.heal(30);
-			entity.speedMultiplier *= 0.92;
 		},
 	},
 	{
@@ -128,6 +135,34 @@ export const LEVEL_UP_UPGRADES: readonly UpgradeOption[] = [
 ];
 
 /**
+ * Применяет улучшение к сущности: мутации уходят в набор мутаций,
+ * остальные — в счётчик полученных апгрейдов и разовую часть `apply`.
+ * Стат-эффекты (`effects`) считаются на лету по счётчику.
+ * @param entity - Носитель
+ * @param id - Идентификатор улучшения
+ * @returns Применённый вариант или undefined
+ */
+export function applyUpgrade(
+	entity: Entity,
+	id: string
+): UpgradeOption | undefined {
+	const option = LEVEL_UP_UPGRADES.find((entry) => entry.id === id);
+	if (!option) return undefined;
+	if (option.mutation) {
+		applyMutation(entity, option.mutation);
+		return option;
+	}
+	entity.upgrades.set(id, (entity.upgrades.get(id) ?? 0) + 1);
+	option.apply(entity);
+	return option;
+}
+
+/** Эффекты улучшения (один набор на каждое получение). */
+export function getUpgradeEffects(id: string): StatModifier[] | undefined {
+	return LEVEL_UP_UPGRADES.find((entry) => entry.id === id)?.effects;
+}
+
+/**
  * Программы с ценой: их предлагает обломок памяти как страховка темпа.
  * Обычное повышение уровня по-прежнему может выдать любую программу пула.
  */
@@ -156,4 +191,15 @@ export function pickLevelUpOptions(
 		picked.push(option);
 	}
 	return picked;
+}
+
+/**
+ * Идентификаторы уже полученных улучшений сущности (апгрейды и мутации)
+ * для исключения из повторного выбора.
+ */
+export function acquiredUpgradeIds(entity: Entity): Set<string> {
+	return new Set([
+		...entity.upgrades.keys(),
+		...[...entity.mutations].map((id) => `mutation_${id}`),
+	]);
 }

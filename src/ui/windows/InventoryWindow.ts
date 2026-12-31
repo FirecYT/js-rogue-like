@@ -12,6 +12,7 @@ import { createPickupFromItem } from '../../utils';
 import type MouseInput from '../../components/MouseInput';
 import { StatusStrip } from '../components/StatusStrip';
 import { MUTATIONS, type MutationId } from '../../content/mutations';
+import { getStat, effectiveArmor } from '../../passives/stats';
 
 /** Слот окна вместе со ссылкой на слот инвентаря. */
 interface BoundSlot {
@@ -64,8 +65,8 @@ const COMPACT_MAX_HEIGHT = 560;
  */
 export function formatBodyStats(entity: Entity): string {
 	const hp = Math.ceil(entity.getHP());
-	const speed = entity.speed.toFixed(1);
-	return `HP ${hp}/${entity.maxHP} · скорость ${speed} · броня ${entity.armor}`;
+	const speed = getStat(entity, 'speed').toFixed(1);
+	return `HP ${hp}/${entity.maxHP} · скорость ${speed} · броня ${effectiveArmor(entity)}`;
 }
 
 /**

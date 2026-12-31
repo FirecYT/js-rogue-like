@@ -2,6 +2,7 @@ import { Weapon } from '../items/Weapon';
 import { Chip, type ChipUseContext } from '../items/Chip';
 import { eventBus } from '../events/EventBus';
 import Entity from '../entities/Entity';
+import { getStat } from '../passives/stats';
 import type { Item } from '../items/Item';
 import type { Modifier } from '../items/modifiers/Modifier';
 
@@ -79,8 +80,6 @@ export class Inventory {
 	installChip(chip: Chip, slotIndex: number): Chip | null {
 		const old = this.chips[slotIndex] ?? null;
 		this.chips[slotIndex] = chip;
-		chip.onEquip?.(this.entity);
-		old?.onUnequip?.(this.entity);
 		return old;
 	}
 
@@ -123,18 +122,16 @@ export class Inventory {
 		const item = this.getAt(ref);
 		if (!item) return null;
 		this.setRaw(ref, null);
-		item.onUnequip?.(this.entity);
 		return item;
 	}
 
 	/**
-	 * Кладёт предмет в слот с хуками экипировки (для торговли и подобных операций).
+	 * Кладёт предмет в слот.
 	 * @param ref - Ссылка на слот
 	 * @param item - Предмет (null — очистить слот)
 	 */
 	setAt(ref: SlotRef, item: Item | null): void {
 		this.setRaw(ref, item);
-		item?.onEquip?.(this.entity);
 	}
 
 	/** Прямая запись в слот без хуков (внутреннее использование). */
@@ -163,8 +160,14 @@ export class Inventory {
 		if (!this.weapon || !this.isWeaponReady()) return;
 		if (this.weapon.cooldown) {
 			// fireRate задаётся подклассом после super() и может меняться апгрейдами,
-			// поэтому длительность перезарядки синхронизируется при каждом выстреле
-			this.weapon.cooldown.setDuration(this.weapon.effectiveFireRate());
+			// поэтому длительность перезарядки синхронизируется при каждом выстреле.
+			// Стат fireRate ускоряет стрельбу (делит интервал).
+			const rate = getStat(this.entity, 'fireRate');
+			if (Number.isFinite(rate) && rate > 0) {
+				this.weapon.cooldown.setDuration(
+					this.weapon.effectiveFireRate() / rate
+				);
+			}
 			this.weapon.cooldown.start();
 		}
 		// Сначала разрешаем выстрел (заряд и карты), затем учитываем тепло:
@@ -218,9 +221,6 @@ export class Inventory {
 				chip.cooldown.update();
 			}
 		}
-		this.chips.forEach((chip) => {
-			if (chip?.onUpdate) chip.onUpdate(this.entity);
-		});
 		this.weapon?.tick();
 		this.weapon?.cooldown?.update();
 	}

@@ -14,6 +14,8 @@ import { SiphonChip } from '../src/items/chips/SiphonChip';
 import { BloodCircuitChip } from '../src/items/chips/BloodCircuitChip';
 import { eventBus } from '../src/events/EventBus';
 import type { ProjectileSpec } from '../src/items/CastState';
+import { getStat } from '../src/passives/stats';
+import { tickTimedEffects } from '../src/passives/runtime';
 
 /**
  * Чипы-способности: направленные снаряды, временные баффы и фазовый прыжок.
@@ -37,22 +39,24 @@ describe('Чипы', () => {
 		const player = new Player(0, 0);
 		const weapon = new PistolWeapon();
 		player.inventory.setWeapon(weapon);
-		const speed = player.speedMultiplier;
-		const damage = weapon.damageMultiplier;
+		const speed = getStat(player, 'speed');
+		const damage = getStat(player, 'weaponDamage');
 		const chip = new OverdriveChip();
+		player.inventory.installChip(chip, 0);
 
 		chip.use(player);
-		expect(player.speedMultiplier).toBeCloseTo(speed * chip.speedMultiplier, 5);
-		expect(weapon.damageMultiplier).toBeCloseTo(
+		expect(getStat(player, 'speed')).toBeCloseTo(
+			speed * chip.speedMultiplier,
+			5
+		);
+		expect(getStat(player, 'weaponDamage')).toBeCloseTo(
 			damage * chip.damageMultiplier,
 			5
 		);
 
-		for (let i = 0; i <= chip.activeCooldown.getMaximum(); i++) {
-			chip.onUpdate(player);
-		}
-		expect(player.speedMultiplier).toBeCloseTo(speed, 5);
-		expect(weapon.damageMultiplier).toBeCloseTo(damage, 5);
+		for (let i = 0; i <= chip.duration; i++) tickTimedEffects([player]);
+		expect(getStat(player, 'speed')).toBeCloseTo(speed, 5);
+		expect(getStat(player, 'weaponDamage')).toBeCloseTo(damage, 5);
 	});
 
 	it('фазовый разрыв переносит к прицелу и оставляет импульс', () => {
@@ -83,15 +87,14 @@ describe('Чипы', () => {
 
 	it('укрепление выдаёт и снимает броню', () => {
 		const player = new Player(0, 0);
-		const base = player.armor;
+		const base = getStat(player, 'armor');
 		const chip = new FortifyChip();
+		player.inventory.installChip(chip, 0);
 
 		chip.use(player);
-		expect(player.armor).toBe(base + chip.armorBonus);
-		for (let i = 0; i <= chip.activeCooldown.getMaximum(); i++) {
-			chip.onUpdate();
-		}
-		expect(player.armor).toBe(base);
+		expect(getStat(player, 'armor')).toBe(base + chip.armorBonus);
+		for (let i = 0; i <= chip.duration; i++) tickTimedEffects([player]);
+		expect(getStat(player, 'armor')).toBe(base);
 	});
 
 	it('адреналин разгоняет и снимает замедление', () => {
@@ -161,30 +164,32 @@ describe('Чипы', () => {
 		const weapon = new PistolWeapon();
 		player.inventory.setWeapon(weapon);
 		player.setHP(player.maxHP);
-		const damage = weapon.damageMultiplier;
+		const damage = getStat(player, 'weaponDamage');
 		const hp = player.getHP();
 		const chip = new BloodCircuitChip();
+		player.inventory.installChip(chip, 0);
 
 		chip.use(player);
 
 		expect(player.getHP()).toBeLessThan(hp);
 		expect(player.getHP()).toBeGreaterThan(0);
-		expect(weapon.damageMultiplier).toBeCloseTo(
+		expect(getStat(player, 'weaponDamage')).toBeCloseTo(
 			damage * chip.damageMultiplier,
 			5
 		);
 
-		for (let i = 0; i <= chip.activeCooldown.getMaximum(); i++) {
-			chip.onUpdate();
-		}
-		expect(weapon.damageMultiplier).toBeCloseTo(damage, 5);
+		for (let i = 0; i <= chip.duration; i++) tickTimedEffects([player]);
+		expect(getStat(player, 'weaponDamage')).toBeCloseTo(damage, 5);
 	});
 
 	it('кровавый контур не убивает носителя', () => {
 		const player = new Player(0, 0);
 		player.setHP(1);
 
-		new BloodCircuitChip().use(player);
+		const chip = new BloodCircuitChip();
+		player.inventory.installChip(chip, 0);
+
+		chip.use(player);
 
 		expect(player.getHP()).toBe(1);
 	});

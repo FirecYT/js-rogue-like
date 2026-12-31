@@ -3,6 +3,7 @@ import type Entity from '../../entities/Entity';
 import type { Chip } from '../Chip';
 import { eventBus } from '../../events/EventBus';
 import type { ProjectileSpec } from '../CastState';
+import { num } from './chipText';
 
 /** Сколько снарядов в круге. */
 const VOLLEY_SHOTS = 8;
@@ -44,5 +45,12 @@ export class VolleyChip implements Chip {
 			});
 		}
 		eventBus.emit('weaponFired', { source: entity, specs });
+	}
+
+	statsLines(): string[] {
+		return [
+			'Снарядов: 8 по кругу',
+			`Урон: ×${num(this.damageMult)} от оружия`,
+		];
 	}
 }

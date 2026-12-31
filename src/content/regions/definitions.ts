@@ -34,19 +34,19 @@ import {
 	MarkModifier,
 	ThirdShotNovaModifier,
 	KillHealModifier,
-	ChipHealModifier,
 	KillExplosionModifier,
 	KillHasteModifier,
-	ChipNovaModifier,
 	FifthShotNovaModifier,
 	SlowModifier,
-	ChipHasteModifier,
 	ThirdShotHealModifier,
 	DetonatorModifier,
 	ValveModifier,
 	EchoModifier,
 } from '../../items/modifiers/catalog';
 import { HealChip } from '../../items/chips/HealChip';
+import { EmergencyLoopChip } from '../../items/chips/EmergencyLoopChip';
+import { HasteLoopChip } from '../../items/chips/HasteLoopChip';
+import { ChipEchoChip } from '../../items/chips/ChipEchoChip';
 import { ShieldChip } from '../../items/chips/ShieldChip';
 import { NovaChip } from '../../items/chips/NovaChip';
 import { GrenadeChip } from '../../items/chips/GrenadeChip';
@@ -254,7 +254,7 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 			() => new ShieldChip(),
 			() => new KillExplosionModifier(),
 			() => new KillHasteModifier(),
-			() => new ChipNovaModifier(),
+			() => new ChipEchoChip(),
 			() => new ValveModifier(),
 			() => new EchoModifier(),
 			() => new FifthShotNovaModifier(),
@@ -265,7 +265,7 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 			() => new NailgunWeapon(),
 			() => new ArcThrowerWeapon(),
 			() => new SlowModifier(),
-			() => new ChipHasteModifier(),
+			() => new HasteLoopChip(),
 		],
 	},
 
@@ -303,7 +303,7 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 			() => new SiphonChip(),
 			() => new ArcThrowerWeapon(),
 			() => new EchoModifier(),
-			() => new ChipHasteModifier(),
+			() => new HasteLoopChip(),
 		],
 	},
 
@@ -331,7 +331,7 @@ export const REGION_DEFINITIONS: Record<string, RegionDefinition> = {
 			() => new ShotgunWeapon(),
 			() => new RebirthChip(),
 			() => new NovaChip(),
-			() => new ChipHealModifier(),
+			() => new EmergencyLoopChip(),
 		],
 	},
 
